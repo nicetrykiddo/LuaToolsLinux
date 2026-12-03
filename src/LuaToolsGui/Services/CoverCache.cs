@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -12,7 +12,7 @@ namespace LuaToolsGui.Services;
 public class CoverCache
 {
     private static readonly string CoversDir =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui", "covers");
+        Path.Combine(global::LuaToolsGui.Services.AppPaths.ConfigRoot, "LuaToolsGui", "covers");
 
     // Reject only truncated/empty bodies. We don't gate on a size threshold: some legit covers are
     // tiny (e.g. Undertale 391540's header.jpg is ~5 KB. Mostly black, highly compressible), and a

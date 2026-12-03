@@ -29,13 +29,13 @@ public partial class ModeCardViewModel(UnlockerMode mode, string title, string d
     public bool ShowActionButton => !(Mode == UnlockerMode.Custom && IsActive);
 
     /// <summary>Our own fork is the steer-here option.</summary>
-    public bool IsRecommended => Mode == UnlockerMode.Bst;
+    public bool IsRecommended => Mode == (OperatingSystem.IsLinux() ? UnlockerMode.SteamFlipper : UnlockerMode.Bst);
 
     /// <summary>OST is the nightly channel, so it carries the amber warning.</summary>
-    public bool IsExperimental => Mode == UnlockerMode.Ost;
+    public bool IsExperimental => !OperatingSystem.IsLinux() && Mode == UnlockerMode.Ost;
 
     /// <summary>Both OpenSteamTool-derived builds carry native CloudRedirect support.</summary>
-    public bool SupportsCloudRedirect => Mode is UnlockerMode.Ost or UnlockerMode.Bst;
+    public bool SupportsCloudRedirect => !OperatingSystem.IsLinux() && Mode is UnlockerMode.Ost or UnlockerMode.Bst;
 }
 
 /// <summary>
@@ -51,6 +51,10 @@ public partial class ModeViewModel : ObservableObject
     private readonly CloudRedirectService _cloudRedirect;
 
     public ObservableCollection<ModeCardViewModel> Cards { get; } = [];
+    public bool ShowCloudRedirectPanel => !OperatingSystem.IsLinux();
+    public string Subtitle => OperatingSystem.IsLinux()
+        ? "Manage the native Steam integration used for Lua apps and depots."
+        : Resources.Strings.Mode_Subtitle;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NotBusy))]
@@ -138,7 +142,8 @@ public partial class ModeViewModel : ObservableObject
     /// update only when unlocked (Nightly active), respecting forceRefresh.</summary>
     private async Task RefreshCloudRedirectAsync(bool forceRefresh)
     {
-        CloudRedirectUnlocked = _unlocker.SelectedMode is UnlockerMode.Ost or UnlockerMode.Bst;
+        CloudRedirectUnlocked = !OperatingSystem.IsLinux() &&
+            _unlocker.SelectedMode is UnlockerMode.Ost or UnlockerMode.Bst;
         var s = await _unlocker.GetCloudRedirectStateAsync(checkUpdate: CloudRedirectUnlocked, forceRefresh);
         CloudRedirectInstalled = s.Installed;
         CloudRedirectEnabled = s.Enabled;
@@ -387,13 +392,17 @@ public partial class ModeViewModel : ObservableObject
             // Correct order: kill Steam → write the files → relaunch Steam.
             // (Files can't be overwritten while Steam holds them open. CloudRedirect's CLI also closes
             //  Steam itself, but stopping first is harmless and keeps all modes consistent.)
-            await Task.Run(_steam.StopSteam);
+            bool wasRunning = SteamService.IsSteamRunning();
+            bool needsRestart = mode != UnlockerMode.Custom &&
+                !(mode == UnlockerMode.SteamFlipper &&
+                  (await _unlocker.GetStateAsync(mode)).Status == ModeStatus.UpToDate);
+            if (needsRestart && wasRunning) await Task.Run(_steam.StopSteam);
 
             var result = await _unlocker.InstallAsync(mode, prog);
 
             if (result.Success)
             {
-                bool started = await Task.Run(_steam.StartSteam);
+                bool started = needsRestart && wasRunning && await Task.Run(_steam.StartSteam);
                 _toast.Show(Resources.Strings.Mode_Toast_Updated, started
                     ? string.Format(Resources.Strings.Mode_Toast_Updated_Restarting, mode)
                     : string.Format(Resources.Strings.Mode_Toast_Updated_Start, mode));
@@ -401,11 +410,15 @@ public partial class ModeViewModel : ObservableObject
             else
             {
                 // Install failed: bring Steam back up anyway so the user isn't left without it.
-                await Task.Run(_steam.StartSteam);
+                if (needsRestart && wasRunning) await Task.Run(_steam.StartSteam);
                 _toast.Show(Resources.Strings.Mode_Toast_InstallFailed, result.Error ?? Resources.Strings.Mode_Toast_InstallFailed_Body, error: true);
             }
 
             await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _toast.Show(Resources.Strings.Mode_Toast_InstallFailed, ex.Message, error: true);
         }
         finally
         {

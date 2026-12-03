@@ -137,24 +137,31 @@ public static class AppHttp
     /// <summary>Let the socket do the name resolution, i.e. the system resolver.</summary>
     private static async ValueTask<Stream> ConnectBySystem(string host, int port, CancellationToken ct)
     {
-        var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-        try
-        {
-            await socket.ConnectAsync(host, port, ct);
-            return new NetworkStream(socket, ownsSocket: true);
-        }
-        catch { socket.Dispose(); throw; }
+        var addresses = await Dns.GetHostAddressesAsync(host, ct);
+        return await ConnectTo(addresses, port, ct);
     }
 
     /// <summary>Connect to already-resolved addresses, trying each in turn.</summary>
     private static async ValueTask<Stream> ConnectTo(IPAddress[] addresses, int port, CancellationToken ct)
     {
-        var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-        try
+        Exception? last = null;
+        foreach (var address in addresses.Take(12))
         {
-            await socket.ConnectAsync(addresses, port, ct);
-            return new NetworkStream(socket, ownsSocket: true);
+            var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            using var attempt = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            attempt.CancelAfter(TimeSpan.FromSeconds(3));
+            try
+            {
+                await socket.ConnectAsync(address, port, attempt.Token);
+                return new NetworkStream(socket, ownsSocket: true);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                socket.Dispose();
+                throw;
+            }
+            catch (Exception ex) { last = ex; socket.Dispose(); }
         }
-        catch { socket.Dispose(); throw; }
+        throw new IOException("No address could be reached.", last);
     }
 }

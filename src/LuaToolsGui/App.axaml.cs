@@ -17,6 +17,10 @@ public partial class App : Application
 
     public App()
     {
+        Directory.CreateDirectory(AppPaths.DataDir);
+        if (OperatingSystem.IsLinux())
+            File.SetUnixFileMode(AppPaths.DataDir,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         _host = Host.CreateDefaultBuilder()
             .ConfigureServices(services =>
             {
@@ -94,13 +98,31 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.MainWindow = _host.Services.GetRequiredService<MainWindow>();
-            desktop.Exit += (_, _) =>
-            {
-                _host.StopAsync().GetAwaiter().GetResult();
-                _host.Dispose();
-            };
+            _ = StartBackgroundServicesAsync();
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private async Task StartBackgroundServicesAsync()
+    {
+        try { await _host.StartAsync(); }
+        catch (Exception ex)
+        {
+            _host.Services.GetRequiredService<ToastService>()
+                .Show("Startup failed", ex.Message, error: true);
+        }
+    }
+
+    /// <summary>Finish service shutdown after Avalonia's UI loop returns to Program.Main.</summary>
+    internal async Task ShutdownAsync()
+    {
+        try { await _host.StopAsync().WaitAsync(TimeSpan.FromSeconds(5)); }
+        catch { /* the desktop session is already closed */ }
+        finally
+        {
+            _host.Services.GetRequiredService<UpdateService>().TryApplyOnExit();
+            _host.Dispose();
+        }
     }
 }

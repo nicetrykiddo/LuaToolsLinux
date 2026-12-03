@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Text.Json;
 
 namespace LuaToolsGui.Services;
@@ -60,7 +60,7 @@ public class CacheData
 public class CacheService
 {
     private static readonly string Dir =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui");
+        Path.Combine(global::LuaToolsGui.Services.AppPaths.ConfigRoot, "LuaToolsGui");
     private static readonly string FilePath = Path.Combine(Dir, "cache.json");
     private static readonly string TmpPath = FilePath + ".tmp";
 

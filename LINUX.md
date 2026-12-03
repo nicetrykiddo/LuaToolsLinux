@@ -1,55 +1,46 @@
-# Linux feature parity
+# LuaTools on Linux
 
-This project is developed as a native Linux application. The original Windows implementation remains available in `src/LuaToolsGui` for reference.
+The full Avalonia client is in `src/LuaToolsGui`. It keeps the Windows client's pages for Home, Add, Manage, Builds, Depots, Mode, Fixes, Downloads, Plugin and Settings, including the download queue, build switching, fixes catalog, and translations. `src/LuaToolsLinux` remains a smaller native client and test harness.
 
-| Windows workflow | Linux implementation | Verification |
-| --- | --- | --- |
-| Steam installation location | Native and Flatpak detection, manual settings | CI and desktop launch |
-| Import `.lua` by app ID | Writes `config/stplug-in/<appid>.lua`, with backups | CI filesystem tests |
-| Import `.manifest` | Writes `depotcache/<depot>_<gid>.manifest`, verifies binary identity | CI filesystem tests |
-| Import `.zip` | Extracts Lua and manifests, rejects invalid entries | CI filesystem tests |
-| Default Lua auto-update | Comments active `setManifestid` lines | CI filesystem tests |
-| Build-specific Lua import | Keeps manifest pins for `appid_buildid.lua` | CI filesystem tests |
-| Multiple builds | SHA-256 stored copies and activation | CI filesystem tests |
-| Add remote source | Queries original manifest availability backend | Live source lookup passed for app `2406770` |
-| Download remote source | Authenticated `lua.tools` manifest fetch then local import | Live Luie download imported in an isolated Steam fixture for app `2406770` |
-| Discord OAuth / bot code | Session restore, token refresh, and verification before browser success | Saved session refreshed live; interactive sign-in not verified |
-| Steam integrations | Detects SteamFlipper, SLSsteam, ACCELA, Millennium files | Filesystem diagnostics only |
-| Depot keys for SteamFlipper | Preview, safe write to `config.vdf`, byte-preserving backup | CI fixture tests |
-| Installed library browsing | Reads Steam appmanifest and libraryfolders metadata | CI tests |
-| Steam file verification | Uses official Steam validation URI | Client handoff not verified |
-| Download queue | Steam metadata snapshot and client handoff | Original queue not ported |
-| Depot CDN download | Original Windows helper not ported | Unavailable |
-| Fixes catalog and installs | Catalog, signed package download, pinned manifest import, reversible fix extraction into installed game | Test fixture verifies apply/revert; live download not verified |
-| Plugin install and store overlay | Native integration discovery only | Original Windows DLL not ported |
-| Unlocker mode setup | Integration discovery and depot-key syncing | Original Windows installer not ported |
-| Auto-updater | Release link | No automatic update |
-| Localization | English | Original 29 languages not ported |
+## Build and run
 
-The import step writes files, but a Linux Steam integration must be installed and loaded for those files to have an effect inside Steam. Existence checks do not prove that a loader is running. Windows `.dll` hooks cannot be copied to native Linux Steam.
-
-Other providers and app IDs, interactive OAuth completion, fix download, and actual Steam activation still need validation on a real desktop and account. Sessions are stored under the application's private config directory, with Linux file permissions restricted to the current user (0600). These tokens are not encrypted at rest; file permissions are the protection. The Linux importer does not claim success when a source download is rejected.
-Diagnostic logs in the private state directory are restricted to the current user as well.
-
-## Run
+Install the .NET 8 SDK. The full client uses native Steam, `xdg-open`, and a clipboard provider (`wl-copy` or `xclip`). Wine is needed only for Windows helper programs such as Steamless and SteamAutoCrack. The depot download helper is built from source with the .NET 9 SDK:
 
 ```sh
-git pull
-dotnet run --project src/LuaToolsLinux
+dotnet build src/LuaToolsGui -c Release
+bash scripts/build-linux-depot-helper.sh
+dotnet run --project src/LuaToolsGui -c Release
 ```
 
-## Test
+To package a self-contained Linux folder, build the depot helper first, then run:
 
 ```sh
-dotnet build src/LuaToolsLinux -c Release
+dotnet publish src/LuaToolsGui -c Release -r linux-x64 --self-contained true -o publish/linux-x64
+```
+
+The depot helper script pins the upstream DepotDownloaderMod commit and places its Linux executable in `src/LuaToolsGui/tools/depotdownloader`. This folder is copied into the published client. The script requires `git` and network access for its first build.
+
+## Linux integration
+
+Select SteamFlipper on the Mode page to install or update the native Steam integration. It needs the Steam client's files and a matching hook pattern. Imported Lua files go to `config/stplug-in`, and manifests go to `depotcache`. When SteamFlipper is installed and Steam is stopped, LuaTools copies depot keys from imported Lua files into Steam's `config/config.vdf`, keeping a byte-for-byte backup before changes. If Steam is running, restart it from LuaTools after an import so key preparation happens before launch. Existing users can select Custom to manage their own integration.
+
+The Plugin page installs the store overlay into the user's Linux config directory and enables Steam's Chromium debugging port. The mode and plugin installations need a Steam restart to take effect.
+
+## Tested behavior
+
+The full GUI navigation smoke test opens every main page. The test suite covers the full client's model and service logic, including key sync. On this machine, a saved session authenticated against `lua.tools`, the Luie source downloaded `2406770.lua`, and the Lua imported successfully into an isolated Steam fixture. The GUI opened the Bodycam detail view through `luatools://game/2406770`. Plugin installation was also tested in isolated config. These probes did not alter the user's Steam files.
+
+The Bodycam game itself is not installed on this machine, so launch, depot content, game files, and actual activation in Steam could not be verified. Other source providers and interactive Discord OAuth also need live validation. The CloudRedirect add-on is currently hidden on Linux. Its former upstream repository is unavailable and the community Linux builds require a different Steam integration; a verified native setup flow is still needed for full parity. The auto-updater only applies AppImage assets when running from an installed AppImage; this fork has no AppImage release yet, and the published folder has no in-place update path.
+
+## Checks
+
+```sh
+dotnet test tests/LuaToolsGui.Tests -c Release
 dotnet run --project tests/LuaToolsLinux.Tests -c Release
-dotnet run --project src/LuaToolsLinux -c Release -- --smoke-test
+dotnet run --project src/LuaToolsGui -c Release -- --smoke-test
 dotnet run --project src/LuaToolsLinux -c Release -- --smoke-test --app-id 2406770
-dotnet run --project tests/LuaToolsLinux.Tests -c Release -- --live-source 2406770
-dotnet run --project tests/LuaToolsLinux.Tests -c Release -- --live-import 2406770
 ```
 
-The GUI smoke commands need a desktop environment. CI runs the navigation test on a virtual display.
-The app-specific check is read-only and expects a Lua file for that ID in the detected Steam installation; it reports whether the game itself is installed separately.
-The live source check requires an existing signed-in session. It refreshes the session if needed and only queries provider availability; it does not download or import anything.
-The live import check downloads the first available source and imports it into a temporary Steam fixture, leaving the user's real Steam files untouched.
+The GUI smoke test needs a desktop or Xvfb. The smaller client's app-specific smoke check reports installed Lua and game-folder status independently. It does not modify Steam.
+
+Discord: https://discord.gg/luatools

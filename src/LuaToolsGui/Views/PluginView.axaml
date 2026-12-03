@@ -32,7 +32,7 @@
                     Margin="0,2,0,0"
                     FontSize="13"
                     Foreground="#9ca3af"
-                    Text="{x:Static res:Strings.Plugin_Subtitle}"
+                    Text="{Binding Subtitle}"
                     TextWrapping="Wrap" />
 
                 <!-- Status card -->
@@ -128,7 +128,7 @@
                                 <ctrls:SymbolIcon FontSize="16" Foreground="#fbbf24" Glyph="&#xE7BA;" IsVisible="{Binding DllOutOfDate, Converter={StaticResource BoolToVis}}" />
                                 <ctrls:SymbolIcon FontSize="16" Foreground="#7c8593" Glyph="&#xE711;" IsVisible="{Binding DllNotInstalled, Converter={StaticResource BoolToVis}}" />
                             </Grid>
-                            <TextBlock Grid.Row="2" Grid.Column="1" Margin="0,4" VerticalAlignment="Center" FontSize="12.5" Foreground="#7c8593" Text="{x:Static res:Strings.Plugin_Row_Loader}" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" Margin="0,4" VerticalAlignment="Center" FontSize="12.5" Foreground="#7c8593" Text="{Binding LoaderLabel}" />
                             <TextBlock Grid.Row="2" Grid.Column="2" Margin="0,4" VerticalAlignment="Center" FontSize="12.5" Foreground="#e5e7eb" Text="{Binding DllStatus}" />
                         </Grid>
 
@@ -142,7 +142,7 @@
                             <TextBlock
                                 FontSize="11.5"
                                 Foreground="#93c5fd"
-                                Text="{x:Static res:Strings.Plugin_Millennium_Coexisting}"
+                                Text="{Binding MillenniumText}"
                                 TextWrapping="Wrap" />
                         </Border>
 
@@ -236,7 +236,7 @@
                     Margin="2,10,0,0"
                     FontSize="11.5"
                     Foreground="#6b7280"
-                    Text="{x:Static res:Strings.Plugin_Footer}"
+                    Text="{Binding Footer}"
                     TextWrapping="Wrap" />
 
             </StackPanel>

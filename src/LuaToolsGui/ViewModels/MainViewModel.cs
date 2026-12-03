@@ -9,6 +9,7 @@ public partial class MainViewModel : ObservableObject
 {
     private readonly AuthService _auth;
     private readonly SteamService _steam;
+    private readonly ToastService _toast;
     private readonly Func<Type, object?> _pageResolver;
 
     public OnboardingViewModel Onboarding { get; }
@@ -66,10 +67,11 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void NavigateSettingsPage() => NavigateToSettings?.Invoke();
 
-    public MainViewModel(AuthService auth, SteamService steam, OnboardingViewModel onboarding)
+    public MainViewModel(AuthService auth, SteamService steam, OnboardingViewModel onboarding, ToastService toast)
     {
         _auth = auth;
         _steam = steam;
+        _toast = toast;
         Onboarding = onboarding;
         _pageResolver = _ => null;
         _auth.AuthStateChanged += () => IsGuest = _auth.IsGuest;
@@ -104,9 +106,14 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void RestartSteam()
     {
-        if (!_steam.RestartSteam())
+        try
         {
-            // Failure path: show a toast (no MessageBox on Avalonia).
+            if (!_steam.RestartSteam())
+                _toast.Show("Steam restart failed", _steam.LastKeySyncError ?? "Steam could not be started.", error: true);
+        }
+        catch (Exception ex)
+        {
+            _toast.Show("Steam restart failed", ex.Message, error: true);
         }
     }
 }

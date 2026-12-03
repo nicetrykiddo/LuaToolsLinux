@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -13,7 +13,7 @@ namespace LuaToolsGui.Services;
 public class AuthService
 {
     private static readonly string AuthFile = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui", "auth.dat");
+        global::LuaToolsGui.Services.AppPaths.ConfigRoot, "LuaToolsGui", "auth.dat");
 
     private readonly HttpClient _http = AppHttp.Create(TimeSpan.FromSeconds(30));
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
@@ -333,7 +333,10 @@ public class AuthService
 
     private static void SaveStored(StoredAuth auth)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(AuthFile)!);
+        string dir = Path.GetDirectoryName(AuthFile)!;
+        Directory.CreateDirectory(dir);
+        if (OperatingSystem.IsLinux()) File.SetUnixFileMode(dir,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         byte[] enc = LuaToolsGui.Platform.SecretProtector.Protect(
             JsonSerializer.SerializeToUtf8Bytes(auth));
 
@@ -344,7 +347,19 @@ public class AuthService
         {
             try
             {
-                File.WriteAllBytes(AuthFile, enc);
+                if (OperatingSystem.IsLinux())
+                {
+                    string stage = AuthFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                    using (var stream = new FileStream(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                        4096, FileOptions.None))
+                    {
+                        File.SetUnixFileMode(stage, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                        stream.Write(enc);
+                        stream.Flush(flushToDisk: true);
+                    }
+                    File.Move(stage, AuthFile, overwrite: true);
+                }
+                else File.WriteAllBytes(AuthFile, enc);
                 return;
             }
             catch (IOException) when (attempt < 3)

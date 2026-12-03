@@ -8,7 +8,7 @@ public static class ProtocolService
     private const string ProtocolName = "luatools";
 
     private static readonly string PendingFile = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        global::LuaToolsGui.Services.AppPaths.ConfigRoot,
         "LuaToolsGui", "protocol_url.tmp");
 
     public static void Register()
@@ -16,6 +16,9 @@ public static class ProtocolService
         try
         {
             string exePath = Environment.ProcessPath ?? "";
+            // A framework-dependent dev launch has ProcessPath=dotnet. Registering that by itself
+            // would replace a working desktop protocol association with an unusable command.
+            if (Path.GetFileName(exePath).Equals("dotnet", StringComparison.OrdinalIgnoreCase)) return;
             new LinuxPlatformService().RegisterProtocol(ProtocolName, exePath);
         }
         catch { }

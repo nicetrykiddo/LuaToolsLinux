@@ -15,6 +15,18 @@ public partial class PluginViewModel : ObservableObject
 {
     private readonly PluginInstallerService _installer;
     private readonly ToastService _toast;
+    public string Subtitle => OperatingSystem.IsLinux()
+        ? "Add the LuaTools button to Steam store pages through Steam's browser debugging bridge."
+        : Resources.Strings.Plugin_Subtitle;
+    public string LoaderLabel => OperatingSystem.IsLinux()
+        ? "Steam browser bridge"
+        : Resources.Strings.Plugin_Row_Loader;
+    public string Footer => OperatingSystem.IsLinux()
+        ? "The frontend lives in your app data. Keep LuaTools running for its backend actions."
+        : Resources.Strings.Plugin_Footer;
+    public string MillenniumText => OperatingSystem.IsLinux()
+        ? "Millennium detected. LuaTools can run alongside it."
+        : Resources.Strings.Plugin_Millennium_Coexisting;
 
     public PluginViewModel(PluginInstallerService installer, ToastService toast)
     {

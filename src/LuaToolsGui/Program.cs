@@ -21,6 +21,7 @@ public static class Program
         string? protocolUrl = null;
         bool startMinimized = false;
         bool trayLocked = false;
+        SmokeTest = args.Contains("--smoke-test", StringComparer.Ordinal);
         if (args is { Length: > 0 })
         {
             foreach (var arg in args)
@@ -106,6 +107,8 @@ public static class Program
         }
 
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        if (Application.Current is App app)
+            app.ShutdownAsync().GetAwaiter().GetResult();
     }
 
     public static AppBuilder BuildAvaloniaApp() =>
@@ -125,6 +128,7 @@ public static class Program
     internal static string? StartupUrl;
     internal static bool StartMinimized;
     internal static bool SessionTrayLock;
+    internal static bool SmokeTest;
 
     private static readonly string[] SupportedLanguages =
     [
@@ -193,7 +197,7 @@ public static class Program
         try
         {
             string path = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                global::LuaToolsGui.Services.AppPaths.ConfigRoot,
                 "LuaToolsGui", "settings.json");
             if (!File.Exists(path)) return null;
 

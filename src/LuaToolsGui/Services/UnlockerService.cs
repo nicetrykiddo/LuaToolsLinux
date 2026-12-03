@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using LuaToolsGui.Models;
@@ -16,6 +17,76 @@ namespace LuaToolsGui.Services;
 /// </summary>
 public class UnlockerService(SteamService steam, SettingsService settings, CacheService cache, GithubProxy gh)
 {
+    private static string SteamFlipperModulePath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        ".local", "lib", "steamflipper", "32", "SteamFlipper.so");
+
+    private static bool SteamFlipperInstalled(string root) =>
+        File.Exists(SteamFlipperModulePath) &&
+        File.Exists(Path.Combine(root, "ubuntu12_32", "libXtst.so.6"));
+
+    private static bool SteamFlipperPatternCurrent(string root)
+    {
+        string client = Path.Combine(root, "ubuntu12_32", "steamclient.so");
+        if (!File.Exists(client)) return false;
+        string hash = AssetHash.OfFile(client);
+        return File.Exists(Path.Combine(root, "ubuntu12_32", "steamflipper", "pattern",
+            "steamclient", hash + ".toml"));
+    }
+
+    private async Task<ModeInstallResult> InstallSteamFlipperAsync(CancellationToken ct)
+    {
+        if (steam.EffectivePath is not { } root || !steam.IsValid)
+            return ModeInstallResult.Fail(Resources.Strings.Err_SteamNotFound);
+        if (SteamFlipperInstalled(root) && SteamFlipperPatternCurrent(root))
+            return ModeInstallResult.Ok();
+        string work = Path.Combine(Path.GetTempPath(), "sf-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        try
+        {
+            string source = Path.Combine(work, "source");
+            var randomName = new string(RandomNumberGenerator.GetBytes(12)
+                .Select(b => (char)('a' + b % 26)).ToArray());
+            var clone = new ProcessStartInfo("git") { UseShellExecute = false, WorkingDirectory = work };
+            foreach (string arg in new[] { "-c", "http.userAgent=" + randomName,
+                         "clone", "--depth", "1", "--recurse-submodules",
+                         "https://github.com/IPedrax/SteamFlipper.git", source })
+                clone.ArgumentList.Add(arg);
+            var (cloneCode, cloneError) = await RunLinuxInstallerStepAsync(clone, ct);
+            if (cloneCode != 0) return ModeInstallResult.Fail("SteamFlipper source download failed: " + cloneError);
+
+            var install = new ProcessStartInfo("bash") { UseShellExecute = false, WorkingDirectory = source };
+            install.ArgumentList.Add(Path.Combine(source, "tools", "install_linux.sh"));
+            install.Environment["SF_STEAM_DIR"] = root;
+            var (installCode, installError) = await RunLinuxInstallerStepAsync(install, ct);
+            if (installCode != 0) return ModeInstallResult.Fail("SteamFlipper setup failed: " + installError);
+            return SteamFlipperInstalled(root) && SteamFlipperPatternCurrent(root)
+                ? ModeInstallResult.Ok()
+                : ModeInstallResult.Fail("Installer finished, but the Steam module or current hook pattern is missing.");
+        }
+        catch (OperationCanceledException) { return ModeInstallResult.Fail(Resources.Strings.Err_Cancelled); }
+        catch (Exception ex) { return ModeInstallResult.Fail(ex.Message); }
+        finally { try { Directory.Delete(work, recursive: true); } catch { } }
+    }
+
+    private static async Task<(int Code, string Error)> RunLinuxInstallerStepAsync(ProcessStartInfo psi, CancellationToken ct)
+    {
+        psi.RedirectStandardOutput = true;
+        psi.RedirectStandardError = true;
+        using var proc = Process.Start(psi) ?? throw new IOException("Could not start " + psi.FileName);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromMinutes(20));
+        var stdout = proc.StandardOutput.ReadToEndAsync(limit.Token);
+        var stderr = proc.StandardError.ReadToEndAsync(limit.Token);
+        try { await proc.WaitForExitAsync(limit.Token); }
+        catch (OperationCanceledException)
+        {
+            if (!proc.HasExited) proc.Kill(entireProcessTree: true);
+            throw;
+        }
+        string output = (await stderr + "\n" + await stdout).Trim();
+        return (proc.ExitCode, output.Length > 500 ? output[^500..] : output);
+    }
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
     // Per-mode cache of the GitHub release so re-opening the page doesn't hammer the API
@@ -30,7 +101,16 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
     private const string BstManifestUrl =
         "https://raw.githubusercontent.com/madoiscool/BetterSteamTools/refs/heads/updates/opensteamtool/latest.toml";
 
-    public IReadOnlyList<ModeDefinition> Modes { get; } =
+    public IReadOnlyList<ModeDefinition> Modes { get; } = OperatingSystem.IsLinux()
+        ?
+    [
+        new(UnlockerMode.SteamFlipper, "SteamFlipper",
+            "Native Linux Steam integration for Lua apps, depot manifests, and depot keys.",
+            ModeKind.Manual, "IPedrax", "SteamFlipper", null, [], null),
+        new(UnlockerMode.Custom, Resources.Strings.Mode_Name_Custom,
+            Resources.Strings.Mode_Desc_Custom, ModeKind.Manual, "", "", null, [], null),
+    ]
+        :
     [
         // The nightly channel of upstream OpenSteamTool, built from main into our own OST-Nightly repo.
         // Carries native CloudRedirect support (see the add-on below).
@@ -68,7 +148,7 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
 
     /// <summary>The currently-active mode (the last one installed/selected), or null if none yet.</summary>
     public UnlockerMode? SelectedMode =>
-        Enum.TryParse(settings.SelectedMode, out UnlockerMode m) ? m : null;
+        Enum.TryParse(settings.SelectedMode, out UnlockerMode m) && Modes.Any(d => d.Mode == m) ? m : null;
 
     /// <summary>Short display name of the active mode for status UI; null if none selected/detected yet.</summary>
     public string? SelectedModeDisplayName =>
@@ -90,6 +170,7 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
     /// </remarks>
     public void EnsureLuaPathRegistered()
     {
+        if (OperatingSystem.IsLinux()) return;
         if (SelectedMode is not (UnlockerMode.Ost or UnlockerMode.Bst)) return;
         if (steam.EffectivePath is not { } root) return;
         try { EnsureOpenSteamToolLuaPath(root); } catch { /* config tweak is best-effort */ }
@@ -101,6 +182,14 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
     /// Cached briefly unless <paramref name="forceRefresh"/>.</summary>
     public async Task<ModeState> GetStateAsync(UnlockerMode mode, bool forceRefresh = false, CancellationToken ct = default)
     {
+        if (OperatingSystem.IsLinux() && mode == UnlockerMode.SteamFlipper)
+        {
+            bool installed = steam.EffectivePath is { } linuxRoot && SteamFlipperInstalled(linuxRoot);
+            bool current = installed && SteamFlipperPatternCurrent(steam.EffectivePath!);
+            return new ModeState(mode, !installed ? ModeStatus.NotInstalled
+                : current ? ModeStatus.UpToDate : ModeStatus.UpdateAvailable,
+                SelectedMode == mode, null);
+        }
         var def = Def(mode);
         bool active = SelectedMode == mode;
 
@@ -209,6 +298,12 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
     public async Task<ModeInstallResult> InstallAsync(
         UnlockerMode mode, IProgress<double?>? progress = null, CancellationToken ct = default)
     {
+        if (OperatingSystem.IsLinux() && mode == UnlockerMode.SteamFlipper)
+        {
+            var result = await InstallSteamFlipperAsync(ct);
+            if (result.Success) settings.SelectedMode = mode.ToString();
+            return result;
+        }
         var def = Def(mode);
 
         // Custom: selecting it is the whole operation. Nothing is downloaded, nothing is written to
@@ -354,6 +449,15 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
     /// </summary>
     public async Task<UnlockerMode?> DetectActiveModeAsync(CancellationToken ct = default)
     {
+        if (OperatingSystem.IsLinux())
+        {
+            if (steam.EffectivePath is { } steamRoot && SteamFlipperInstalled(steamRoot))
+            {
+                settings.SelectedMode = UnlockerMode.SteamFlipper.ToString();
+                return UnlockerMode.SteamFlipper;
+            }
+            return null;
+        }
         string? root = steam.EffectivePath;
         if (root is null || !steam.IsValid) return null;
 

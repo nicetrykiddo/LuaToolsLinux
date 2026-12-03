@@ -23,6 +23,8 @@
 
   <ItemGroup>
     <Resource Include="icon.ico" />
+    <Content Include="tools/depotdownloader/**" CopyToOutputDirectory="PreserveNewest"
+             Link="tools/depotdownloader/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

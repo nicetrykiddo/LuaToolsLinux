@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Net.Http;
 using System.Text.Json;
@@ -16,7 +16,7 @@ public class SteamAppListCache
     private const string SteamUrl = "https://api.steampowered.com/ISteamApps/GetAppList/v2/";
 
     private static readonly string CacheFile =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui", "steam-applist.json");
+        Path.Combine(global::LuaToolsGui.Services.AppPaths.ConfigRoot, "LuaToolsGui", "steam-applist.json");
     private static readonly TimeSpan MaxAge = TimeSpan.FromDays(14);
 
     private readonly HttpClient _http = AppHttp.Create(TimeSpan.FromSeconds(60));

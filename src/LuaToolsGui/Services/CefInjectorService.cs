@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Net.Http;
 using System.Net.WebSockets;
 using System.Text;
@@ -372,7 +372,7 @@ public class CefInjectorService : IHostedService
 
     private string? FindLuaToolsJs()
     {
-        string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        string appData = global::LuaToolsGui.Services.AppPaths.ConfigRoot;
         // The frontend is no longer bundled with the app. PluginInstallerService downloads it from
         // GitHub releases into %AppData%\LuaToolsGui\plugin. If it isn't installed yet, nothing injects.
         string[] candidates =

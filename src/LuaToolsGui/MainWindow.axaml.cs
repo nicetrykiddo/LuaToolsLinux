@@ -2,9 +2,12 @@ using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using LuaToolsGui.Services;
+using LuaToolsGui.Services.Downloads;
 using LuaToolsGui.ViewModels;
 using LuaToolsGui.Views;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LuaToolsGui;
 
@@ -13,6 +16,10 @@ public partial class MainWindow : Window
     private readonly SettingsService _settings;
     private readonly MainViewModel _vm;
     private readonly IServiceProvider _services;
+    private readonly DispatcherTimer _protocolTimer = new() { Interval = TimeSpan.FromMilliseconds(700) };
+    private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(5) };
+    private bool _handlingProtocol;
+    private EventHandler<RoutedEventArgs>? _toastClick;
 
     public MainWindow(MainViewModel viewModel, IServiceProvider services, SettingsService settings)
     {
@@ -21,13 +28,181 @@ public partial class MainWindow : Window
         _services = services;
         DataContext = viewModel;
         InitializeComponent();
+        this.FindControl<OnboardingView>("OnboardingOverlay")!.DataContext = viewModel.Onboarding;
+        WireNavigation();
+        _services.GetRequiredService<ToastService>().Attach(PresentToast);
+        _toastTimer.Tick += (_, _) =>
+        {
+            _toastTimer.Stop();
+            this.FindControl<Border>("ToastHost")!.IsVisible = false;
+        };
+        _protocolTimer.Tick += async (_, _) =>
+        {
+            if (_handlingProtocol) return;
+            string? url = ProtocolService.TryReadPending();
+            if (url is not null) await HandleProtocolAsync(url);
+        };
 
         Loaded += async (_, _) =>
         {
             Navigate(typeof(HomeView));
             try { await viewModel.InitializeAsync(); }
             catch { /* auth restore failed (e.g. offline). UI still loads as guest */ }
+            if (Program.SmokeTest)
+            {
+                await RunSmokeAsync();
+                return;
+            }
+            var cache = _services.GetRequiredService<CacheService>();
+            if (!cache.OnboardingComplete && Program.StartupUrl is null)
+                viewModel.Onboarding.IsOpen = true;
+            viewModel.Onboarding.RefreshHome = () =>
+                _services.GetRequiredService<HomeViewModel>().LoadAsync();
+            _protocolTimer.Start();
+            if (Program.StartupUrl is { } startup)
+            {
+                Program.StartupUrl = null;
+                await HandleProtocolAsync(startup);
+            }
         };
+        Closed += (_, _) => { _protocolTimer.Stop(); _toastTimer.Stop(); };
+    }
+
+    private async Task RunSmokeAsync()
+    {
+        try
+        {
+            Type[] pages = [typeof(HomeView), typeof(DownloadView), typeof(ManageView),
+                typeof(BuildsView), typeof(ModeView), typeof(FixesView),
+                typeof(PluginView), typeof(DownloadsView), typeof(SettingsView)];
+            foreach (var page in pages)
+            {
+                Navigate(page);
+                UpdateLayout();
+                if (this.FindControl<ContentControl>("PageHost")?.Content?.GetType() != page)
+                    throw new InvalidOperationException("Navigation failed for " + page.Name);
+                await Task.Delay(100);
+            }
+            Console.WriteLine("Full GUI smoke passed: " + pages.Length + " pages");
+            Environment.Exit(0);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("Full GUI smoke failed: " + ex);
+            Environment.Exit(1);
+        }
+    }
+
+    private void WireNavigation()
+    {
+        _vm.NavigateToHome = () => Navigate(typeof(HomeView));
+        _vm.NavigateToDownload = NavigateToAdd;
+        _vm.NavigateToManage = NavigateToManage;
+        _vm.NavigateToBuilds = NavigateToBuilds;
+        _vm.NavigateToMode = NavigateToMode;
+        _vm.NavigateToFixes = NavigateToFixes;
+        _vm.NavigateToPlugin = NavigateToPlugin;
+        _vm.NavigateToDownloads = NavigateToDownloads;
+        _vm.NavigateToSettings = NavigateToSettings;
+
+        var home = _services.GetRequiredService<HomeViewModel>();
+        home.NavigateToGame = id => _ = OpenGameAsync(id);
+        home.NavigateToPlugin = NavigateToPlugin;
+        home.NavigateToManage = NavigateToManage;
+        home.NavigateToSettings = NavigateToSettings;
+        home.NavigateToMode = NavigateToMode;
+
+        var add = _services.GetRequiredService<DownloadViewModel>();
+        add.NavigateToGame = id => _ = OpenGameAsync(id);
+        add.RequestSignIn = () => _services.GetRequiredService<AuthService>().SignInAsync();
+
+        var manage = _services.GetRequiredService<ManageViewModel>();
+        manage.NavigateToAdd = id =>
+        {
+            NavigateToAdd();
+            add.SeedSearch(id);
+        };
+        manage.NavigateToBuilds = id => _ = OpenBuildsAsync(id);
+        manage.OpenLaunchOptions = (id, name) =>
+        {
+            var dialog = new LaunchOptionsDialog(_services.GetRequiredService<LaunchOptionsViewModel>(), id, name);
+            _ = dialog.ShowDialog(this);
+        };
+
+        var builds = _services.GetRequiredService<BuildsViewModel>();
+        builds.NavigateToManage = id => _ = OpenGameAsync(id);
+        builds.RequestShowDownloads = NavigateToDownloads;
+        _services.GetRequiredService<DownloadsViewModel>().RevealItem = item =>
+        {
+            if (item.Job.Kind is DownloadKind.DenuvoFix or DownloadKind.DenuvoManifest) NavigateToFixes();
+            else if (item.Job.Kind == DownloadKind.Depot) NavigateToBuilds();
+            else NavigateToAdd();
+        };
+        _services.GetRequiredService<FixesViewModel>().RequestSignIn =
+            () => _services.GetRequiredService<AuthService>().SignInAsync();
+        var settings = _services.GetRequiredService<SettingsViewModel>();
+        settings.RequestSignIn = () => _services.GetRequiredService<AuthService>().SignInAsync();
+        settings.RequestShowWindow = RestoreFromTray;
+    }
+
+    private async Task OpenGameAsync(long appId)
+    {
+        NavigateToManage();
+        await _services.GetRequiredService<ManageViewModel>().OpenDetailForAppIdAsync(appId);
+    }
+
+    private async Task OpenBuildsAsync(long appId)
+    {
+        NavigateToBuilds();
+        await _services.GetRequiredService<BuildsViewModel>().SelectAppAsync(appId);
+    }
+
+    private async Task HandleProtocolAsync(string url)
+    {
+        _handlingProtocol = true;
+        try
+        {
+            var (action, appId, silent) = ProtocolService.Parse(url);
+            if (action is null || appId is null) return;
+            RestoreFromTray();
+            switch (action)
+            {
+                case "game":
+                case "manage":
+                    await OpenGameAsync(appId.Value);
+                    break;
+                case "fix":
+                    NavigateToFixes();
+                    await _services.GetRequiredService<FixesViewModel>().OpenForAppIdAsync(appId.Value);
+                    break;
+                case "install":
+                    if (!silent) NavigateToAdd();
+                    await _services.GetRequiredService<DownloadViewModel>().ProtocolInstall(appId.Value,
+                        silent ? (message, error) => _services.GetRequiredService<ToastService>()
+                            .Show("LuaTools", message, error) : null);
+                    break;
+            }
+        }
+        finally { _handlingProtocol = false; }
+    }
+
+    private void PresentToast(ToastRequest toast)
+    {
+        this.FindControl<TextBlock>("ToastTitle")!.Text = toast.Title;
+        this.FindControl<TextBlock>("ToastMessage")!.Text = toast.Message;
+        var button = this.FindControl<Button>("ToastAction")!;
+        if (_toastClick is not null) button.Click -= _toastClick;
+        button.IsVisible = toast.OnAction is not null;
+        button.Content = toast.ActionLabel;
+        _toastClick = (sender, args) =>
+        {
+            this.FindControl<Border>("ToastHost")!.IsVisible = false;
+            toast.OnAction?.Invoke();
+        };
+        button.Click += _toastClick;
+        this.FindControl<Border>("ToastHost")!.IsVisible = true;
+        _toastTimer.Stop();
+        if (toast.OnAction is null) _toastTimer.Start();
     }
 
     public void Navigate(Type pageType)

@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
@@ -91,9 +91,13 @@ public partial class DepotDownloaderService(
     public bool CanFetchManifests => !auth.IsGuest;
 
     private static readonly string ToolDir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui", "depotdownloader");
+        global::LuaToolsGui.Services.AppPaths.ConfigRoot, "LuaToolsGui", "depotdownloader");
 
-    private static string ExePath => Path.Combine(ToolDir, "DepotDownloaderMod.exe");
+    private static string ExePath => Path.Combine(ToolDir,
+        OperatingSystem.IsLinux() ? "DepotDownloaderMod" : "DepotDownloaderMod.exe");
+
+    private static string BundledLinuxPath => Path.Combine(AppContext.BaseDirectory,
+        "tools", "depotdownloader", "DepotDownloaderMod");
 
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
@@ -171,6 +175,13 @@ public partial class DepotDownloaderService(
     /// </remarks>
     public async Task<string?> EnsureToolAsync(IProgress<DownloadProgress>? progress, CancellationToken ct = default)
     {
+        if (OperatingSystem.IsLinux())
+        {
+            // The upstream release currently publishes only Windows binaries. Use the native build
+            // shipped with the Linux package, or a native build installed in the user cache.
+            if (File.Exists(BundledLinuxPath)) return BundledLinuxPath;
+            return File.Exists(ExePath) ? ExePath : null;
+        }
         if (File.Exists(ExePath) && CheckedRecently(cache.DepotDownloaderCheckedAtMs)) return ExePath;
 
         await _toolGate.WaitAsync(ct);
@@ -432,7 +443,7 @@ public partial class DepotDownloaderService(
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
-                WorkingDirectory = ToolDir,
+                WorkingDirectory = Path.GetDirectoryName(exe) ?? ToolDir,
             };
             // ArgumentList quotes each value itself, so paths with spaces need no manual escaping.
             // Deliberately NO -username/-qr (would prompt) and NO -loginid (ignored when anonymous).

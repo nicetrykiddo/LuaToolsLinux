@@ -1,5 +1,6 @@
 ﻿using System.IO;
 using System.Net.Http;
+using System.Security.Cryptography;
 
 namespace LuaToolsGui.Services;
 
@@ -16,6 +17,8 @@ namespace LuaToolsGui.Services;
 /// </summary>
 public class GithubProxy
 {
+    private static string RequestName() => new string(RandomNumberGenerator.GetBytes(12)
+        .Select(b => (char)('a' + b % 26)).ToArray());
     // 5-min timeout matches the old UnlockerService client (large asset downloads on slow mirrors).
     private readonly HttpClient _http = AppHttp.Create(TimeSpan.FromMinutes(5));
 
@@ -55,7 +58,7 @@ public class GithubProxy
             try
             {
                 using var req = new HttpRequestMessage(HttpMethod.Get, candidate);
-                req.Headers.TryAddWithoutValidation("User-Agent", "LuaToolsGui");
+                req.Headers.TryAddWithoutValidation("User-Agent", RequestName());
                 req.Headers.TryAddWithoutValidation("Accept", "application/vnd.github+json");
                 var res = await _http.SendAsync(req, ct);
                 if (res.IsSuccessStatusCode) return res;
@@ -86,7 +89,7 @@ public class GithubProxy
             try
             {
                 using var req = new HttpRequestMessage(HttpMethod.Get, candidate);
-                req.Headers.TryAddWithoutValidation("User-Agent", "LuaToolsGui");
+                req.Headers.TryAddWithoutValidation("User-Agent", RequestName());
                 using var res = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
                 res.EnsureSuccessStatusCode();
 

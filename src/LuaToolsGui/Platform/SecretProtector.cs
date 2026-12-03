@@ -5,9 +5,8 @@ namespace LuaToolsGui.Platform;
 
 /// <summary>
 /// Secret protection for stored auth tokens. On Windows the original used DPAPI. On Linux we fall
-/// back to a best-effort machine-bound XOR obfuscation (NOT strong encryption — tokens are only as
-/// safe as the user account, which matches the DPAPI current-user guarantee closely enough for an
-/// OAuth refresh token; a real keyring integration can replace this later).
+/// back to machine-bound XOR obfuscation. This is not encryption: confidentiality on Linux relies
+/// on the auth file and its containing directory being readable only by the current user.
 /// </summary>
 public static class SecretProtector
 {

@@ -14,13 +14,10 @@ public sealed class LinuxPlatformService : IPlatformService
 
     public LinuxPlatformService()
     {
-        string xdgConfig = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
-        AppDataDir = string.IsNullOrEmpty(xdgConfig)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui")
-            : Path.Combine(xdgConfig, "LuaToolsGui");
+        AppDataDir = global::LuaToolsGui.Services.AppPaths.DataDir;
 
-        string xdgCache = Environment.GetEnvironmentVariable("XDG_CACHE_HOME");
-        TempDir = string.IsNullOrEmpty(xdgCache)
+        string? xdgCache = Environment.GetEnvironmentVariable("XDG_CACHE_HOME");
+        TempDir = string.IsNullOrEmpty(xdgCache) || !Path.IsPathRooted(xdgCache)
             ? Path.Combine(Path.GetTempPath(), "LuaToolsGui")
             : Path.Combine(xdgCache, "LuaToolsGui");
     }
@@ -194,12 +191,16 @@ public sealed class LinuxPlatformService : IPlatformService
 
     public void StopSteam()
     {
-        foreach (var proc in Process.GetProcessesByName("steam"))
-        {
-            try { proc.Kill(entireProcessTree: true); proc.WaitForExit(8000); }
-            catch { /* already gone / access denied */ }
-            finally { proc.Dispose(); }
-        }
+        if (!IsSteamRunning()) return;
+        var request = new ProcessStartInfo("steam") { UseShellExecute = false };
+        request.ArgumentList.Add("-shutdown");
+        using var shutdown = Process.Start(request);
+        if (shutdown is not null && !shutdown.WaitForExit(5000))
+            try { shutdown.Kill(); } catch { }
+        var until = DateTime.UtcNow.AddSeconds(15);
+        while (IsSteamRunning() && DateTime.UtcNow < until) Thread.Sleep(250);
+        if (IsSteamRunning())
+            throw new IOException("Steam did not close. Close it manually and retry.");
     }
 
     public bool StartSteam(string steamRoot)

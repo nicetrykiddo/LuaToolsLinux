@@ -25,9 +25,15 @@ public static class UiThread
 
     /// <summary>Awaitable UI-thread hop; equivalent to InvokeAsync with Background priority.</summary>
     public static Task InvokeAsync(Action action) =>
-        Dispatcher.UIThread.InvokeAsync(action).GetTask();
+        CheckAccess() ? RunHere(action) : Dispatcher.UIThread.InvokeAsync(action).GetTask();
+
+    private static Task RunHere(Action action)
+    {
+        action();
+        return Task.CompletedTask;
+    }
 
     /// <summary>Awaitable UI-thread hop for an async delegate.</summary>
     public static Task InvokeAsync(Func<Task> action) =>
-        Dispatcher.UIThread.InvokeAsync(action);
+        CheckAccess() ? action() : Dispatcher.UIThread.InvokeAsync(action);
 }

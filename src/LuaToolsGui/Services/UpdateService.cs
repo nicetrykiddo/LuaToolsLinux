@@ -6,7 +6,7 @@ namespace LuaToolsGui.Services;
 
 /// <summary>
 /// Silent background auto-update via GitHub Releases (replaces Velopack, which is Windows-native).
-/// Checks the latest release on launch, downloads the AppImage (or first archive asset) in the
+/// Checks the latest release on launch, downloads the AppImage in the
 /// background, and stages it to apply on next exit / manual "restart to update".
 /// <para>
 /// Resilience mirrors the old Velopack flow: (1) every GitHub request is routed through
@@ -21,9 +21,11 @@ public class UpdateService
     private readonly GithubProxy _github = new();
 
     // ── Packaging ────────────────────────────────────────────────
-    // Linux distributions ship a single-file AppImage under this name; the updater replaces it in place.
-    // Dot (local) builds use the current executable name so `dotnet publish` output can be self-deployed.
-    private static string InstalledAppImage => Path.Combine(AppContext.BaseDirectory, "LuaTools.AppImage");
+    // AppImage mounts its contents in a temporary directory. APPIMAGE points to the actual file
+    // launched by the user, while AppContext.BaseDirectory points inside that temporary mount.
+    private static string? InstalledAppImage => OperatingSystem.IsLinux() &&
+        Environment.GetEnvironmentVariable("APPIMAGE") is { } path &&
+        Path.IsPathFullyQualified(path) && File.Exists(path) ? path : null;
 
     /// <summary>Raised on the thread pool when an update has finished downloading and is ready.</summary>
     public event Action? UpdateReady;
@@ -41,7 +43,8 @@ public class UpdateService
     /// </summary>
     public async Task CheckAndStageAsync()
     {
-        if (!File.Exists(InstalledAppImage)) return; // not an installed AppImage build
+        string? installed = InstalledAppImage;
+        if (installed is null) return; // not an installed AppImage build
 
         var current = Assembly.GetEntryAssembly()?.GetName().Version;
         if (current is null) return;
@@ -51,14 +54,19 @@ public class UpdateService
             try
             {
                 var tag = await FetchLatestTagAsync(repo);
-                if (tag is null || TagToVersion(tag) <= current) return; // up to date, and the cascade stops here
+                Version? latest = TagToVersion(tag);
+                if (latest is null) continue;
+                if (latest <= current) return; // up to date, and the cascade stops here
 
                 var assetUrl = await FindAssetUrlAsync(repo, tag);
                 if (assetUrl is null) continue; // latest release exists but has no usable asset. Try next repo
 
-                string stagePath = Path.Combine(Path.GetTempPath(), $"LuaTools-update-{tag}");
+                // Staging beside the target makes the final replacement atomic on the same filesystem.
+                string stagePath = Path.Combine(Path.GetDirectoryName(installed)!,
+                    "." + Path.GetFileName(installed) + ".update-" + Guid.NewGuid().ToString("N"));
                 await _github.DownloadAsync(assetUrl, stagePath, progress: null);
                 _stagedAsset = stagePath;
+                _willApplyOnExit = true;
                 UpdateReady?.Invoke();
                 return; // staged from this repo. Done
             }
@@ -75,7 +83,9 @@ public class UpdateService
     {
         if (!ApplyStaged()) return;
 
-        var psi = new System.Diagnostics.ProcessStartInfo(InstalledAppImage);
+        string? installed = InstalledAppImage;
+        if (installed is null) return;
+        var psi = new System.Diagnostics.ProcessStartInfo(installed);
         psi.UseShellExecute = false;
         foreach (var arg in restartArgs ?? []) psi.ArgumentList.Add(arg);
         try { System.Diagnostics.Process.Start(psi); } catch { /* relaunch best-effort */ }
@@ -88,15 +98,19 @@ public class UpdateService
     /// <summary>True if a previously-requested exit-time apply is now pending.</summary>
     public bool ShouldApplyOnExit() => _willApplyOnExit;
 
+    /// <summary>Called when the desktop session exits after its services have stopped.</summary>
+    public bool TryApplyOnExit() => _willApplyOnExit && ApplyStaged();
+
     private bool ApplyStaged()
     {
-        if (_stagedAsset is null || !File.Exists(_stagedAsset)) return false; // nothing staged yet
+        string? installed = InstalledAppImage;
+        if (installed is null || _stagedAsset is null || !File.Exists(_stagedAsset)) return false;
         try
         {
             // Replace the running AppImage in place. On Unix replacing an executing file is fine —
             // the running instance keeps its open inode and the new one takes effect on relaunch.
-            File.Move(_stagedAsset, InstalledAppImage, overwrite: true);
-            File.SetUnixFileMode(InstalledAppImage, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+            File.Move(_stagedAsset, installed, overwrite: true);
+            File.SetUnixFileMode(installed, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
                                                     UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
                                                     UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
             _stagedAsset = null;
@@ -119,7 +133,7 @@ public class UpdateService
 
     private async Task<string?> FindAssetUrlAsync(string repo, string tag)
     {
-        // Prefer an AppImage; else the first archive asset (they're re-uploaded under the same tag).
+        // Only an AppImage can replace the installed AppImage. Archives are not executable updates.
         var url = $"https://api.github.com/repos/{repo}/releases/tags/{Uri.EscapeDataString(tag)}";
         using var res = await _github.SendAsync(url);
         if (res is null || !res.IsSuccessStatusCode) return null;
@@ -132,11 +146,7 @@ public class UpdateService
             .Select(a => (Url: a.GetProperty("browser_download_url").GetString()!, Name: a.GetProperty("name").GetString()!))
             .ToList();
 
-        var appImage = candidates.FirstOrDefault(c => c.Name.EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase));
-        if (appImage.Url is not null) return appImage.Url;
-        return candidates.FirstOrDefault(c =>
-            c.Name.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase) ||
-            c.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)).Url;
+        return candidates.FirstOrDefault(c => c.Name.EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase)).Url;
     }
 
     /// <summary>Parse "v1.2.3" / "1.2.3.4" tags into a comparable version.</summary>

@@ -147,6 +147,13 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
 
         try
         {
+            if (new FileInfo(luaPath).Length > 16 * 1024 * 1024 ||
+                LuaFileParser.Parse(luaPath, appId) is not { } parsed ||
+                !parsed.Entries.Any(e => e.Id == appId))
+                return InstallResult.Fail("Lua file does not declare the requested app ID, or is too large.");
+            long? namedId = AppIdFromFileName(luaPath);
+            if (namedId is not null && namedId != appId)
+                return InstallResult.Fail("Lua filename does not match the requested app ID.");
             Directory.CreateDirectory(dir);
             string dest = Path.Combine(dir, $"{appId}.lua");
             string? buildId = BuildIdFromFileName(luaPath);
@@ -154,6 +161,9 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
             WriteLua(luaPath, dest, KeepPinsFor(buildId, forceLocked));
             CaptureInstalled(appId, dest, buildId, source); // exactly what Steam now reads → the active build
             RecordLoaded(appId);
+            if (steam.HasSteamFlipper && !SteamService.IsSteamRunning() && !steam.PrepareDepotKeys())
+                return new InstallResult(true, 0, [],
+                    "Lua installed, but depot keys could not be synced: " + steam.LastKeySyncError);
             return new InstallResult(LuaInstalled: true, ManifestCount: 0, Failed: [], Error: null);
         }
         catch (Exception ex)
@@ -245,6 +255,8 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
         if (dir is null) return InstallResult.Fail(Resources.Strings.Err_SteamNotFound);
         try
         {
+            if (!ValidManifestNameAndContent(manifestPath, Path.GetFileName(manifestPath)))
+                return InstallResult.Fail("Manifest identity does not match its filename.");
             Directory.CreateDirectory(dir);
             string dest = Path.Combine(dir, Path.GetFileName(manifestPath));
             // Content-addressed name → identical bytes if it already exists. Skip (counts as installed)
@@ -284,6 +296,41 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
 
         using (archive)
         {
+            if (archive.Entries.Count > 1000)
+                return InstallResult.Fail("Archive contains too many entries.");
+            var luaEntries = archive.Entries.Where(e =>
+                !string.IsNullOrEmpty(e.Name) && e.Name.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (luaEntries.Length > 1)
+                return InstallResult.Fail("Archive contains multiple Lua files; no changes made.");
+            if (luaEntries.Length == 1)
+            {
+                var lua = luaEntries[0];
+                if (lua.Length > 16 * 1024 * 1024 ||
+                    (AppIdFromFileName(lua.Name) is { } named && named != appId))
+                    return InstallResult.Fail("Archive Lua identity does not match the requested app ID.");
+                using var reader = new StreamReader(lua.Open());
+                string body = reader.ReadToEnd();
+                if (!Regex.IsMatch(body, $@"^\s*addappid\s*\(\s*{appId}\s*[,)]",
+                        RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant))
+                    return InstallResult.Fail("Archive Lua does not declare the requested app ID.");
+            }
+            // Validate every manifest before writing any Lua or manifest to Steam. A bad archive
+            // must not leave a partially installed app behind.
+            foreach (var entry in archive.Entries.Where(e =>
+                !string.IsNullOrEmpty(e.Name) && e.Name.EndsWith(".manifest", StringComparison.OrdinalIgnoreCase)))
+            {
+                if (entry.Length > 512L * 1024 * 1024)
+                    return InstallResult.Fail("Manifest exceeds the safe size limit.");
+                string staged = Path.GetTempFileName();
+                try
+                {
+                    using (var src = entry.Open())
+                    using (var dst = File.Create(staged)) src.CopyTo(dst);
+                    if (!ValidManifestNameAndContent(staged, entry.Name))
+                        return InstallResult.Fail("Archive manifest identity does not match its filename.");
+                }
+                finally { try { File.Delete(staged); } catch { } }
+            }
             try { Directory.CreateDirectory(plugDir); } catch { /* reported per-file below */ }
             try { Directory.CreateDirectory(depotDir); } catch { }
 
@@ -344,6 +391,17 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
             }
         }
 
+        if (luaInstalled && steam.HasSteamFlipper && !SteamService.IsSteamRunning() && !steam.PrepareDepotKeys())
+            return new InstallResult(true, manifestCount, failed,
+                "Lua installed, but depot keys could not be synced: " + steam.LastKeySyncError);
         return new InstallResult(luaInstalled, manifestCount, failed, Error: null);
+    }
+
+    private static bool ValidManifestNameAndContent(string path, string name)
+    {
+        var match = Regex.Match(name, @"^(\d+)_(\d+)\.manifest$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return match.Success && long.TryParse(match.Groups[1].Value, out long depotId) &&
+            ManifestFile.Matches(path, depotId, match.Groups[2].Value);
     }
 }

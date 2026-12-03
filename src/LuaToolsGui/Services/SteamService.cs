@@ -9,6 +9,21 @@ namespace LuaToolsGui.Services;
 /// </summary>
 public class SteamService(SettingsService settings, IPlatformService platform)
 {
+    private static string SteamFlipperModule => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        ".local", "lib", "steamflipper", "32", "SteamFlipper.so");
+    public bool HasSteamFlipper => OperatingSystem.IsLinux() && File.Exists(SteamFlipperModule);
+    public string? LastKeySyncError { get; private set; }
+
+    /// <summary>Copy Lua depot keys into Steam's config before the native client starts.</summary>
+    public bool PrepareDepotKeys()
+    {
+        LastKeySyncError = null;
+        if (!HasSteamFlipper || EffectivePath is not { } root) return true;
+        var result = SteamFlipperKeySync.Sync(root, preview: false);
+        LastKeySyncError = result.Error;
+        return result.Success;
+    }
     /// <summary>Steam path auto-detected (confirmed via launcher), or null.</summary>
     public string? AutoDetectedPath => platform.DetectSteamPath();
 
@@ -96,6 +111,7 @@ public class SteamService(SettingsService settings, IPlatformService platform)
     {
         string? path = EffectivePath;
         if (path is null) return false;
+        if (!IsSteamRunning() && !PrepareDepotKeys()) return false;
         return platform.StartSteam(path);
     }
 

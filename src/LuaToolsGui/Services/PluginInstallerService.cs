@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
@@ -177,7 +177,7 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     }
 
     private static string FrontendDir => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui", "plugin");
+        global::LuaToolsGui.Services.AppPaths.ConfigRoot, "LuaToolsGui", "plugin");
     private static string LuatoolsJsPath => Path.Combine(FrontendDir, "public", "luatools.js");
     private static string ManifestPath => Path.Combine(FrontendDir, "installed.json");
 
@@ -199,7 +199,9 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     private GithubRelease? _cachedLatest;
 
     public bool MillenniumPresent =>
-        SteamDir is { } s && File.Exists(Path.Combine(s, "millennium", "lib", "millennium.dll"));
+        OperatingSystem.IsLinux()
+            ? File.Exists("/usr/lib/millennium/libmillennium_x86.so")
+            : SteamDir is { } s && File.Exists(Path.Combine(s, "millennium", "lib", "millennium.dll"));
 
     // ── manifest (records the installed tag + asset hashes, for status/update detection) ──
     private sealed class Manifest
@@ -207,6 +209,7 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
         public string? Tag { get; set; }
         public Dictionary<string, string>? DllShas { get; set; } // DllAsset name -> sha256, one per slot
         public string? ZipSha { get; set; }
+        public bool LinuxMarkerOwned { get; set; }
         /// <summary>Millennium config path → the exact enabledPlugins entries we removed there on install,
         /// so uninstall can restore Millennium's luatools plugin verbatim.</summary>
         public Dictionary<string, List<string>>? DisabledMillenniumEntries { get; set; }
@@ -249,10 +252,24 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     /// first-run onboarding gate (no GitHub round-trip, unlike <see cref="GetStatusAsync"/>).</summary>
     public bool IsInstalledLocally() =>
         File.Exists(LuatoolsJsPath)
-        && (Slots.Any(s => SlotPath(s) is { } p && File.Exists(p)) || LegacyDllPaths.Any(File.Exists));
+        && (OperatingSystem.IsLinux()
+            ? CdpMarkerPath is { } marker && File.Exists(marker)
+            : Slots.Any(s => SlotPath(s) is { } p && File.Exists(p)) || LegacyDllPaths.Any(File.Exists));
 
     public async Task<PluginStatus> GetStatusAsync(bool force = false, CancellationToken ct = default)
     {
+        if (OperatingSystem.IsLinux())
+        {
+            bool frontendPresent = File.Exists(LuatoolsJsPath);
+            bool markerPresent = CdpMarkerPath is { } p && File.Exists(p);
+            var installedManifest = ReadManifest();
+            var newest = await FetchLatestAsync(force, ct);
+            bool busy = await IsPort8080BusyAsync();
+            return new PluginStatus(frontendPresent, markerPresent, markerPresent,
+                installedManifest?.Tag, newest?.TagName,
+                frontendPresent && markerPresent && newest is not null && installedManifest?.Tag != newest.TagName,
+                MillenniumPresent, newest is null, busy);
+        }
         bool frontend = File.Exists(LuatoolsJsPath);
         // "installed" if AT LEAST ONE slot's proxy is present. A partial/mid-migration state still counts
         // as installed and eligible for auto-update, rather than showing "not installed". An OLD loader
@@ -298,6 +315,7 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     // ── Install / update ──
     public async Task<(bool ok, string? error)> InstallAsync(IProgress<double?>? progress, CancellationToken ct = default)
     {
+        if (OperatingSystem.IsLinux()) return await InstallLinuxAsync(progress, ct);
         if (SteamDir is not { } steamDir) return (false, Resources.Strings.Plugin_Err_SteamNotFound);
 
         var latest = await FetchLatestAsync(force: true, ct);
@@ -346,7 +364,7 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
             if (Directory.Exists(FrontendDir)) Directory.Delete(FrontendDir, recursive: true);
             Directory.CreateDirectory(FrontendDir);
             ZipFile.ExtractToDirectory(zipPath, FrontendDir);
-            NormalizeFrontendLayout();
+            NormalizeFrontendLayout(FrontendDir);
             if (!File.Exists(LuatoolsJsPath))
                 return (false, Resources.Strings.Plugin_Err_NoLuatoolsJs);
 
@@ -438,6 +456,7 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     // ── Uninstall ──
     public Task<(bool ok, string? error)> UninstallAsync(CancellationToken ct = default)
     {
+        if (OperatingSystem.IsLinux()) return UninstallLinuxAsync(ct);
         return Task.Run(async () =>
         {
             try
@@ -473,6 +492,92 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
             }
             catch (Exception ex) { return (false, (string?)ex.Message); }
         }, ct);
+    }
+
+    private async Task<(bool ok, string? error)> InstallLinuxAsync(IProgress<double?>? progress, CancellationToken ct)
+    {
+        if (SteamDir is null || CdpMarkerPath is not { } marker)
+            return (false, Resources.Strings.Plugin_Err_SteamNotFound);
+        var latest = await FetchLatestAsync(force: true, ct);
+        var asset = latest is null ? null : FindAsset(latest, PluginZipAsset);
+        if (asset is null) return (false, Resources.Strings.Plugin_Err_GithubUnreachable);
+
+        var parent = Path.GetDirectoryName(FrontendDir)!;
+        Directory.CreateDirectory(parent);
+        var stage = FrontendDir + ".stage-" + Guid.NewGuid().ToString("N");
+        var backup = FrontendDir + ".backup-" + Guid.NewGuid().ToString("N");
+        var archive = Path.Combine(parent, "violet-pine-" + Guid.NewGuid().ToString("N") + ".zip");
+        bool moved = false, createdMarker = false;
+        var previous = ReadManifest();
+        try
+        {
+            await gh.DownloadAsync(asset.DownloadUrl, archive, progress, ct);
+            var sha = AssetHash.OfFile(archive);
+            if (AssetDigest(latest!, PluginZipAsset) is { } expected && sha != expected)
+                return (false, string.Format(Resources.Strings.Plugin_Err_VerifyFailed, PluginZipAsset));
+            ZipFile.ExtractToDirectory(archive, stage);
+            NormalizeFrontendLayout(stage);
+            if (!File.Exists(Path.Combine(stage, "public", "luatools.js")))
+                return (false, Resources.Strings.Plugin_Err_NoLuatoolsJs);
+            if (Directory.Exists(marker))
+                return (false, "Steam browser marker is a directory; remove it manually before installing.");
+            if (Directory.Exists(FrontendDir)) Directory.Move(FrontendDir, backup);
+            Directory.Move(stage, FrontendDir);
+            moved = true;
+            if (!File.Exists(marker))
+            {
+                using var stream = new FileStream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                createdMarker = true;
+            }
+            WriteManifest(new Manifest
+            {
+                Tag = latest!.TagName,
+                ZipSha = sha,
+                LinuxMarkerOwned = createdMarker || previous?.LinuxMarkerOwned == true,
+            });
+            await injector.ReloadPluginFilesAsync();
+            if (Directory.Exists(backup)) Directory.Delete(backup, recursive: true);
+            if (createdMarker && SteamService.IsSteamRunning() && !steam.RestartSteam())
+                return (false, "Plugin installed, but Steam did not restart. Restart Steam manually.");
+            return (true, null);
+        }
+        catch (Exception ex)
+        {
+            if (moved)
+            {
+                try
+                {
+                    Directory.Delete(FrontendDir, recursive: true);
+                    if (Directory.Exists(backup)) Directory.Move(backup, FrontendDir);
+                }
+                catch { }
+            }
+            else if (Directory.Exists(backup) && !Directory.Exists(FrontendDir))
+                Directory.Move(backup, FrontendDir);
+            if (createdMarker) File.Delete(marker);
+            return (false, ex.Message);
+        }
+        finally
+        {
+            if (File.Exists(archive)) File.Delete(archive);
+            if (Directory.Exists(stage)) Directory.Delete(stage, recursive: true);
+        }
+    }
+
+    private async Task<(bool ok, string? error)> UninstallLinuxAsync(CancellationToken ct)
+    {
+        try
+        {
+            bool removeMarker = ReadManifest()?.LinuxMarkerOwned == true &&
+                CdpMarkerPath is { } marker && File.Exists(marker);
+            if (Directory.Exists(FrontendDir)) Directory.Delete(FrontendDir, recursive: true);
+            if (removeMarker && CdpMarkerPath is { } owned) File.Delete(owned);
+            await injector.ReloadPluginFilesAsync();
+            if (removeMarker && SteamService.IsSteamRunning() && !steam.RestartSteam())
+                return (false, "Plugin removed, but Steam did not restart. Restart Steam manually.");
+            return (true, null);
+        }
+        catch (Exception ex) { return (false, ex.Message); }
     }
 
     // ── Millennium coexistence: disable its luatools plugin via config (reversible), not folder-rename ──
@@ -603,15 +708,15 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
 
     /// <summary>If plugin.zip wrapped everything in a single top-level folder, hoist that folder's contents
     /// up so <c>public/luatools.js</c> sits directly under FrontendDir.</summary>
-    private static void NormalizeFrontendLayout()
+    private static void NormalizeFrontendLayout(string root)
     {
-        if (Directory.Exists(Path.Combine(FrontendDir, "public"))) return;
-        foreach (var sub in Directory.GetDirectories(FrontendDir))
+        if (Directory.Exists(Path.Combine(root, "public"))) return;
+        foreach (var sub in Directory.GetDirectories(root))
         {
             if (!Directory.Exists(Path.Combine(sub, "public"))) continue;
             foreach (var entry in Directory.GetFileSystemEntries(sub))
             {
-                string dest = Path.Combine(FrontendDir, Path.GetFileName(entry));
+                string dest = Path.Combine(root, Path.GetFileName(entry));
                 if (Directory.Exists(entry)) Directory.Move(entry, dest);
                 else File.Move(entry, dest, overwrite: true);
             }

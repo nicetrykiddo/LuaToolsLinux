@@ -16,7 +16,7 @@ namespace LuaToolsGui.Services;
 public class CloudRedirectService(GithubProxy gh)
 {
     private static readonly string ToolDir =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui", "cloudredirect");
+        Path.Combine(global::LuaToolsGui.Services.AppPaths.ConfigRoot, "LuaToolsGui", "cloudredirect");
     private static string ExePath => Path.Combine(ToolDir, "CloudRedirect.exe");
 
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
@@ -62,11 +62,13 @@ public class CloudRedirectService(GithubProxy gh)
         try
         {
             // GUI app: show its window (UseShellExecute) and don't block our app on it.
-            Process.Start(new ProcessStartInfo(exe)
+            var psi = new ProcessStartInfo(OperatingSystem.IsLinux() ? "wine" : exe)
             {
-                UseShellExecute = true,
+                UseShellExecute = !OperatingSystem.IsLinux(),
                 WorkingDirectory = ToolDir,
-            });
+            };
+            if (OperatingSystem.IsLinux()) psi.ArgumentList.Add(exe);
+            Process.Start(psi);
             return true;
         }
         catch { return false; }

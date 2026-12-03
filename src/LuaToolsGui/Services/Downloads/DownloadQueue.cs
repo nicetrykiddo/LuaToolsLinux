@@ -105,7 +105,7 @@ public class DownloadQueue : IHostedService
 
         if (_pump is not null)
         {
-            try { await _pump.WaitAsync(TimeSpan.FromSeconds(3), ct); }
+            try { await _pump.WaitAsync(TimeSpan.FromSeconds(3), ct).ConfigureAwait(false); }
             catch { /* pump is parked on _kick; shutdown proceeds regardless */ }
         }
     }

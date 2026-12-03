@@ -9,7 +9,7 @@ public static class PluginLog
     private static readonly object _lock = new();
 
     public static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        global::LuaToolsGui.Services.AppPaths.ConfigRoot,
         "LuaToolsGui", "plugin-backend.log");
 
     public static void Log(string msg)

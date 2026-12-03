@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Text.Json;
@@ -43,7 +43,7 @@ public class SteamAutoCrackService(
     ILogger<SteamAutoCrackService> log)
 {
     private static readonly string ToolDir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui", "steamautocrack");
+        global::LuaToolsGui.Services.AppPaths.ConfigRoot, "LuaToolsGui", "steamautocrack");
 
     private static string ExePath => Path.Combine(ToolDir, "SteamAutoCrack.exe");
 

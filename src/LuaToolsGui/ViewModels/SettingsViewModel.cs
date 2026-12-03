@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Net.Http;
 using Avalonia.Media.Imaging;
@@ -89,7 +89,7 @@ public partial class SettingsViewModel : ObservableObject
         _settings.StartWithWindows = value;
         try
         {
-            string config = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            string config = global::LuaToolsGui.Services.AppPaths.ConfigRoot;
             string autostartDir = Path.Combine(config, "autostart");
             Directory.CreateDirectory(autostartDir);
             string desktopFile = Path.Combine(autostartDir, "luatools.desktop");

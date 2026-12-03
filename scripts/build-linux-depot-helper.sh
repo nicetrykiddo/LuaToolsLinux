@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Build the cross-platform upstream downloader from a pinned commit. The fork's published
+# release currently contains a Windows executable only; this package must use a Linux build.
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+destination="${1:-$root/src/LuaToolsGui/tools/depotdownloader}"
+scratch="$(mktemp -d)"
+trap 'rm -rf "$scratch"' EXIT
+name="$(od -An -N12 -tu1 /dev/urandom | awk '{for (i=1;i<=NF;i++) printf "%c", 97+($i%26)}')"
+git init -q "$scratch/source"
+git -C "$scratch/source" -c "http.userAgent=$name" -c http.version=HTTP/1.1 \
+  fetch --depth=1 https://github.com/SteamAutoCracks/DepotDownloaderMod.git \
+  906a40987751e0c3425b27f5fadf049acdb89e0e
+git -C "$scratch/source" checkout --detach FETCH_HEAD
+mkdir -p "$destination"
+dotnet publish "$scratch/source/DepotDownloader/DepotDownloaderMod.csproj" \
+  -c Release -r linux-x64 --self-contained true -o "$destination"
+"$destination/DepotDownloaderMod" --version

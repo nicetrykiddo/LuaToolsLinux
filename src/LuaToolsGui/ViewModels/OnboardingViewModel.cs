@@ -106,12 +106,14 @@ public partial class OnboardingViewModel : ObservableObject
             // at the end. Avoids the double restart of letting each installer manage Steam separately.
             // (The plugin installer only relaunches Steam if it was up when it ran; since we pre-stopped it,
             // it won't, and our StartSteam below is the single relaunch.)
-            await Task.Run(_steam.StopSteam);
+            bool wasRunning = SteamService.IsSteamRunning();
+            if (wasRunning) await Task.Run(_steam.StopSteam);
 
             if (applyRecommended)
             {
                 _settings.FastFetch = true;
-                var result = await _unlocker.InstallAsync(UnlockerMode.Bst); // the Recommended mode
+                var result = await _unlocker.InstallAsync(OperatingSystem.IsLinux()
+                    ? UnlockerMode.SteamFlipper : UnlockerMode.Bst);
                 if (!result.Success)
                     _toast.Show(Resources.Strings.Onboarding_Title, result.Error ?? "", error: true);
             }
@@ -123,7 +125,7 @@ public partial class OnboardingViewModel : ObservableObject
                     _toast.Show(Resources.Strings.Onboarding_Title, error ?? "", error: true);
             }
 
-            await Task.Run(_steam.StartSteam);
+            if (wasRunning) await Task.Run(_steam.StartSteam);
         }
         catch (Exception ex)
         {

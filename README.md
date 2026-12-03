@@ -5,7 +5,7 @@
 
 # LuaTools
 
-> **LuaTools Linux:** [Installation, features and testing](LINUX.md). Windows upstream documentation follows.
+> **LuaTools Linux:** [Build, integration, feature status, and testing](LINUX.md). Windows upstream documentation follows.
 <p>
   <img align="right" height="250" src="https://github.com/user-attachments/assets/df083fb0-9be7-4690-9f0f-c8b0a73da881" />
 
@@ -13,10 +13,9 @@
   
   A Windows desktop client for managing Steam manifest/lua configurations, built with WPF on .NET 8.
     
-  > **This fork** is the Linux port: the UI is re-built on [Avalonia 11](https://avaloniaui.net)
-  > (WPF-compatible API) .NET 8, runs natively on Linux/Windows, drops Velopack for GitHub-Releases
-  > updates, and swaps the registry/`explorer` integrations for XDG/`xdg-open`. Everything else —
-  > language files, Steam integration, feature set — is unchanged.
+  > **This fork** ports the full client UI to [Avalonia 11](https://avaloniaui.net) on .NET 8.
+  > The Linux build uses XDG paths, SteamFlipper, and a native depot helper. See the
+  > [Linux status](LINUX.md) for tested features and remaining gaps.
   
   LuaTools browses and installs manifest sources, edits `stplug-in` lua files (depot pinning,
   per-depot enable/disable), manages unlocker modes, and injects a companion plugin into Steam's
@@ -42,7 +41,7 @@
 
 ## Requirements
 
-- Windows 10/11 **or** Linux (X11/Wayland; KDE/GNOME tested)
+- Linux with X11 or Wayland, or Windows 10/11
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (the released Windows installer bundles a
   check for the .NET 8 **Desktop Runtime** and installs it if missing; [building from source](https://github.com/madoiscool/LuaTools/blob/main/CONTRIBUTING.md#building-from-source--developing) needs
   the full SDK
@@ -55,10 +54,13 @@ dotnet run --project src/LuaToolsGui
 ```
 
 Linux runtime dependencies: `xdg-open`, `wl-copy`/`xclip` (clipboard), and optionally
-`wine`/`wine64` for the SteamAutoCrack auto-crack helper on Windows-only games.
+`wine`/`wine64` for Windows helper programs. Build the native depot helper with
+`bash scripts/build-linux-depot-helper.sh` (requires the .NET 9 SDK) before publishing.
 
 ## Installation
-You can find release builds on the [luatools website](https://lua.tools/app) or in the [releases](https://github.com/madoiscool/LuaTools/releases/latest) tab. 
+Build this Linux fork from source using the [Linux instructions](LINUX.md). The
+[luatools website](https://lua.tools/app) and
+[Windows releases](https://github.com/madoiscool/LuaTools/releases/latest) provide the upstream client.
 
 ## Credits / Adjacent software
 

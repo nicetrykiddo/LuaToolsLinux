@@ -18,6 +18,7 @@ public enum UnlockerMode
     Ost,     // OpenSteamTools: the nightly channel (madoiscool/OST-Nightly)
     Bst,     // BetterSteamTools: the fork (madoiscool/BetterSteamTools)
     Custom,  // the user manages their own unlocker; the app places nothing
+    SteamFlipper, // Linux native Steam module
 }
 
 /// <summary>How a mode's files are delivered/installed.</summary>

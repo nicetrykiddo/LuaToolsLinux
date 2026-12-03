@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Text.Json;
@@ -23,7 +23,7 @@ public record SteamlessResult(int Patched, int Unchanged, int Total, string? Err
 public class SteamlessService(GithubProxy gh, SteamLibraryService library, SteamDepotInfo depots, CacheService cache)
 {
     private static readonly string ToolDir =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui", "steamless");
+        Path.Combine(global::LuaToolsGui.Services.AppPaths.ConfigRoot, "LuaToolsGui", "steamless");
     private static string CliPath => Path.Combine(ToolDir, "Steamless.CLI.exe");
 
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
@@ -194,12 +194,14 @@ public class SteamlessService(GithubProxy gh, SteamLibraryService library, Steam
 
     private static async Task RunCliAsync(string cliPath, string exePath, CancellationToken ct)
     {
-        var psi = new ProcessStartInfo(cliPath, $"\"{exePath}\"")
+        var psi = new ProcessStartInfo(OperatingSystem.IsLinux() ? "wine" : cliPath)
         {
             UseShellExecute = false,
             CreateNoWindow = true,
             WorkingDirectory = Path.GetDirectoryName(cliPath) ?? Environment.CurrentDirectory,
         };
+        if (OperatingSystem.IsLinux()) psi.ArgumentList.Add(cliPath);
+        psi.ArgumentList.Add(exePath);
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start Steamless.");
         await proc.WaitForExitAsync(ct);
     }
