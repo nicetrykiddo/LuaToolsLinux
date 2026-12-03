@@ -133,6 +133,13 @@ internal sealed class MainWindow : Window
         var feedback = Text("");
         panel.Children.Add(input);
         panel.Children.Add(autoUpdate);
+        var fastFetch = new CheckBox { Content = "Fast fetch: download the first available source after checking", IsChecked = ImportPreferences.ReadFastFetch() };
+        fastFetch.IsCheckedChanged += (_, _) =>
+        {
+            try { ImportPreferences.SaveFastFetch(fastFetch.IsChecked == true); }
+            catch (Exception ex) { AppPaths.Log(ex); _status.Text = ex.Message; }
+        };
+        panel.Children.Add(fastFetch);
         var import = new Button { Content = "Import .lua / .manifest / .zip files", HorizontalAlignment = HorizontalAlignment.Stretch };
         import.Click += async (_, _) =>
         {
@@ -185,6 +192,39 @@ internal sealed class MainWindow : Window
         panel.Children.Add(checkButton);
         panel.Children.Add(sourceList);
         panel.Children.Add(sourceStatus);
+        async Task DownloadSource(string id, string name)
+        {
+            string? staged = null;
+            try
+            {
+                if (!_account.SignedIn)
+                    throw new InvalidOperationException("Sign in under Settings to download manifest sources.");
+                ResolveSteamRoot();
+                if (!SteamLibrary.IsSteamRoot(_steamRoot))
+                    throw new InvalidOperationException("Steam installation not found.");
+                sourceStatus.Text = "Downloading from " + name + "...";
+                staged = await _sources.DownloadAsync(id, name);
+                var importer = new ArtifactImporter(_steamRoot!, autoUpdate.IsChecked == true, new BuildStore(_steamRoot!));
+                var report = await Task.Run(() => importer.Import(staged, id));
+                if (!report.Success)
+                    throw new InvalidDataException(report.Errors.Count == 0 ? "The package contained no valid artifacts." :
+                        string.Join("; ", report.Errors));
+                sourceStatus.Text = $"Imported from {name}: Lua {report.LuaInstalled}, manifests {report.Manifests}. Activation depends on Linux Steam integration.";
+            }
+            catch (Exception ex)
+            {
+                AppPaths.Log(ex);
+                sourceStatus.Text = "Manifest download/import failed: " + ex.Message;
+            }
+            finally
+            {
+                if (staged is not null)
+                {
+                    try { File.Delete(staged); }
+                    catch (IOException ex) { AppPaths.Log(ex); }
+                }
+            }
+        }
         checkButton.Click += async (_, _) =>
         {
             checkButton.IsEnabled = false;
@@ -206,41 +246,19 @@ internal sealed class MainWindow : Window
                         fetch.Click += async (_, _) =>
                         {
                             fetch.IsEnabled = false;
-                            string? staged = null;
-                            try
-                            {
-                                if (!_account.SignedIn)
-                                    throw new InvalidOperationException("Sign in under Settings to download manifest sources.");
-                                ResolveSteamRoot();
-                                if (!SteamLibrary.IsSteamRoot(_steamRoot))
-                                    throw new InvalidOperationException("Steam installation not found.");
-                                sourceStatus.Text = "Downloading from " + name + "...";
-                                staged = await _sources.DownloadAsync(id, name);
-                                var importer = new ArtifactImporter(_steamRoot!, autoUpdate.IsChecked == true,
-                                    new BuildStore(_steamRoot!));
-                                var report = await Task.Run(() => importer.Import(staged, id));
-                                if (report.Errors.Count > 0)
-                                    throw new InvalidDataException(string.Join("; ", report.Errors));
-                                sourceStatus.Text = $"Imported from {name}: Lua {report.LuaInstalled}, manifests {report.Manifests}. Activation depends on Linux Steam integration.";
-                            }
-                            catch (Exception ex)
-                            {
-                                AppPaths.Log(ex);
-                                sourceStatus.Text = "Manifest download/import failed: " + ex.Message;
-                            }
-                            finally
-                            {
-                                if (staged is not null)
-                                {
-                                    try { File.Delete(staged); }
-                                    catch (IOException ex) { AppPaths.Log(ex); }
-                                }
-                                fetch.IsEnabled = true;
-                            }
+                            try { await DownloadSource(id, name); }
+                            finally { fetch.IsEnabled = true; }
                         };
                         row.Children.Add(fetch);
                     }
                     sourceList.Children.Add(row);
+                }
+                if (fastFetch.IsChecked == true)
+                {
+                    var first = sources.OrderBy(s => s.Key).FirstOrDefault(s =>
+                        s.Value.Equals("available", StringComparison.OrdinalIgnoreCase));
+                    if (first.Key is not null) await DownloadSource(id, first.Key);
+                    else sourceStatus.Text = "No available manifest provider for fast fetch.";
                 }
             }
             catch (Exception ex)
