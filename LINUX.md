@@ -48,7 +48,7 @@ In one earlier local session, Steam displayed Bodycam (2406770) and started a na
 
 ## Troubleshooting
 
-Run `luatools-linux --doctor` before changing Steam files. It reports the detected Steam root, whether Steam is running, and whether the optional SLSsteam launcher and module exist. It does **not** prove that the active Steam process loaded an integration or that the account can install a game.
+Run `luatools-linux --doctor` before changing Steam files. It reports the detected Steam root, whether Steam is running, whether the optional SLSsteam launcher and module exist, and whether a known integration module is loaded into a running Steam process. It does **not** prove that the account can install a game.
 
 - **Game appears in Manage but not Steam:** Manage lists files imported by LuaTools. Check the Add result, Steam path in Settings, Mode status, and whether Steam was restarted through the selected integration's launcher.
 - **Steam says "No licenses":** confirm the account and app access. A successful file import or local library listing is not proof of a server-side license.

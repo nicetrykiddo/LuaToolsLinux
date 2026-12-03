@@ -31,7 +31,7 @@ The development build requires the .NET 8 SDK. To build the depot helper as well
 4. Use **Downloads** to follow jobs. Pause and Resume apply to supported depot jobs; other jobs can be cancelled or removed.
 5. If you use an optional Linux Steam integration, configure it on **Mode** and restart Steam through its managed launcher. **Plugin** configures the optional store-page overlay. The Steam account still needs access to an app for a normal Steam install.
 
-Run `luatools-linux --doctor` for a **read-only** report of the Steam path and integration files. It does not change Steam or test account access. See [Linux setup, paths, and troubleshooting](LINUX.md).
+Run `luatools-linux --doctor` for a **read-only** report of the Steam path, integration files, and whether a known integration module is loaded in the running Steam process. It does not change Steam or test account access. See [Linux setup, paths, and troubleshooting](LINUX.md).
 
 ## What is different here?
 

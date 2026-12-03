@@ -1,4 +1,5 @@
 using System.IO;
+using System.Diagnostics;
 using LuaToolsGui.Platform;
 
 namespace LuaToolsGui.Services;
@@ -26,8 +27,36 @@ internal static class LinuxDoctor
         bool module = File.Exists(Path.Combine(sls, "SLSsteam.so"));
         output.WriteLine($"SLSsteam launcher: {(launcher ? "present" : "missing")}");
         output.WriteLine($"SLSsteam module: {(module ? "present" : "missing")}");
+        output.WriteLine($"Active Steam integration: {ActiveSteamIntegration()}");
         output.WriteLine($"Steam Lua directory: {(steam is not null && Directory.Exists(Path.Combine(steam, "config", "stplug-in")) ? "present" : "missing")}");
         output.WriteLine($"LuaTools config: {AppPaths.DataDir}");
-        output.WriteLine("These file checks do not verify Steam account access or a running integration.");
+        output.WriteLine("These checks do not verify Steam account access or game installation.");
+    }
+
+    private static string ActiveSteamIntegration()
+    {
+        Process[] processes;
+        try { processes = Process.GetProcessesByName("steam"); }
+        catch { return "could not inspect Steam"; }
+        bool found = false;
+        bool unreadable = false;
+        foreach (var process in processes)
+        {
+            using (process)
+            {
+                found = true;
+                try
+                {
+                    foreach (string line in File.ReadLines($"/proc/{process.Id}/maps"))
+                    {
+                        if (line.Contains("SLSsteam.so", StringComparison.Ordinal)) return "SLSsteam loaded";
+                        if (line.Contains("SteamFlipper.so", StringComparison.Ordinal)) return "SteamFlipper loaded";
+                    }
+                }
+                catch (IOException) { unreadable = true; }
+                catch (UnauthorizedAccessException) { unreadable = true; }
+            }
+        }
+        return !found ? "Steam is not running" : unreadable ? "could not inspect Steam" : "no known module detected";
     }
 }
