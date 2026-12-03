@@ -414,14 +414,53 @@ internal sealed class MainWindow : Window
 
     private void ShowMode()
     {
-        var panel = CreatePage("Mode", "Manage supported compatibility settings in Steam. For per-game Proton settings, open the game's Properties > Compatibility.");
+        ResolveSteamRoot();
+        var panel = CreatePage("Mode", "Linux runtime integration and Steam compatibility configuration.");
         panel.Children.Add(ExternalButton("Open Steam settings", () => SteamActions.OpenClient("settings")));
         panel.Children.Add(ExternalButton("Open Steam library", () => SteamActions.OpenClient("library")));
+        if (!SteamLibrary.IsSteamRoot(_steamRoot)) return;
+        RenderIntegrations(panel);
+        var syncStatus = Text("");
+        panel.Children.Add(new TextBlock { Text = "SteamFlipper depot keys", FontSize = 20, FontWeight = FontWeight.Bold });
+        panel.Children.Add(Text("For SteamFlipper integrations, depot decryption keys in Lua may also need to be present in Steam config.vdf. Steam must be closed before writing."));
+        panel.Children.Add(ActionButton("Preview key sync", () =>
+        {
+            var report = DepotKeySync.Sync(_steamRoot!, true);
+            syncStatus.Text = report.Success ? $"{report.Added} keys would be added, {report.AlreadyPresent} already present." :
+                report.Error;
+        }));
+        panel.Children.Add(ActionButton("Sync keys to Steam config.vdf", () =>
+        {
+            if (IntegrationProbe.SteamRunning())
+            {
+                syncStatus.Text = "Close Steam before applying depot keys.";
+                return;
+            }
+            var report = DepotKeySync.Sync(_steamRoot!, false);
+            syncStatus.Text = report.Success
+                ? $"{report.Added} keys added, {report.AlreadyPresent} already present." +
+                    (report.Backup is null ? "" : " Backup: " + report.Backup)
+                : report.Error;
+        }));
+        panel.Children.Add(syncStatus);
+    }
+
+    private void RenderIntegrations(StackPanel panel)
+    {
+        if (_steamRoot is null) return;
+        panel.Children.Add(new TextBlock { Text = "Detected Linux components", FontSize = 20, FontWeight = FontWeight.Bold });
+        foreach (var item in IntegrationProbe.Check(_steamRoot))
+            panel.Children.Add(Text($"{item.Name}: {(item.Installed ? "Files detected" : "Not detected")} · {item.Path}"));
+        panel.Children.Add(Text("A component's files being present does not prove Steam has loaded it."));
     }
 
     private void ShowPlugin()
     {
-        var panel = CreatePage("Plugin", "The upstream plugin's Windows DLL loader and injection path are not supported in the native rewrite. No Steam client binaries are modified.");
+        ResolveSteamRoot();
+        var panel = CreatePage("Plugin", "Linux Steam integration status. Windows DLLs and Steam's native Linux runtime are different systems.");
+        if (SteamLibrary.IsSteamRoot(_steamRoot))
+            RenderIntegrations(panel);
+        else panel.Children.Add(Text("Configure Steam before checking installed components."));
         panel.Children.Add(ExternalButton("Project releases", SteamActions.OpenReleases));
     }
 
