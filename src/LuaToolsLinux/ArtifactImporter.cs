@@ -52,6 +52,8 @@ internal sealed class ArtifactImporter(string steamRoot, bool autoUpdate, BuildS
             if (extension is ".lua")
             {
                 var identity = ParseLuaName(Path.GetFileName(input));
+                if (expectedId is not null && identity is { } declared && declared.Id != expectedId)
+                    return new(input, expectedId, false, 0, ["Lua file app ID does not match the requested game."]);
                 var id = expectedId ?? identity?.Id;
                 if (id is null) return new(input, null, false, 0, ["Lua filename needs a numeric app ID."]);
                 InstallLua(input, id, identity?.Build, forceLocked);
@@ -127,6 +129,10 @@ internal sealed class ArtifactImporter(string steamRoot, bool autoUpdate, BuildS
         var distinct = luaEntries.Select(e => ParseLuaName(e.Name)?.Id).Where(id => id is not null).Distinct().ToArray();
         var m = ZipName.Match(Path.GetFileName(file));
         var fileId = m.Success && SteamLibrary.IsAppId(m.Groups["id"].Value) ? m.Groups["id"].Value : null;
+        if (expectedId is not null && distinct.Any(app => app != expectedId))
+            return new(file, expectedId, false, 0, ["Archive Lua app ID does not match the requested game."]);
+        if (expectedId is not null && fileId is not null && fileId != expectedId)
+            return new(file, expectedId, false, 0, ["Archive filename app ID does not match the requested game."]);
         string? id = expectedId ?? fileId ?? (distinct.Length == 1 ? distinct[0] : null);
         var errors = new List<string>();
         if (luaEntries.Length > 1 && id is not null && luaEntries.Count(e => ParseLuaName(e.Name)?.Id == id) > 1)
