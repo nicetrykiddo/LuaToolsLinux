@@ -19,7 +19,7 @@ internal static class ManifestIdentity
         try
         {
             using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            if (stream.Length < 16 || stream.Length > 512L * 1024 * 1024) return null;
+            if (stream.Length < 8 || stream.Length > 512L * 1024 * 1024) return null;
             Span<byte> header = stackalloc byte[8];
             while (stream.Position + 8 <= stream.Length)
             {
