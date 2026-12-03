@@ -387,7 +387,7 @@ finally
 {
     if (Directory.Exists(shortStoreRoot)) Directory.Delete(shortStoreRoot, true);
 }
-foreach (var invalidRefresh in new[] { "", " ", "\\t" })
+foreach (var invalidRefresh in new[] { "", " ", "\t" })
 {
     try
     {
