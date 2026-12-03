@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.Net.Http;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -77,6 +78,7 @@ public record FeaturedItem(long AppId, string Name, string? Image);
 
 public partial class DownloadViewModel : ObservableObject
 {
+    private static readonly HttpClient SearchImageHttp = AppHttp.Create(TimeSpan.FromSeconds(15));
     private readonly LuaToolsApiClient _api;
     private readonly HubcapService _hubcap;
     private readonly SettingsService _settings;
@@ -414,7 +416,11 @@ public partial class DownloadViewModel : ObservableObject
 
             SearchResults.Clear();
             foreach (var r in results)
-                if (!_hardware.IsBlacklisted(r.AppId)) SearchResults.Add(r); // hide Steam hardware
+            {
+                if (_hardware.IsBlacklisted(r.AppId)) continue; // hide Steam hardware
+                SearchResults.Add(r);
+                _ = LoadSearchIconAsync(r, cts.Token);
+            }
             IsResultsOpen = SearchResults.Count > 0;
         }
         catch (OperationCanceledException) { /* superseded by newer input */ }
@@ -424,6 +430,28 @@ public partial class DownloadViewModel : ObservableObject
         {
             if (_searchCts == cts) IsSearching = false;
         }
+    }
+
+    private static async Task LoadSearchIconAsync(SteamSearchResult result, CancellationToken ct)
+    {
+        if (!Uri.TryCreate(result.Icon, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+            return;
+        try
+        {
+            byte[] bytes = await SearchImageHttp.GetByteArrayAsync(uri, ct);
+            var image = await Task.Run(() =>
+            {
+                using var stream = new MemoryStream(bytes);
+                return new Avalonia.Media.Imaging.Bitmap(stream);
+            }, ct);
+            LuaToolsGui.Platform.UiThread.Post(() =>
+            {
+                if (ct.IsCancellationRequested) image.Dispose();
+                else result.Preview = image;
+            });
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception) { /* A missing Steam thumbnail should not break search. */ }
     }
 
     private async Task FetchDetailsDebouncedAsync(string appid)

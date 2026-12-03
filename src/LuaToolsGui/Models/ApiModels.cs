@@ -1,14 +1,17 @@
 using System.Text.Json.Serialization;
+using Avalonia.Media;
+using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace LuaToolsGui.Models;
 
 // ── lua.tools API DTOs ──────────────────────────────────────────────
 
-public class SteamSearchResult
+public partial class SteamSearchResult : ObservableObject
 {
     public long AppId { get; set; }
     public string Name { get; set; } = "";
     public string? Icon { get; set; }
+    [ObservableProperty] private IImage? _preview;
 }
 
 // Steam's public store-search response (called directly by the app)

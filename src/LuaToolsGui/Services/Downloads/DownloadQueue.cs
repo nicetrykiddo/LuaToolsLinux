@@ -157,9 +157,9 @@ public class DownloadQueue : IHostedService
         bool nothingRunning = item.Status is DownloadStatus.Queued or DownloadStatus.Paused;
 
         try { item.Cts.Cancel(); } catch { }
+        item.ResumeRequested = false;
         if (nothingRunning)
         {
-            item.PauseRequested = false; // settled, not parked: don't let a later path read it as a pause
             Finish(item, DownloadStatus.Cancelled, Resources.Strings.Err_CancelledByUser, null);
         }
         Kick();
@@ -185,13 +185,24 @@ public class DownloadQueue : IHostedService
     public void Resume(DownloadItem item) => UiThread.Invoke(() =>
     {
         if (!item.CanResume) return;
+        if (item.RunInProgress)
+        {
+            item.ResumeRequested = true;
+            return;
+        }
+        ResumeSettled(item);
+    });
+
+    private void ResumeSettled(DownloadItem item)
+    {
         item.PauseRequested = false;
+        item.ResumeRequested = false;
         item.NeedsValidate = true;   // the interrupted depot must be re-hashed, not trusted
         item.ResetCts();
         item.Status = DownloadStatus.Queued;
         StateChanged?.Invoke();
         Kick();
-    });
+    }
 
     /// <summary>Re-enqueue a failed or cancelled item's job as a fresh item at the tail.</summary>
     public DownloadItem Retry(DownloadItem item)
@@ -291,6 +302,7 @@ public class DownloadQueue : IHostedService
 
         foreach (var item in ready)
         {
+            item.RunInProgress = true;
             item.Status = DownloadStatus.Downloading;
             StateChanged?.Invoke();
             _ = RunItemAsync(item);
@@ -318,6 +330,7 @@ public class DownloadQueue : IHostedService
             });
 
             file = await Task.Run(() => item.Job.DownloadAsync(item, sink, ct), ct);
+            ct.ThrowIfCancellationRequested();
 
             // ── 2. Optional confirmation gate ────────────────────────
             if (item.Job.ConfirmAsync is { } confirm)
@@ -374,6 +387,8 @@ public class DownloadQueue : IHostedService
         }
         catch (Exception ex)
         {
+            // Killing DepotDownloader on Pause may surface as an I/O error instead of cancellation.
+            if (item.PauseRequested) return;
             if (file is not null) DeleteStaged(file.FilePath);
             _log.LogDebug(ex, "Download job failed: {Key}", item.Job.DedupeKey);
             // Both of these carry a message meant for the user; anything else is unexpected, so it gets
@@ -392,7 +407,14 @@ public class DownloadQueue : IHostedService
         }
         finally
         {
-            Kick();
+            await UiThread.InvokeAsync(() =>
+            {
+                item.RunInProgress = false;
+                if (item.ResumeRequested && item.Status == DownloadStatus.Paused)
+                    ResumeSettled(item);
+                else
+                    Kick();
+            });
         }
     }
 

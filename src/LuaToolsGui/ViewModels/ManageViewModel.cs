@@ -278,6 +278,12 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
     /// <summary>Called by the view as a tile scrolls into view. Resolves its cover (cached after).</summary>
     public void ResolveTile(LuaTileViewModel tile) => _ = tile.EnsureResolvedAsync(_appInfo, _covers);
 
+    // Populate art as soon as a page is shown; the old view events are not attached to the tiles.
+    protected override void OnPageSliced(IReadOnlyList<LuaTileViewModel> slice)
+    {
+        foreach (var tile in slice) ResolveTile(tile);
+    }
+
     /// <summary>
     /// Open a game's detail flyout by appid (Home "recently added" / Add page "Reveal"). Re-scans if
     /// the tile isn't found. The library may be stale (e.g. the game was removed then re-added, or

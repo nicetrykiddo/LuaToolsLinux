@@ -168,14 +168,8 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <Border
-                                        Width="60"
-                                        Height="28"
-                                        CornerRadius="4">
-                                        <Border.Background>
-                                            <!-- TODO(port): ImageBrush with Stretch="UniformToFill" — use Avalonia Image with UniformToFill -->
-                                            <ImageBrush Source="{Binding Icon}" Stretch="UniformToFill" />
-                                        </Border.Background>
+                                    <Border Width="60" Height="28" CornerRadius="4" ClipToBounds="True">
+                                        <Image Source="{Binding Preview}" Stretch="UniformToFill" />
                                     </Border>
                                     <TextBlock
                                         Grid.Column="1"

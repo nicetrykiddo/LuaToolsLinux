@@ -70,6 +70,11 @@ public partial class DownloadItem : ObservableObject
     /// </summary>
     internal bool PauseRequested { get; set; }
 
+    // Resume may be clicked before the cancelled child process exits. Keep the item parked until
+    // the old run has finished, or its cancellation could settle the new run as Cancelled.
+    internal bool RunInProgress { get; set; }
+    internal bool ResumeRequested { get; set; }
+
     /// <summary>
     /// Set by Resume. Makes the next depot run pass -validate, which is MANDATORY on a resume: without
     /// it the downloader short-circuits and reports success over a half-written, pre-allocated file.
