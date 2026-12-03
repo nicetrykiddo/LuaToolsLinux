@@ -1,6 +1,6 @@
 pkgbase = luatools-linux-git
 	pkgdesc = LuaTools desktop client for Linux Steam
-	pkgver = 1.1.3.r73.g2b72a18
+	pkgver = 1.1.3.r80.gf3e7780
 	pkgrel = 1
 	url = https://github.com/nicetrykiddo/LuaToolsLinux
 	arch = x86_64
@@ -21,7 +21,7 @@ pkgbase = luatools-linux-git
 	optdepends = steam: native Steam client
 	provides = luatools-linux
 	options = !debug
-	source = git+https://github.com/nicetrykiddo/LuaToolsLinux.git
+	source = LuaToolsLinux::git+https://github.com/nicetrykiddo/LuaToolsLinux.git#branch=main
 	source = git+https://github.com/SteamAutoCracks/DepotDownloaderMod.git#commit=906a40987751e0c3425b27f5fadf049acdb89e0e
 	source = luatools-linux.desktop
 	source = luatools-linux
