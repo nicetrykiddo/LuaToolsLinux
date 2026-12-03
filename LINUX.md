@@ -1,32 +1,37 @@
 # LuaTools Linux rewrite
 
-This is an independent native frontend built in a separate project on top of the original repository history. The upstream Windows application remains unchanged. The experimental Avalonia fork is not a base dependency.
+A separate native frontend using the original upstream repository as its base, not the experimental Linux fork. The original Windows project remains unchanged.
 
-## Run on Linux
+## Run
 
-With the .NET 8 SDK installed, from the repository root:
+Install .NET 8 SDK and xdg-utils (on Arch: dotnet-sdk-8.0 and xdg-utils).
 
 ```sh
 dotnet run --project src/LuaToolsLinux
 ```
 
-On Arch Linux, the SDK package is `dotnet-sdk-8.0`.
+## Feature scope
 
-## Initial scope
+| Page | Native implementation |
+| --- | --- |
+| Home | Steam discovery and local library summary |
+| Add | App ID or store URL lookup, official Steam install handoff |
+| Manage | Search local library, inspect build and size, launch, open folder, verify |
+| Depots | Read-only installed depot and manifest metadata |
+| Downloads | Local download byte snapshot and official Downloads handoff |
+| Fixes | Steam file integrity verification |
+| Mode | Official Steam settings and Proton configuration guidance |
+| Settings | Folder picker, automatic detection, persistent XDG config |
+| Plugin | Explicitly unsupported Windows loader |
+| Updates | Link to project releases; no automatic installation |
 
-- Native Avalonia application with direct navigation (no WPF command bindings).
-- Steam root detection for native and Flatpak installations, plus explicit configuration.
-- XDG settings stored separately from upstream.
-- Read-only installed library inspection, including secondary library paths and search.
+This is not full Windows feature parity. No Windows DLL loaders, DRM-removal, license bypass, unauthorized depot fetching, or third-party crack installers are included. Steam remains responsible for account access, installation and repair. The app never executes imported metadata or edits Steam manifests. Local download byte counts are snapshots, not live speed or queue state.
 
-The original Windows project is not part of the Linux build. Plugin installation, Windows DLL loaders, updater, and other upstream features are not implemented in this preview. The library reader is intentionally local and read-only.
+## Checks
 
-## Smoke test
+```sh
+dotnet build src/LuaToolsLinux/LuaToolsLinux.csproj -c Release
+dotnet run --project tests/LuaToolsLinux.Tests -c Release
+```
 
-1. Start the Linux project; Home, Library and Settings must each switch pages.
-2. Verify the displayed Steam root, or enter a valid root and save.
-3. Reopen the app and verify settings persist.
-4. Compare the installed library list and search against your existing Steam library.
-5. Check that an unavailable secondary library produces a warning rather than terminating the app.
-
-Build and GUI smoke tests must be performed on a machine with .NET 8 and a Linux desktop.
+The smoke-test program checks KeyValues parsing, path validation, malformed metadata, multiple Steam libraries, depots, download counters and safe app ID parsing. CI runs the same commands. GUI navigation, the folder picker and the external Steam URI handlers still need a real Linux desktop smoke test.

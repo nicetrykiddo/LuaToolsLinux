@@ -2,108 +2,202 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 
 namespace LuaToolsLinux;
 
 internal sealed class MainWindow : Window
 {
     private readonly ContentControl _page = new();
+    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 6) };
     private string? _steamRoot;
     private string? _startupWarning;
 
     public MainWindow()
     {
         Title = "LuaTools Linux";
-        Width = 1000;
-        Height = 660;
-        MinWidth = 720;
-        MinHeight = 420;
-
+        Width = 1100; Height = 720; MinWidth = 720; MinHeight = 420;
         try { _steamRoot = LocalSettings.ReadSteamPath(); }
         catch (Exception ex) { _startupWarning = $"Settings could not be read: {ex.Message}"; }
         _steamRoot ??= SteamLibrary.Discover();
 
-        var shell = new Grid { ColumnDefinitions = new ColumnDefinitions("190,*") };
-        var menu = new StackPanel { Spacing = 8, Margin = new Thickness(16) };
+        var shell = new Grid { ColumnDefinitions = new ColumnDefinitions("190,*"), RowDefinitions = new RowDefinitions("*,Auto") };
+        var menu = new StackPanel { Spacing = 6, Margin = new Thickness(16) };
         menu.Children.Add(new TextBlock { Text = "LuaTools Linux", FontSize = 20, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 0, 0, 16) });
-        menu.Children.Add(ActionButton("Home", ShowHome));
-        menu.Children.Add(ActionButton("Library", ShowLibrary));
-        menu.Children.Add(ActionButton("Settings", ShowSettings));
-        menu.Children.Add(new TextBlock { Text = "Native rewrite · preview", FontSize = 12, TextWrapping = TextWrapping.Wrap, Opacity = 0.7 });
-        Grid.SetColumn(menu, 0);
+        foreach (var (name, action) in new (string, Action)[]
+        {
+            ("Home", ShowHome), ("Add", ShowAdd), ("Manage", ShowLibrary), ("Depots", ShowDepots),
+            ("Mode", ShowMode), ("Fixes", ShowFixes), ("Downloads", ShowDownloads),
+            ("Plugin", ShowPlugin), ("Settings", ShowSettings)
+        }) menu.Children.Add(ActionButton(name, action));
+        menu.Children.Add(new TextBlock { Text = "Native rewrite · preview", FontSize = 12, Opacity = 0.7 });
         Grid.SetColumn(_page, 1);
-        shell.Children.Add(menu);
-        shell.Children.Add(_page);
+        Grid.SetRow(_status, 1);
+        Grid.SetColumnSpan(_status, 2);
+        shell.Children.Add(new ScrollViewer { Content = menu });
+        shell.Children.Add(_page); shell.Children.Add(_status);
         Content = shell;
         ShowHome();
     }
 
-    private static Button ActionButton(string label, Action action)
+    private Button ActionButton(string label, Action action)
     {
         var button = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Stretch };
-        button.Click += (_, _) => action();
+        button.Click += (_, _) => { try { action(); } catch (Exception ex) { _status.Text = ex.Message; } };
         return button;
     }
 
-    private static TextBlock Text(string value) => new()
+    private Button ExternalButton(string label, Action action) => ActionButton(label, () =>
     {
-        Text = value, TextWrapping = TextWrapping.Wrap
-    };
+        action();
+        _status.Text = $"Requested: {label}. Check the Steam client or desktop for the result.";
+    });
 
-    private StackPanel CreatePage(string title)
+    private static TextBlock Text(string value) => new() { Text = value, TextWrapping = TextWrapping.Wrap };
+
+    private StackPanel CreatePage(string title, string? subtitle = null)
     {
+        _status.Text = "";
         var panel = new StackPanel { Margin = new Thickness(24), Spacing = 12 };
         panel.Children.Add(new TextBlock { Text = title, FontSize = 28, FontWeight = FontWeight.Bold });
+        if (subtitle is not null) panel.Children.Add(Text(subtitle));
         _page.Content = new ScrollViewer { Content = panel };
         return panel;
+    }
+
+    private LibrarySnapshot? Snapshot(StackPanel panel)
+    {
+        if (!SteamLibrary.IsSteamRoot(_steamRoot))
+        {
+            panel.Children.Add(Text("Steam installation not found. Configure it in Settings."));
+            panel.Children.Add(ActionButton("Settings", ShowSettings));
+            return null;
+        }
+        var snapshot = SteamLibrary.ReadInstalled(_steamRoot!);
+        foreach (var warning in snapshot.Warnings) panel.Children.Add(Text(warning));
+        return snapshot;
     }
 
     private void ShowHome()
     {
         var panel = CreatePage("Welcome to LuaTools Linux");
-        bool valid = SteamLibrary.IsSteamRoot(_steamRoot);
-        panel.Children.Add(Text(valid ? $"Steam detected: {_steamRoot}" : "Steam installation not found. Configure its directory in Settings."));
+        panel.Children.Add(Text(SteamLibrary.IsSteamRoot(_steamRoot) ? $"Steam detected: {_steamRoot}" : "Steam not detected."));
         if (_startupWarning is not null) panel.Children.Add(Text(_startupWarning));
-        panel.Children.Add(ActionButton("Open installed library", ShowLibrary));
-        panel.Children.Add(ActionButton("Configure Steam", ShowSettings));
-        panel.Children.Add(Text("This preview reads local Steam library information. Other upstream features are not implemented."));
+        var snapshot = Snapshot(panel);
+        if (snapshot is not null)
+            panel.Children.Add(Text($"{snapshot.Games.Count(g => g.IsInstalled)} entries with local game folders · {snapshot.Games.Count(g => g.HasPendingDownload)} with outstanding download bytes"));
+        panel.Children.Add(ActionButton("Manage library", ShowLibrary));
+        panel.Children.Add(ActionButton("Add through Steam", ShowAdd));
+        panel.Children.Add(ActionButton("Settings", ShowSettings));
+        panel.Children.Add(ExternalButton("Open Steam library", () => SteamActions.OpenClient("library")));
     }
 
-    private void ShowLibrary()
+    private void ShowAdd()
     {
-        var panel = CreatePage("Installed library");
-        panel.Children.Add(ActionButton("Refresh", ShowLibrary));
-        if (!SteamLibrary.IsSteamRoot(_steamRoot))
-        {
-            panel.Children.Add(Text("Configure a valid Steam installation first."));
-            panel.Children.Add(ActionButton("Settings", ShowSettings));
-            return;
-        }
+        var panel = CreatePage("Add a game", "Enter an app ID, Steam store URL or SteamDB app URL. Steam handles ownership and installation.");
+        var input = new TextBox { Watermark = "App ID or app URL" };
+        panel.Children.Add(input);
+        string GetId() => SteamActions.ParseAppId(input.Text) ?? throw new ArgumentException("Enter a valid Steam app ID or app URL.");
+        panel.Children.Add(ExternalButton("View official store page", () => SteamActions.OpenStore(GetId())));
+        panel.Children.Add(ExternalButton("Request installation in Steam", () => SteamActions.OpenClient("install", GetId())));
+    }
 
-        var snapshot = SteamLibrary.ReadInstalled(_steamRoot!);
-        panel.Children.Add(Text($"{snapshot.Games.Count} installed entries with local game directories"));
-        foreach (var warning in snapshot.Warnings) panel.Children.Add(Text(warning));
-        var search = new TextBox { Watermark = "Search by game name or app ID" };
+    private void ShowLibrary() => ShowGames(false);
+    private void ShowFixes() => ShowGames(true);
+
+    private void ShowGames(bool repairs)
+    {
+        var panel = CreatePage(repairs ? "Fixes" : "Manage", repairs
+            ? "Use Steam's built-in integrity verification for installed games."
+            : "Search locally installed games and manage them through Steam.");
+        panel.Children.Add(ActionButton("Refresh", () => ShowGames(repairs)));
+        var snapshot = Snapshot(panel);
+        if (snapshot is null) return;
+        var search = new TextBox { Watermark = "Search game name or app ID" };
         var results = new StackPanel { Spacing = 8 };
         void Render()
         {
-            var term = search.Text?.Trim() ?? "";
+            string term = search.Text?.Trim() ?? "";
             results.Children.Clear();
-            foreach (var game in snapshot.Games.Where(g =>
-                g.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                g.AppId.Contains(term, StringComparison.Ordinal)))
+            foreach (var game in snapshot.Games.Where(g => (!repairs || g.IsInstalled) &&
+                (g.Name.Contains(term, StringComparison.OrdinalIgnoreCase) || g.AppId.Contains(term, StringComparison.Ordinal))))
             {
-                var row = new StackPanel { Spacing = 2 };
-                row.Children.Add(new TextBlock { Text = game.Name, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
-                row.Children.Add(new TextBlock { Text = $"App ID: {game.AppId} · {game.LibraryPath}", Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
-                results.Children.Add(row);
+                var row = new StackPanel { Spacing = 4 };
+                row.Children.Add(new TextBlock { Text = game.Name, FontSize = 16, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
+                row.Children.Add(Text($"App ID: {game.AppId} · Build: {game.BuildId} · {SteamActions.FormatSize(game.Size)} · {(game.IsInstalled ? "Local folder present" : "Not installed or incomplete")}"));
+                if (repairs)
+                    row.Children.Add(ExternalButton("Verify files in Steam", () => SteamActions.OpenClient("validate", game.AppId)));
+                else row.Children.Add(ActionButton("Details", () => ShowDetails(game)));
+                results.Children.Add(new Border { Padding = new Thickness(12), BorderBrush = Brushes.DimGray, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Child = row });
             }
-            if (results.Children.Count == 0) results.Children.Add(Text("No matching installed entries."));
+            if (results.Children.Count == 0) results.Children.Add(Text("No matching entries."));
         }
         search.TextChanged += (_, _) => Render();
-        panel.Children.Add(search);
-        panel.Children.Add(results);
-        Render();
+        panel.Children.Add(search); panel.Children.Add(results); Render();
+    }
+
+    private void ShowDetails(InstalledGame game)
+    {
+        var panel = CreatePage(game.Name);
+        panel.Children.Add(Text($"App ID: {game.AppId}\nBuild: {game.BuildId}\nSize: {SteamActions.FormatSize(game.Size)}\nLibrary: {game.LibraryPath}\nSteam state flags: {game.StateFlags}"));
+        panel.Children.Add(ExternalButton("Open store page", () => SteamActions.OpenStore(game.AppId)));
+        if (game.IsInstalled)
+        {
+            panel.Children.Add(ExternalButton("Play via Steam", () => SteamActions.OpenClient("run", game.AppId)));
+            panel.Children.Add(ExternalButton("Open local game folder", () => SteamActions.OpenFolder(game.InstallPath!)));
+            panel.Children.Add(ExternalButton("Verify files", () => SteamActions.OpenClient("validate", game.AppId)));
+            panel.Children.Add(ActionButton("Installed depot details", () => ShowDepotDetails(game)));
+        }
+        else panel.Children.Add(ExternalButton("Install via Steam", () => SteamActions.OpenClient("install", game.AppId)));
+        panel.Children.Add(ActionButton("Back to Manage", ShowLibrary));
+    }
+
+    private void ShowDepots()
+    {
+        var panel = CreatePage("Depots", "Read locally installed depot metadata from Steam app manifests.");
+        var snapshot = Snapshot(panel);
+        if (snapshot is null) return;
+        foreach (var game in snapshot.Games.Where(g => g.Depots.Count > 0))
+            panel.Children.Add(ActionButton($"{game.Name} ({game.Depots.Count} depots)", () => ShowDepotDetails(game)));
+        if (!snapshot.Games.Any(g => g.Depots.Count > 0)) panel.Children.Add(Text("No installed depot metadata found."));
+    }
+
+    private void ShowDepotDetails(InstalledGame game)
+    {
+        var panel = CreatePage(game.Name + " · Depots");
+        foreach (var depot in game.Depots)
+            panel.Children.Add(Text($"Depot {depot.Id} · Manifest {depot.Manifest} · {SteamActions.FormatSize(depot.Size)}"));
+        if (game.Depots.Count == 0) panel.Children.Add(Text("No installed depot records."));
+        panel.Children.Add(ActionButton("Back to Depots", ShowDepots));
+    }
+
+    private void ShowDownloads()
+    {
+        var panel = CreatePage("Downloads", "Last recorded byte counts from local manifests; Steam's Downloads screen is authoritative.");
+        panel.Children.Add(ExternalButton("Open Steam Downloads", () => SteamActions.OpenClient("downloads")));
+        panel.Children.Add(ActionButton("Refresh local snapshot", ShowDownloads));
+        var snapshot = Snapshot(panel);
+        if (snapshot is null) return;
+        var pending = snapshot.Games.Where(g => g.HasPendingDownload).ToArray();
+        foreach (var game in pending)
+        {
+            panel.Children.Add(Text($"{game.Name}: {SteamActions.FormatSize(game.Downloaded)} / {SteamActions.FormatSize(game.DownloadTotal)}"));
+            panel.Children.Add(new ProgressBar { Minimum = 0, Maximum = 100, Value = Math.Clamp(100.0 * game.Downloaded / game.DownloadTotal, 0, 100), Height = 8 });
+        }
+        if (pending.Length == 0) panel.Children.Add(Text("No outstanding download bytes in local manifests."));
+    }
+
+    private void ShowMode()
+    {
+        var panel = CreatePage("Mode", "Manage supported compatibility settings in Steam. For per-game Proton settings, open the game's Properties > Compatibility.");
+        panel.Children.Add(ExternalButton("Open Steam settings", () => SteamActions.OpenClient("settings")));
+        panel.Children.Add(ExternalButton("Open Steam library", () => SteamActions.OpenClient("library")));
+    }
+
+    private void ShowPlugin()
+    {
+        var panel = CreatePage("Plugin", "The upstream plugin's Windows DLL loader and injection path are not supported in the native rewrite. No Steam client binaries are modified.");
+        panel.Children.Add(ExternalButton("Project releases", SteamActions.OpenReleases));
     }
 
     private void ShowSettings()
@@ -113,39 +207,34 @@ internal sealed class MainWindow : Window
         var input = new TextBox { Text = _steamRoot ?? "", Watermark = "/home/user/.local/share/Steam" };
         var status = Text("");
         panel.Children.Add(input);
-        panel.Children.Add(ActionButton("Save", () =>
+        var browse = new Button { Content = "Browse…" };
+        browse.Click += async (_, _) =>
         {
-            var path = input.Text?.Trim();
-            if (!SteamLibrary.IsSteamRoot(path))
-            {
-                status.Text = "Invalid Steam root: steam.sh and steamapps must exist.";
-                return;
-            }
             try
             {
-                var absolutePath = Path.GetFullPath(path!);
-                LocalSettings.SaveSteamPath(absolutePath);
-                _steamRoot = absolutePath;
-                _startupWarning = null;
-                input.Text = absolutePath;
-                status.Text = "Saved.";
+                var items = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Select Steam installation", AllowMultiple = false });
+                if (items.Count > 0 && items[0].TryGetLocalPath() is { } path) input.Text = path;
             }
-            catch (Exception ex) { status.Text = $"Could not save settings: {ex.Message}"; }
+            catch (Exception ex) { status.Text = $"Could not open folder picker: {ex.Message}"; }
+        };
+        panel.Children.Add(browse);
+        panel.Children.Add(ActionButton("Save", () =>
+        {
+            string? path = input.Text?.Trim();
+            if (!SteamLibrary.IsSteamRoot(path)) { status.Text = "Invalid root: steam.sh and steamapps must exist."; return; }
+            var absolutePath = Path.GetFullPath(path!);
+            LocalSettings.SaveSteamPath(absolutePath);
+            _steamRoot = absolutePath; _startupWarning = null; input.Text = absolutePath; status.Text = "Saved.";
         }));
         panel.Children.Add(ActionButton("Auto-detect", () =>
         {
             var detected = SteamLibrary.Discover();
             if (detected is null) { status.Text = "Steam not detected."; return; }
-            try
-            {
-                LocalSettings.SaveSteamPath(null);
-                _steamRoot = detected;
-                _startupWarning = null;
-                input.Text = detected;
-                status.Text = "Automatic Steam detection enabled.";
-            }
-            catch (Exception ex) { status.Text = $"Could not save settings: {ex.Message}"; }
+            LocalSettings.SaveSteamPath(null);
+            _steamRoot = detected; _startupWarning = null; input.Text = detected; status.Text = "Automatic Steam detection enabled.";
         }));
         panel.Children.Add(status);
+        panel.Children.Add(ExternalButton("Open Steam folder", () => SteamActions.OpenFolder(_steamRoot ?? "")));
+        panel.Children.Add(ExternalButton("Check project releases", SteamActions.OpenReleases));
     }
 }

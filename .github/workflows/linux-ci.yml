@@ -1,0 +1,16 @@
+name: Linux native checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: dotnet build src/LuaToolsLinux/LuaToolsLinux.csproj --configuration Release
+      - run: dotnet run --project tests/LuaToolsLinux.Tests --configuration Release
