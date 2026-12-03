@@ -13,7 +13,15 @@ internal sealed class MainWindow : Window
     private readonly ManifestSourceClient _sources;
     private readonly FixesClient _fixes;
     private string? _pendingFixFile;
-    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 6) };
+    private static readonly IBrush BackgroundColor = new SolidColorBrush(Color.Parse("#0F121B"));
+    private static readonly IBrush SidebarColor = new SolidColorBrush(Color.Parse("#181C29"));
+    private static readonly IBrush CardColor = new SolidColorBrush(Color.Parse("#1C2231"));
+    private static readonly IBrush OutlineColor = new SolidColorBrush(Color.Parse("#353B4E"));
+    private static readonly IBrush AccentColor = new SolidColorBrush(Color.Parse("#9C8BFF"));
+    private static readonly IBrush AccentSubtle = new SolidColorBrush(Color.Parse("#302B4B"));
+    private static readonly IBrush MutedColor = new SolidColorBrush(Color.Parse("#A7AEC0"));
+    private static readonly IBrush WhiteColor = new SolidColorBrush(Color.Parse("#F1F2FA"));
+    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(22, 9), FontSize = 12, Foreground = MutedColor };
     private readonly Dictionary<string, Button> _navigation = new(StringComparer.Ordinal);
     private string? _configuredSteamRoot;
     private string? _steamRoot;
@@ -27,13 +35,23 @@ internal sealed class MainWindow : Window
         _account.StateChanged += UpdateAccountDisplay;
         Closed += (_, _) => { ClearPendingFixFile(); _fixes.Dispose(); _sources.Dispose(); _account.Dispose(); };
         Title = "LuaTools Linux";
-        Width = 1100; Height = 720; MinWidth = 720; MinHeight = 420;
+        Background = BackgroundColor;
+        Width = 1240; Height = 780; MinWidth = 760; MinHeight = 490;
         _configuredSteamRoot = LocalSettings.ReadSteamPath(out _startupWarning);
         ResolveSteamRoot();
 
-        var shell = new Grid { ColumnDefinitions = new ColumnDefinitions("190,*"), RowDefinitions = new RowDefinitions("*,Auto") };
-        var menu = new StackPanel { Spacing = 6, Margin = new Thickness(16) };
-        menu.Children.Add(new TextBlock { Text = "LuaTools Linux", FontSize = 20, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 0, 0, 16) });
+        var shell = new Grid { ColumnDefinitions = new ColumnDefinitions("220,*"), RowDefinitions = new RowDefinitions("*,Auto") };
+        var menu = new StackPanel { Spacing = 6, Margin = new Thickness(16, 24, 16, 18) };
+        var brand = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 11, Margin = new Thickness(4, 0, 0, 24) };
+        brand.Children.Add(new Border { Width = 40, Height = 40, Background = AccentSubtle, CornerRadius = new CornerRadius(11),
+            Child = new TextBlock { Text = "L", Foreground = AccentColor, FontSize = 24, FontWeight = FontWeight.Bold,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
+        var brandText = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        brandText.Children.Add(new TextBlock { Text = "LuaTools", FontSize = 20, FontWeight = FontWeight.Bold, Foreground = WhiteColor });
+        brandText.Children.Add(new TextBlock { Text = "LINUX EDITION", FontSize = 10, Foreground = MutedColor });
+        brand.Children.Add(brandText);
+        menu.Children.Add(brand);
+        menu.Children.Add(new TextBlock { Text = "WORKSPACE", FontSize = 11, Foreground = MutedColor, Margin = new Thickness(14, 0, 0, 8) });
         foreach (var (name, action) in new (string, Action)[]
         {
             ("Home", ShowHome), ("Add", ShowAdd), ("Manage", ShowLibrary), ("Builds", () => ShowBuilds()), ("Depots", ShowDepots),
@@ -41,17 +59,37 @@ internal sealed class MainWindow : Window
             ("Plugin", ShowPlugin), ("Settings", ShowSettings)
         })
         {
-            var button = ActionButton(name, action);
+            var button = new Button { Content = name, HorizontalAlignment = HorizontalAlignment.Stretch,
+                MinHeight = 41, Padding = new Thickness(15, 9), CornerRadius = new CornerRadius(9),
+                Background = Brushes.Transparent, Foreground = MutedColor, BorderThickness = new Thickness(0) };
+            button.Click += (_, _) =>
+            {
+                try { action(); HighlightNavigation(name); }
+                catch (Exception ex) { AppPaths.Log(ex); _status.Text = "Could not open " + name + ": " + ex.Message; }
+            };
             _navigation.Add(name, button);
             menu.Children.Add(button);
         }
-        Grid.SetColumn(_page, 1);
-        Grid.SetRow(_status, 1);
-        Grid.SetColumnSpan(_status, 2);
-        shell.Children.Add(new ScrollViewer { Content = menu });
+        menu.Children.Add(new Border { Height = 1, Background = OutlineColor, Margin = new Thickness(5, 12) });
+        menu.Children.Add(new TextBlock { Text = "STEAM · LINUX", FontSize = 11, Foreground = MutedColor, Margin = new Thickness(14, 0) });
+        shell.Children.Add(new Border { Background = SidebarColor, BorderBrush = OutlineColor,
+            BorderThickness = new Thickness(0, 0, 1, 0), Child = new ScrollViewer { Content = menu } });
+        Grid.SetColumn(_page, 1); Grid.SetRow(_status, 1); Grid.SetColumnSpan(_status, 2);
         shell.Children.Add(_page); shell.Children.Add(_status);
         Content = shell;
         ShowHome();
+        HighlightNavigation("Home");
+    }
+
+    private void HighlightNavigation(string name)
+    {
+        foreach (var (key, button) in _navigation)
+        {
+            bool selected = key == name;
+            button.Background = selected ? AccentSubtle : Brushes.Transparent;
+            button.Foreground = selected ? WhiteColor : MutedColor;
+            button.FontWeight = selected ? FontWeight.SemiBold : FontWeight.Normal;
+        }
     }
 
     private void UpdateAccountDisplay()
@@ -62,7 +100,10 @@ internal sealed class MainWindow : Window
 
     private Button ActionButton(string label, Action action)
     {
-        var button = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var button = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Left,
+            MinWidth = 130, MinHeight = 38, Padding = new Thickness(16, 9),
+            Background = new SolidColorBrush(Color.Parse("#293043")), Foreground = WhiteColor,
+            BorderBrush = OutlineColor, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(9) };
         button.Click += (_, _) =>
         {
             try { action(); }
@@ -81,17 +122,35 @@ internal sealed class MainWindow : Window
         _status.Text = $"Requested: {label}. Check the Steam client or desktop for the result.";
     });
 
-    private static TextBlock Text(string value) => new() { Text = value, TextWrapping = TextWrapping.Wrap };
+    private static TextBlock Text(string value) => new() { Text = value, TextWrapping = TextWrapping.Wrap, Foreground = WhiteColor };
+    private static TextBlock Muted(string value) => new() { Text = value, TextWrapping = TextWrapping.Wrap, Foreground = MutedColor, FontSize = 13 };
+    private static StackPanel Section(StackPanel panel, string heading, string? description = null)
+    {
+        var content = new StackPanel { Spacing = 13 };
+        content.Children.Add(new TextBlock { Text = heading, FontWeight = FontWeight.SemiBold, FontSize = 19, Foreground = WhiteColor });
+        if (description is not null) content.Children.Add(Muted(description));
+        panel.Children.Add(new Border { Background = CardColor, BorderBrush = OutlineColor,
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(24, 22), Child = content });
+        return content;
+    }
+    private static Button Primary(string title) => new()
+    {
+        Content = title, MinHeight = 39, Padding = new Thickness(17, 9),
+        Background = AccentColor, Foreground = new SolidColorBrush(Color.Parse("#141225")),
+        CornerRadius = new CornerRadius(9), FontWeight = FontWeight.SemiBold
+    };
 
     private StackPanel CreatePage(string title, string? subtitle = null)
     {
         ClearPendingFixFile();
         _currentAccountLabel = null;
         _status.Text = "";
-        var panel = new StackPanel { Margin = new Thickness(24), Spacing = 12 };
-        panel.Children.Add(new TextBlock { Text = title, FontSize = 28, FontWeight = FontWeight.Bold });
-        if (subtitle is not null) panel.Children.Add(Text(subtitle));
-        _page.Content = new ScrollViewer { Content = panel };
+        var panel = new StackPanel { Margin = new Thickness(32, 28, 32, 42), Spacing = 18,
+            MaxWidth = 940, HorizontalAlignment = HorizontalAlignment.Left };
+        panel.Children.Add(new TextBlock { Text = title, FontSize = 30, FontWeight = FontWeight.Bold, Foreground = WhiteColor });
+        if (subtitle is not null) panel.Children.Add(Muted(subtitle));
+        _page.Content = new ScrollViewer { Content = panel, Background = BackgroundColor };
         return panel;
     }
 
