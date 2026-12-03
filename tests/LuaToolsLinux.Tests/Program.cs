@@ -364,4 +364,41 @@ catch (InvalidDataException ex)
         "missing tokens report safe diagnostic without token leakage");
 }
 
+var shortRefreshSample = "abc123";
+var shortRefreshSession = AuthSession.ParseTokenPayload(System.Text.Json.JsonSerializer.Serialize(new
+{
+    access_token = accessTokenSample,
+    refresh_token = shortRefreshSample,
+    expires_in = 3600,
+    user = new { email = "tester@example.invalid" }
+}));
+Check(shortRefreshSession.RefreshToken == shortRefreshSample,
+    "short Supabase refresh tokens accepted without arbitrary minimum length");
+var shortStoreRoot = Path.Combine(Path.GetTempPath(), "luatools-short-refresh-" + Guid.NewGuid().ToString("N"));
+try
+{
+    var shortStore = new SessionStore(Path.Combine(shortStoreRoot, "session.json"));
+    shortStore.Save(new StoredSession(accessTokenSample, shortRefreshSample,
+        DateTimeOffset.UtcNow.AddHours(1), "tester@example.invalid"));
+    using var restored = new AuthSession(shortStore);
+    Check(restored.SignedIn, "short refresh token survives application restart");
+}
+finally
+{
+    if (Directory.Exists(shortStoreRoot)) Directory.Delete(shortStoreRoot, true);
+}
+foreach (var invalidRefresh in new[] { "", " ", "\\t" })
+{
+    try
+    {
+        AuthSession.ParseTokenPayload(System.Text.Json.JsonSerializer.Serialize(new
+            { access_token = accessTokenSample, refresh_token = invalidRefresh }));
+        Check(false, "empty or whitespace-only refresh token rejected");
+    }
+    catch (InvalidDataException)
+    {
+        Check(true, "empty or whitespace-only refresh token rejected");
+    }
+}
+
 Console.WriteLine("All Linux core smoke tests passed.");

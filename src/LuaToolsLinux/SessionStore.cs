@@ -21,7 +21,9 @@ internal sealed class SessionStore(string? path = null)
             if (new FileInfo(sessionPath).LinkTarget is not null)
                 throw new UnauthorizedAccessException("Stored session may not be a symbolic link.");
             var stored = JsonSerializer.Deserialize<StoredSession>(File.ReadAllText(sessionPath));
-            return stored is { AccessToken.Length: >= 16, RefreshToken.Length: >= 16 } ? stored : null;
+            return stored is not null &&
+                !string.IsNullOrWhiteSpace(stored.AccessToken) &&
+                !string.IsNullOrWhiteSpace(stored.RefreshToken) ? stored : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {

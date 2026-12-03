@@ -167,7 +167,7 @@ internal sealed class AuthSession : IDisposable
 
         string access = Read(value, "access_token");
         string refresh = Read(value, "refresh_token");
-        if (access.Length < 16 || refresh.Length < 16)
+        if (string.IsNullOrWhiteSpace(access) || string.IsNullOrWhiteSpace(refresh))
         {
             string code = Read(value, "error_code");
             if (code.Length == 0) code = Read(value, "code");
