@@ -50,7 +50,7 @@ public static class Program
             if (protocolUrl is not null)
                 Services.ProtocolService.WritePending(protocolUrl);
 
-            if (!startMinimized)
+            if (OperatingSystem.IsWindows() && !startMinimized)
             {
                 try
                 {
@@ -63,7 +63,7 @@ public static class Program
                 catch { }
             }
 
-            if (trayLocked)
+            if (OperatingSystem.IsWindows() && trayLocked)
             {
                 try
                 {

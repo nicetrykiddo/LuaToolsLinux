@@ -54,6 +54,29 @@ public sealed class SteamFlipperKeySyncTests : IDisposable
         Assert.Equal(2, again.AlreadyPresent);
     }
 
+    [Fact]
+    public void SyncCreatesMissingDepotsBlockInsideInstallConfigStore()
+    {
+        string steam = Path.Combine(_root, "Steam");
+        string scripts = Path.Combine(steam, "config", "stplug-in");
+        Directory.CreateDirectory(scripts);
+        File.WriteAllText(Path.Combine(steam, "steam.sh"), "");
+        string config = Path.Combine(steam, "config", "config.vdf");
+        string original = "\"InstallConfigStore\"\n{\n\"Software\" { \"Valve\" { \"Steam\" {} } }\n}\n";
+        File.WriteAllText(config, original);
+        File.WriteAllText(Path.Combine(scripts, "123.lua"),
+            "addappid(321, 1, \"" + new string('b', 64) + "\")");
+
+        var result = SteamFlipperKeySync.Sync(steam, preview: false, steamRunning: () => false);
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(1, result.Added);
+        Assert.Equal(original, File.ReadAllText(result.Backup!));
+        var tree = Vdf.Parse(File.ReadAllText(config));
+        Assert.Equal(new string('b', 64), tree.Get("InstallConfigStore")?.Get("depots")?
+            .Get("321")?.Text("DecryptionKey"));
+        Assert.True(SteamFlipperKeySync.Sync(steam, preview: false, steamRunning: () => false).Success);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);

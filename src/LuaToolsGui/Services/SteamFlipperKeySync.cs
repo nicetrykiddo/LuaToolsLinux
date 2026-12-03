@@ -111,14 +111,18 @@ internal static class SteamFlipperKeySync
                 return new(0, 0, "config.vdf exceeds the safe size limit.", null);
             var original = Encoding.Latin1.GetString(input);
             var section = FindBlock(original, "depots");
-            if (section is null) return new(0, 0, "The depots block was not found in config.vdf; no changes made.", null);
-            var subtree = Vdf.Parse(original[section.Value.Start..(section.Value.Close + 1)]).Get("depots");
-            if (subtree is null) return new(0, 0, "Unable to parse the depots block.", null);
+            var parent = section is null ? FindBlock(original, "InstallConfigStore") : null;
+            if (section is null && parent is null)
+                return new(0, 0, "InstallConfigStore was not found in config.vdf; no changes made.", null);
+            var subtree = section is null ? null :
+                Vdf.Parse(original[section.Value.Start..(section.Value.Close + 1)]).Get("depots");
+            if (section is not null && subtree is null)
+                return new(0, 0, "Unable to parse the depots block.", null);
             int already = 0;
             var missing = new List<KeyValuePair<string, string>>();
             foreach (var (id, key) in keys)
             {
-                var present = subtree.Get(id)?.Text("DecryptionKey");
+                var present = subtree?.Get(id)?.Text("DecryptionKey");
                 if (present is null) missing.Add(new(id, key));
                 else if (string.Equals(present, key, StringComparison.OrdinalIgnoreCase)) already++;
                 else return new(0, already, "An existing key conflicts for depot " + id + "; nothing changed.", null);
@@ -136,7 +140,12 @@ internal static class SteamFlipperKeySync
                     .Append(key).Append("\"").Append(newline).Append("\t\t}");
             }
             inserted.Append(newline);
-            var modified = original.Insert(section.Value.Close, inserted.ToString());
+            string modified;
+            if (section is { } existing)
+                modified = original.Insert(existing.Close, inserted.ToString());
+            else
+                modified = original.Insert(parent!.Value.Close,
+                    newline + "\t\"depots\"" + newline + "\t{" + inserted + "\t}" + newline);
             var backup = config + ".luatools-backup-" + DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmss") +
                 "-" + Guid.NewGuid().ToString("N")[..8];
             File.Copy(config, backup, overwrite: false);

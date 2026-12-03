@@ -18,7 +18,7 @@ To package a self-contained Linux folder, build the depot helper first, then run
 dotnet publish src/LuaToolsGui -c Release -r linux-x64 --self-contained true -o publish/linux-x64
 ```
 
-The depot helper script pins the upstream DepotDownloaderMod commit and places its Linux executable in `src/LuaToolsGui/tools/depotdownloader`. This folder is copied into the published client. The script requires `git` and network access for its first build.
+The depot helper script pins the upstream DepotDownloaderMod commit and places its Linux executable in `src/LuaToolsGui/tools/depotdownloader`. This folder is copied into the published client. An existing helper is reused. A fresh build requires the .NET 9 SDK, `git`, and network access.
 
 On a new fontconfig cache, the client runs `fc-cache` before opening the UI. This avoids a first-launch native crash observed on Arch Linux when fontconfig builds its cache inside the Avalonia process.
 

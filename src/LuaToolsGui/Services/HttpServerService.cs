@@ -100,13 +100,8 @@ public class HttpServerService : IHostedService
         try { _listener.Start(); }
         catch (HttpListenerException)
         {
-            _log.LogWarning("HttpListener could not start on 127.0.0.1:6767");
-            try { _listener.Start(); }
-            catch (Exception ex)
-            {
-                _log.LogError(ex, "Failed to start HTTP server on :6767");
-                return Task.CompletedTask;
-            }
+            _log.LogWarning("Port 6767 is unavailable; close the other program using it to enable browser integration.");
+            return Task.CompletedTask;
         }
 
         _log.LogInformation("HTTP server listening on http://127.0.0.1:6767");

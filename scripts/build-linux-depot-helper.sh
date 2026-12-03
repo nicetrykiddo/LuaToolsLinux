@@ -5,6 +5,14 @@ set -euo pipefail
 # release currently contains a Windows executable only; this package must use a Linux build.
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 destination="${1:-$root/src/LuaToolsGui/tools/depotdownloader}"
+if [[ -x "$destination/DepotDownloaderMod" && "${2:-}" != "--rebuild" ]]; then
+  printf 'Native depot helper is already built at %s\n' "$destination/DepotDownloaderMod"
+  exit 0
+fi
+if ! dotnet --list-sdks | grep -Eq '^9\.'; then
+  printf 'Building the depot helper requires the .NET 9 SDK. Install it, then rerun this script.\n' >&2
+  exit 1
+fi
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 name="$(od -An -N12 -tu1 /dev/urandom | awk '{for (i=1;i<=NF;i++) printf "%c", 97+($i%26)}')"

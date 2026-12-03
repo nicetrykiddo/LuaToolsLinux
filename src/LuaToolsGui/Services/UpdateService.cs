@@ -58,7 +58,7 @@ public class UpdateService
                 if (latest is null) continue;
                 if (latest <= current) return; // up to date, and the cascade stops here
 
-                var assetUrl = await FindAssetUrlAsync(repo, tag);
+                var assetUrl = await FindAssetUrlAsync(repo, tag!);
                 if (assetUrl is null) continue; // latest release exists but has no usable asset. Try next repo
 
                 // Staging beside the target makes the final replacement atomic on the same filesystem.
@@ -110,7 +110,7 @@ public class UpdateService
             // Replace the running AppImage in place. On Unix replacing an executing file is fine —
             // the running instance keeps its open inode and the new one takes effect on relaunch.
             File.Move(_stagedAsset, installed, overwrite: true);
-            File.SetUnixFileMode(installed, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+            if (OperatingSystem.IsLinux()) File.SetUnixFileMode(installed, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
                                                     UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
                                                     UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
             _stagedAsset = null;
