@@ -10,7 +10,6 @@ namespace LuaToolsGui.Services;
 
 public class CefInjectorService : IHostedService
 {
-    private readonly SteamService _steam;
     private readonly ILogger<CefInjectorService> _log;
     private CancellationTokenSource? _cts;
     private string _luatoolsJs = "";
@@ -24,22 +23,48 @@ public class CefInjectorService : IHostedService
     private readonly Dictionary<string, ClientWebSocket> _sockets = new();
     private int _cdpId;
 
-    // CDP is opened by the `.cef-enable-remote-debugging` junction PluginInstallerService manages, not by
-    // the loader DLL anymore, and Steam's own internal logic hardcodes this port. Confirmed this can't be
-    // changed (file content has no effect on it), so unlike the old hook-based design (which deliberately
-    // picked the uncommon 42067 to dodge collisions), this is stuck with 8080. A commonly-occupied port
-    // (dev servers, Docker, etc.). PluginInstallerService.IsPort8080BusyAsync() surfaces a best-effort
-    // warning for that case (probing /json to rule out Steam's own CDP server before warning. A bare bind
-    // test can't tell "someone else has it" from "Steam has it and it's working correctly"); there is no
-    // fallback port to switch to.
-    private const string CefDebugUrl = "http://127.0.0.1:8080/json";
+    // Lumen may leave its port file behind after Steam restarts without Lumen. Probe the
+    // advertised port first, then Steam's standard CDP port; a stale file must not hide Steam.
+    private static IEnumerable<int> CefPorts()
+    {
+        string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            ".local", "share", "Lumen", "cef_port");
+        int preferred = 0;
+        try
+        {
+            if (File.Exists(file) && int.TryParse(File.ReadLines(file).FirstOrDefault(), out int port)
+                && port is >= 1024 and <= 65535 && port != 8080)
+                preferred = port;
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        if (preferred != 0) yield return preferred;
+        yield return 8080;
+    }
+
+    private async Task<string> GetTabsJsonAsync(CancellationToken ct)
+    {
+        foreach (int port in CefPorts())
+        {
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeout.CancelAfter(TimeSpan.FromSeconds(2));
+                string body = await _http.GetStringAsync($"http://127.0.0.1:{port}/json", timeout.Token);
+                using var parsed = JsonDocument.Parse(body);
+                if (parsed.RootElement.ValueKind == JsonValueKind.Array) return body;
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested &&
+                ex is HttpRequestException or OperationCanceledException or JsonException) { }
+        }
+        throw new HttpRequestException("Steam's browser debug endpoint is unavailable.");
+    }
     private const string BaseUrl = "http://127.0.0.1:6767";
 
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
-    public CefInjectorService(SteamService steam, ILogger<CefInjectorService> logger)
+    public CefInjectorService(ILogger<CefInjectorService> logger)
     {
-        _steam = steam;
         _log = logger;
     }
 
@@ -119,7 +144,7 @@ public class CefInjectorService : IHostedService
                     // That's fine now. The polyfill (BuildInlinePolyfill) only takes over "luatools" calls and
                     // passes everything else through to Millennium's real window.Millennium if one exists, so
                     // the two no longer need to be mutually exclusive.
-                    var tabsJson = await _http.GetStringAsync(CefDebugUrl, ct);
+                    var tabsJson = await GetTabsJsonAsync(ct);
                     if (!string.IsNullOrWhiteSpace(tabsJson))
                     {
                         var tabs = JsonSerializer.Deserialize<List<CefTabInfo>>(tabsJson, JsonOpts) ?? new();
