@@ -16,5 +16,7 @@
     <Compile Include="../../src/LuaToolsLinux/ArtifactImporter.cs" Link="ArtifactImporter.cs" />
     <Compile Include="../../src/LuaToolsLinux/SafeFiles.cs" Link="SafeFiles.cs" />
     <Compile Include="../../src/LuaToolsLinux/ImportPreferences.cs" Link="ImportPreferences.cs" />
+    <Compile Include="../../src/LuaToolsLinux/IntegrationProbe.cs" Link="IntegrationProbe.cs" />
+    <Compile Include="../../src/LuaToolsLinux/DepotKeySync.cs" Link="DepotKeySync.cs" />
   </ItemGroup>
 </Project>

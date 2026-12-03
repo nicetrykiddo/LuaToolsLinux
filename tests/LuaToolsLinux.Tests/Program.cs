@@ -157,4 +157,40 @@ finally
     if (Directory.Exists(importRoot)) Directory.Delete(importRoot, true);
 }
 
+
+string integrationRoot = Path.Combine(Path.GetTempPath(), "luatools-integrate-" + Guid.NewGuid().ToString("N"));
+try
+{
+    var steam = Path.Combine(integrationRoot, "Steam");
+    var scripts = Path.Combine(steam, "config", "stplug-in");
+    Directory.CreateDirectory(scripts);
+    Directory.CreateDirectory(Path.Combine(steam, "steamapps"));
+    File.WriteAllText(Path.Combine(steam, "steam.sh"), "");
+    var config = Path.Combine(steam, "config", "config.vdf");
+    string content = "\"InstallConfigStore\"\n{\n\"depots\"\n{\n\"222\"\n{\n\"DecryptionKey\"\t\"" +
+        new string('a', 64) + "\"\n}\n}\n\"account\" \"caf\u00e9\u00ff\"\n}";
+    var original = System.Text.Encoding.Latin1.GetBytes(content);
+    File.WriteAllBytes(config, original);
+    File.WriteAllText(Path.Combine(scripts, "123.lua"), "addappid(222, 1, \"" + new string('a', 64) +
+        "\")\naddappid(321, 1, \"" + new string('b', 64) + "\")\n-- addappid(444, 1, \"" +
+        new string('c', 64) + "\")");
+    var preview = DepotKeySync.Sync(steam, preview: true, steamRunning: () => false);
+    Check(preview.Success && preview.Added == 1 && preview.AlreadyPresent == 1, "depot key preview");
+    Check(File.ReadAllBytes(config).SequenceEqual(original), "key preview does not modify config");
+    var blocked = DepotKeySync.Sync(steam, preview: false, steamRunning: () => true);
+    Check(!blocked.Success && File.ReadAllBytes(config).SequenceEqual(original), "running Steam blocks changes");
+    var synced = DepotKeySync.Sync(steam, preview: false, steamRunning: () => false);
+    Check(synced.Success && synced.Added == 1 && synced.Backup is not null, "atomic depot key synchronization");
+    Check(File.ReadAllBytes(synced.Backup!).SequenceEqual(original), "config backup byte-for-byte");
+    var updated = System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(config));
+    Check(updated.Contains("caf\u00e9\u00ff") && updated.Contains(new string('b', 64)), "non-UTF8 data and added key preserved");
+    Check(!updated.Contains(new string('c', 64)), "commented Lua keys ignored");
+    var again = DepotKeySync.Sync(steam, preview: false, steamRunning: () => false);
+    Check(again.Success && again.Added == 0 && again.AlreadyPresent == 2, "idempotent depot sync");
+}
+finally
+{
+    if (Directory.Exists(integrationRoot)) Directory.Delete(integrationRoot, true);
+}
+
 Console.WriteLine("All Linux core smoke tests passed.");

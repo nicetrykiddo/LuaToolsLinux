@@ -1,41 +1,48 @@
-# LuaTools Linux
+# Linux feature parity
 
-A native .NET 8 desktop application for local Steam library management on Linux.
+This project is developed as a native Linux application. The original Windows implementation remains available in `src/LuaToolsGui` for reference.
 
-## Installation
+| Windows workflow | Linux implementation | Verification |
+| --- | --- | --- |
+| Steam installation location | Native and Flatpak detection, manual settings | CI and desktop launch |
+| Import `.lua` by app ID | Writes `config/stplug-in/<appid>.lua`, with backups | CI filesystem tests |
+| Import `.manifest` | Writes `depotcache/<depot>_<gid>.manifest`, verifies binary identity | CI filesystem tests |
+| Import `.zip` | Extracts Lua and manifests, rejects invalid entries | CI filesystem tests |
+| Default Lua auto-update | Comments active `setManifestid` lines | CI filesystem tests |
+| Build-specific Lua import | Keeps manifest pins for `appid_buildid.lua` | CI filesystem tests |
+| Multiple builds | SHA-256 stored copies and activation | CI filesystem tests |
+| Add remote source | Queries original manifest availability backend | Compiled, real network not verified |
+| Download remote source | Authenticated `lua.tools` manifest fetch then local import | Compiled, real account needed |
+| Discord OAuth / bot code | In-memory account session and token refresh | Compiled, live sign-in not verified |
+| Steam integrations | Detects SteamFlipper, SLSsteam, ACCELA, Millennium files | Filesystem diagnostics only |
+| Depot keys for SteamFlipper | Preview, safe write to `config.vdf`, byte-preserving backup | CI fixture tests |
+| Installed library browsing | Reads Steam appmanifest and libraryfolders metadata | CI tests |
+| Steam file verification | Uses official Steam validation URI | Client handoff not verified |
+| Download queue | Steam metadata snapshot and client handoff | Original queue not ported |
+| Depot CDN download | Original Windows helper not ported | Unavailable |
+| Fixes catalog and installs | Steam integrity verification only | Original backend not ported |
+| Plugin install and store overlay | Native integration discovery only | Original Windows DLL not ported |
+| Unlocker mode setup | Integration discovery and depot-key syncing | Original Windows installer not ported |
+| Auto-updater | Release link | No automatic update |
+| Localization | English | Original 29 languages not ported |
 
-Install the .NET 8 SDK and xdg-utils (Arch Linux: dotnet-sdk-8.0 and xdg-utils).
+The import step writes files, but a Linux Steam integration must be installed and loaded for those files to have an effect inside Steam. Existence checks do not prove that a loader is running. Windows `.dll` hooks cannot be copied to native Linux Steam.
+
+Network source availability, account sign-in, and actual Steam activation need validation on a real desktop and account. The Linux importer does not claim success when a source download is rejected.
+
+## Run
 
 ```sh
+git pull
 dotnet run --project src/LuaToolsLinux
 ```
 
-## Features
-
-| Page | Function |
-| --- | --- |
-| Home | Steam discovery and local library summary |
-| Add | App ID or store URL lookup, official Steam installation |
-| Manage | Search local library, inspect build and size, launch, open folder, verify |
-| Depots | Installed depot and manifest metadata |
-| Downloads | Local download byte snapshot and Steam Downloads |
-| Fixes | Steam file integrity verification |
-| Mode | Steam settings and Proton configuration |
-| Settings | Folder picker, automatic detection, persistent XDG config |
-| Plugin | Windows loader not supported on Linux |
-
-The application uses official Steam operations. It does not modify Steam manifests, install Windows loaders, bypass ownership checks or execute imported metadata. Download counters are local snapshots. Project updates are available through the releases link; automatic updating is not implemented.
-
-## Recovery
-
-Invalid settings are backed up before automatic detection. Unavailable configured Steam directories fall back to discovery for the current session, preserving the configured path. Transient metadata read failures are retried; damaged individual manifests are reported and skipped. Diagnostics are stored under the XDG state directory. Steam files are never silently rewritten.
-
-## Testing
+## Test
 
 ```sh
-dotnet build src/LuaToolsLinux/LuaToolsLinux.csproj -c Release
+dotnet build src/LuaToolsLinux -c Release
 dotnet run --project tests/LuaToolsLinux.Tests -c Release
 dotnet run --project src/LuaToolsLinux -c Release -- --smoke-test
 ```
 
-The final command requires a graphical session and tests navigation without issuing external Steam commands. Real Steam-client actions and desktop-specific folder pickers require interactive testing.
+The last command needs a desktop environment. CI runs an equivalent test on a virtual display.
