@@ -105,7 +105,7 @@ internal static class StandaloneOverlay
         }
     }
 
-    private static async Task<int?> FindCdpPortAsync(CancellationToken ct)
+    internal static async Task<int?> FindCdpPortAsync(CancellationToken ct)
     {
         string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             ".local", "share", "Lumen", "cef_port");

@@ -28,6 +28,10 @@ internal static class LinuxDoctor
         output.WriteLine($"SLSsteam launcher: {(launcher ? "present" : "missing")}");
         output.WriteLine($"SLSsteam module: {(module ? "present" : "missing")}");
         output.WriteLine($"Active Steam integration: {ActiveSteamIntegration()}");
+        int? browserPort;
+        try { browserPort = StandaloneOverlay.FindCdpPortAsync(CancellationToken.None).GetAwaiter().GetResult(); }
+        catch { browserPort = null; }
+        output.WriteLine($"Steam browser debugging: {(browserPort is { } port ? $"reachable on port {port}" : "unavailable")}");
         output.WriteLine($"Steam Lua directory: {(steam is not null && Directory.Exists(Path.Combine(steam, "config", "stplug-in")) ? "present" : "missing")}");
         output.WriteLine($"LuaTools config: {AppPaths.DataDir}");
         output.WriteLine("These checks do not verify Steam account access or game installation.");

@@ -50,9 +50,10 @@ In one earlier local session, Steam displayed Bodycam (2406770) and started a na
 
 ## Troubleshooting
 
-Run `luatools-linux --doctor` before changing Steam files. It reports the detected Steam root, whether Steam is running, whether the optional SLSsteam launcher and module exist, and whether a known integration module is loaded into a running Steam process. It does **not** prove that the account can install a game.
+Run `luatools-linux --doctor` before changing Steam files. It reports the detected Steam root, whether Steam is running, whether the optional SLSsteam launcher and module exist, whether a known integration module is loaded into a running Steam process, and whether Steam browser debugging is reachable for the standalone overlay. It does **not** prove that the account can install a game.
 
 - **Game appears in Manage but not Steam:** Manage lists files imported by LuaTools. Check the Add result, Steam path in Settings, Mode status, and whether Steam was restarted through the selected integration's launcher.
+- **No Steam overlay button:** run `luatools-linux --doctor`. If browser debugging is unavailable, the standalone overlay cannot connect to Steam's Store page.
 - **Steam says "No licenses":** confirm the account and app access. A successful file import or local library listing is not proof of a server-side license.
 - **`makepkg -si` did not include a change:** commit the change first. The package recipe builds the checkout's committed HEAD, not uncommitted files.
 - **Helper build says the SDK is too old:** install a .NET SDK version 9 or newer; the Arch package uses SDK 10. The GUI itself targets .NET 8.
