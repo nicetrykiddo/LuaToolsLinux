@@ -11,5 +11,10 @@
     <Compile Include="../../src/LuaToolsLinux/Vdf.cs" Link="Vdf.cs" />
     <Compile Include="../../src/LuaToolsLinux/SteamLibrary.cs" Link="SteamLibrary.cs" />
     <Compile Include="../../src/LuaToolsLinux/SteamActions.cs" Link="SteamActions.cs" />
+    <Compile Include="../../src/LuaToolsLinux/ManifestIdentity.cs" Link="ManifestIdentity.cs" />
+    <Compile Include="../../src/LuaToolsLinux/BuildStore.cs" Link="BuildStore.cs" />
+    <Compile Include="../../src/LuaToolsLinux/ArtifactImporter.cs" Link="ArtifactImporter.cs" />
+    <Compile Include="../../src/LuaToolsLinux/SafeFiles.cs" Link="SafeFiles.cs" />
+    <Compile Include="../../src/LuaToolsLinux/ImportPreferences.cs" Link="ImportPreferences.cs" />
   </ItemGroup>
 </Project>

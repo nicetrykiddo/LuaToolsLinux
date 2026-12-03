@@ -89,4 +89,72 @@ finally
     if (Directory.Exists(settingsRoot)) Directory.Delete(settingsRoot, true);
 }
 
+
+string importRoot = Path.Combine(Path.GetTempPath(), "luatools-import-" + Guid.NewGuid().ToString("N"));
+try
+{
+    string steam = Path.Combine(importRoot, "Steam");
+    string artifacts = Path.Combine(importRoot, "in");
+    string builds = Path.Combine(importRoot, "builds");
+    string live = Path.Combine(steam, "config", "stplug-in", "123.lua");
+    Directory.CreateDirectory(Path.Combine(steam, "steamapps"));
+    Directory.CreateDirectory(artifacts);
+    File.WriteAllText(Path.Combine(steam, "steam.sh"), "");
+    var store = new BuildStore(steam, builds);
+    var automatic = new ArtifactImporter(steam, true, store);
+    string defaultLua = Path.Combine(artifacts, "123.lua");
+    string buildLua = Path.Combine(artifacts, "123_456.lua");
+    File.WriteAllText(defaultLua, "addappid(123)\nsetManifestid(321, \"987\")\n-- setManifestid(444, \"999\")");
+    File.WriteAllText(buildLua, "addappid(123)\nsetManifestid(321, \"456\")");
+    Check(automatic.Import(defaultLua).Success, "default Lua import");
+    Check(File.Exists(live) && File.ReadAllText(live).Contains("-- setManifestid(321"), "default unpins manifests");
+    Check(File.ReadAllText(live).Contains("-- setManifestid(444"), "existing comments retained");
+    Check(automatic.Import(buildLua).Success, "named build import");
+    Check(File.ReadAllText(live).Contains("\nsetManifestid(321"), "named build pins preserved");
+    var versions = store.List("123");
+    Check(versions.Count >= 2 && versions.Any(v => v.BuildId == "456"), "variant backups and metadata");
+    var previous = versions.First(v => v.BuildId is null);
+    store.Activate("123", previous.Hash);
+    Check(store.ActiveHash("123") == previous.Hash, "activate previous build");
+    Check(store.LiveApps().Contains("123"), "enumerate imported Lua");
+
+    string manifest = Path.Combine(artifacts, "321_987.manifest");
+    using (var writer = new BinaryWriter(File.Create(manifest)))
+    {
+        writer.Write(0x1F4812BEu);
+        writer.Write(6u);
+        writer.Write(new byte[] { 0x08, 0xC1, 0x02, 0x10, 0xDB, 0x07 });
+    }
+    Check(ManifestIdentity.Matches(manifest, "321_987.manifest"), "manifest metadata identity");
+    Check(!ManifestIdentity.Matches(manifest, "321_888.manifest"), "manifest metadata mismatch");
+    Check(automatic.Import(manifest).Success, "raw depot manifest import");
+    Check(File.Exists(Path.Combine(steam, "depotcache", "321_987.manifest")), "correct Steam depotcache target");
+    Check(automatic.Import(manifest).Success, "existing valid manifest reused");
+
+    string fake = Path.Combine(artifacts, "321_888.manifest");
+    File.Copy(manifest, fake);
+    Check(!automatic.Import(fake).Success, "reject renamed or corrupt manifest");
+    Check(!File.Exists(Path.Combine(steam, "depotcache", "321_888.manifest")), "invalid manifest not written");
+    string zipPath = Path.Combine(artifacts, "123.zip");
+    using (var zip = System.IO.Compression.ZipFile.Open(zipPath, System.IO.Compression.ZipArchiveMode.Create))
+    {
+        var lua = zip.CreateEntry("subdir/123_789.lua");
+        using (var writer = new StreamWriter(lua.Open())) writer.Write("addappid(123)\nsetManifestid(321, \"987\")");
+        var mf = zip.CreateEntry("subdir/321_987.manifest");
+        using var src = File.OpenRead(manifest);
+        using var dst = mf.Open();
+        src.CopyTo(dst);
+    }
+    var result = automatic.Import(zipPath);
+    Check(result.Success && result.LuaInstalled && result.Manifests == 1, "zip Lua and depot manifest import");
+    Check(store.List("123").Any(v => v.BuildId == "789"), "zip entry build ID preserved");
+    store.RemoveLive("123");
+    Check(!File.Exists(live) && store.List("123").Count >= 3, "remove live with recovery backup");
+    Check(!automatic.Import(Path.Combine(artifacts, "missing.zip")).Success, "missing file handled");
+}
+finally
+{
+    if (Directory.Exists(importRoot)) Directory.Delete(importRoot, true);
+}
+
 Console.WriteLine("All Linux core smoke tests passed.");
