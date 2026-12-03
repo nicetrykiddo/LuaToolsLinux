@@ -335,4 +335,33 @@ finally
     if (Directory.Exists(authRoot)) Directory.Delete(authRoot, true);
 }
 
+var accessTokenSample = new string('a', 60);
+var refreshTokenSample = new string('b', 50);
+var directSession = AuthSession.ParseTokenPayload(System.Text.Json.JsonSerializer.Serialize(new
+{
+    access_token = accessTokenSample,
+    refresh_token = refreshTokenSample,
+    expires_in = 3600,
+    user = new { email = "example@example.invalid" }
+}));
+Check(directSession.AccessToken == accessTokenSample &&
+    directSession.RefreshToken == refreshTokenSample && directSession.ExpiresIn == 3600,
+    "Supabase PKCE direct token response decoded");
+var wrappedSession = AuthSession.ParseTokenPayload(System.Text.Json.JsonSerializer.Serialize(new
+{
+    data = new { session = new { access_token = accessTokenSample, refresh_token = refreshTokenSample, expires_in = 120 } }
+}));
+Check(wrappedSession.AccessToken == accessTokenSample && wrappedSession.ExpiresIn == 120,
+    "wrapped session payload decoded");
+try
+{
+    AuthSession.ParseTokenPayload("{\"user\":{\"id\":\"abc\"},\"error_code\":\"session_not_created\"}");
+    Check(false, "missing tokens never count as login");
+}
+catch (InvalidDataException ex)
+{
+    Check(ex.Message.Contains("session_not_created") && !ex.Message.Contains(accessTokenSample),
+        "missing tokens report safe diagnostic without token leakage");
+}
+
 Console.WriteLine("All Linux core smoke tests passed.");

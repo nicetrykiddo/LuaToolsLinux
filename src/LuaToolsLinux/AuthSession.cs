@@ -152,21 +152,51 @@ internal sealed class AuthSession : IDisposable
         return request;
     }
 
+    internal sealed record ParsedToken(string AccessToken, string RefreshToken, int ExpiresIn, string? Email);
+
+    internal static ParsedToken ParseTokenPayload(string body)
+    {
+        using var payload = JsonDocument.Parse(body);
+        var value = payload.RootElement;
+        if (value.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException("Authentication endpoint returned a non-object response.");
+        if (value.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object)
+            value = data;
+        if (value.TryGetProperty("session", out var session) && session.ValueKind == JsonValueKind.Object)
+            value = session;
+
+        string access = Read(value, "access_token");
+        string refresh = Read(value, "refresh_token");
+        if (access.Length < 16 || refresh.Length < 16)
+        {
+            string code = Read(value, "error_code");
+            if (code.Length == 0) code = Read(value, "code");
+            if (code.Length > 60) code = code[..60];
+            var message = "Authentication endpoint did not return a usable session. " +
+                $"Access token: {(access.Length > 0 ? "present" : "missing")}; " +
+                $"refresh token: {(refresh.Length > 0 ? "present" : "missing")}; " +
+                (code.Length == 0 ? "" : "error code: " + code + "; ") +
+                "check the account and Supabase backend. No token contents were logged.";
+            throw new InvalidDataException(message);
+        }
+        int expires = value.TryGetProperty("expires_in", out var seconds) &&
+            seconds.ValueKind == JsonValueKind.Number && seconds.TryGetInt32(out var amount)
+            ? Math.Max(0, amount) : 3600;
+        string? email = value.TryGetProperty("user", out var user) && user.ValueKind == JsonValueKind.Object
+            ? Read(user, "email") : null;
+        return new ParsedToken(access, refresh, expires, email);
+    }
+
     private async Task ApplyResponse(HttpResponseMessage response, CancellationToken ct)
     {
         if (!response.IsSuccessStatusCode)
             throw new InvalidOperationException("Authentication failed (HTTP " + (int)response.StatusCode + ").");
-        using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-        var value = payload.RootElement;
-        string access = Read(value, "access_token");
-        string refresh = Read(value, "refresh_token");
-        if (access.Length < 16 || refresh.Length < 16)
-            throw new InvalidDataException("Authentication response is incomplete.");
-        accessToken = access;
-        refreshToken = refresh;
-        expiresAt = DateTimeOffset.UtcNow.AddSeconds(value.TryGetProperty("expires_in", out var seconds) &&
-            seconds.TryGetInt32(out var amount) ? Math.Max(0, amount) : 0);
-        Email = value.TryGetProperty("user", out var user) && user.ValueKind == JsonValueKind.Object ? Read(user, "email") : Email;
+        var json = await response.Content.ReadAsStringAsync(ct);
+        var parsed = ParseTokenPayload(json);
+        accessToken = parsed.AccessToken;
+        refreshToken = parsed.RefreshToken;
+        expiresAt = DateTimeOffset.UtcNow.AddSeconds(parsed.ExpiresIn);
+        Email = parsed.Email ?? Email;
         PersistenceWarning = null;
         try { store.Save(new StoredSession(accessToken!, refreshToken!, expiresAt, Email)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
