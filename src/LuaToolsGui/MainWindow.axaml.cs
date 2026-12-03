@@ -72,6 +72,11 @@ public partial class MainWindow : Window
     {
         try
         {
+            UpdateLayout();
+            foreach (string name in new[] { "NavAdd", "NavManage", "NavBuilds", "NavMode",
+                         "NavFixes", "NavPlugin", "NavDownloads", "NavSettings" })
+                if (this.FindControl<Button>(name)?.IsEnabled != true)
+                    throw new InvalidOperationException("Navigation button is disabled: " + name);
             Type[] pages = [typeof(HomeView), typeof(DownloadView), typeof(ManageView),
                 typeof(BuildsView), typeof(ModeView), typeof(FixesView),
                 typeof(PluginView), typeof(DownloadsView), typeof(SettingsView)];

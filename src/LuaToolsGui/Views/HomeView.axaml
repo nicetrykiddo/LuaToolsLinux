@@ -17,7 +17,7 @@
             <Setter Property="Template">
                 <ControlTemplate>
                     <Border Padding="16,14" Background="#0DFFFFFF" BorderBrush="#14FFFFFF" BorderThickness="1" CornerRadius="10">
-                        <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                        <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
                     </Border>
                 </ControlTemplate>
             </Setter>
@@ -29,7 +29,7 @@
             <Setter Property="Template">
                 <ControlTemplate>
                     <Border Padding="6,5" Background="Transparent" CornerRadius="6">
-                        <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                        <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
                     </Border>
                 </ControlTemplate>
             </Setter>

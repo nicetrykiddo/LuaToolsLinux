@@ -44,7 +44,8 @@ public static class Program
         }
 
         // Only one instance may run: two copies share the data dir (auth.dat, caches).
-        using var single = new Mutex(initiallyOwned: true, "LuaToolsGui.SingleInstance", out bool isFirst);
+        using var single = new Mutex(initiallyOwned: true,
+            SmokeTest ? "LuaToolsGui.SmokeInstance" : "LuaToolsGui.SingleInstance", out bool isFirst);
         if (!isFirst)
         {
             if (protocolUrl is not null)
