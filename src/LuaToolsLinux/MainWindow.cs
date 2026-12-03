@@ -829,16 +829,20 @@ internal sealed class MainWindow : Window
     private void ShowSettings()
     {
         ResolveSteamRoot();
-        var panel = CreatePage("Settings");
-        panel.Children.Add(new TextBlock { Text = "LuaTools account", FontSize = 20, FontWeight = FontWeight.Bold });
-        var accountStatus = Text(_account.SignedIn ? "Signed in as " + (_account.Email ?? "LuaTools user") :
-            "Not signed in. Sign-in is held in memory for this session.");
-        panel.Children.Add(accountStatus);
+        var panel = CreatePage("Settings", "Manage your account, import behavior and Steam installation.");
+        var account = Section(panel, "LuaTools account", "Connect your Discord account for authenticated downloads.");
+        var accountStatus = Text(_account.SignedIn ? "Signed in as " + (_account.Email ?? "LuaTools user") : "Not signed in");
+        accountStatus.FontWeight = FontWeight.SemiBold;
+        account.Children.Add(new Border { Background = AccentSubtle, CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(14, 11), Child = accountStatus });
         _currentAccountLabel = accountStatus;
-        if (_account.PersistenceWarning is not null) panel.Children.Add(Text(_account.PersistenceWarning));
-        var botCode = new TextBox { Watermark = "Discord /login code" };
-        panel.Children.Add(botCode);
-        var codeButton = new Button { Content = "Sign in with code" };
+        if (_account.PersistenceWarning is not null) account.Children.Add(Muted(_account.PersistenceWarning));
+        account.Children.Add(Muted("Use the code from the LuaTools Discord /login command, or continue in your browser."));
+        var botCode = new TextBox { Watermark = "Discord login code", MaxWidth = 440,
+            HorizontalAlignment = HorizontalAlignment.Left, MinHeight = 41 };
+        account.Children.Add(botCode);
+        var loginButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        var codeButton = Primary("Sign in with code");
         codeButton.Click += async (_, _) =>
         {
             codeButton.IsEnabled = false;
@@ -849,83 +853,101 @@ internal sealed class MainWindow : Window
                 botCode.Text = "";
                 accountStatus.Text = "Signed in as " + (_account.Email ?? "LuaTools user");
             }
-            catch (Exception ex)
-            {
-                AppPaths.Log(ex);
-                accountStatus.Text = "Sign-in failed: " + ex.Message;
-            }
+            catch (Exception ex) { AppPaths.Log(ex); accountStatus.Text = "Sign-in failed: " + ex.Message; }
             finally { codeButton.IsEnabled = true; }
         };
-        panel.Children.Add(codeButton);
-        var discordButton = new Button { Content = "Sign in with Discord" };
+        loginButtons.Children.Add(codeButton);
+        var discordButton = Primary("Continue with Discord");
         discordButton.Click += async (_, _) =>
         {
             discordButton.IsEnabled = false;
             try
             {
-                accountStatus.Text = "Finish sign-in in your browser...";
+                accountStatus.Text = "Complete sign-in in your browser...";
                 await _account.SignInWithDiscordAsync();
                 accountStatus.Text = "Signed in as " + (_account.Email ?? "LuaTools user");
             }
-            catch (Exception ex)
-            {
-                AppPaths.Log(ex);
-                accountStatus.Text = "Discord sign-in failed: " + ex.Message;
-            }
+            catch (Exception ex) { AppPaths.Log(ex); accountStatus.Text = "Discord sign-in failed: " + ex.Message; }
             finally { discordButton.IsEnabled = true; }
         };
-        panel.Children.Add(discordButton);
-        panel.Children.Add(ActionButton("Sign out", () =>
-        {
-            _account.SignOut();
-            accountStatus.Text = "Signed out.";
-        }));
-        panel.Children.Add(Text("LuaTools import preferences"));
-        var autoUpdate = new CheckBox { Content = "Auto-update default Lua files", IsChecked = ImportPreferences.ReadAutoUpdate() };
+        loginButtons.Children.Add(discordButton);
+        account.Children.Add(loginButtons);
+        account.Children.Add(ActionButton("Sign out", () => { _account.SignOut(); accountStatus.Text = "Signed out."; }));
+
+        var imports = Section(panel, "Import preferences", "Configure how game manifests and Lua files are handled.");
+        var autoUpdate = new CheckBox { Content = "Auto-update default Lua files",
+            IsChecked = ImportPreferences.ReadAutoUpdate(), Foreground = WhiteColor };
         autoUpdate.IsCheckedChanged += (_, _) =>
         {
             try { ImportPreferences.SaveAutoUpdate(autoUpdate.IsChecked == true); }
             catch (Exception ex) { AppPaths.Log(ex); _status.Text = ex.Message; }
         };
-        panel.Children.Add(autoUpdate);
-        panel.Children.Add(Text("Steam installation directory"));
-        var input = new TextBox { Text = _configuredSteamRoot ?? _steamRoot ?? "", Watermark = "/home/user/.local/share/Steam" };
+        imports.Children.Add(autoUpdate);
+        var fastFetch = new CheckBox { Content = "Fast fetch: use the first available source",
+            IsChecked = ImportPreferences.ReadFastFetch(), Foreground = WhiteColor };
+        fastFetch.IsCheckedChanged += (_, _) =>
+        {
+            try { ImportPreferences.SaveFastFetch(fastFetch.IsChecked == true); }
+            catch (Exception ex) { AppPaths.Log(ex); _status.Text = ex.Message; }
+        };
+        imports.Children.Add(fastFetch);
+
+        var steam = Section(panel, "Steam location", "Native Steam root, automatically detected or set manually.");
+        var input = new TextBox { Text = _configuredSteamRoot ?? _steamRoot ?? "",
+            Watermark = "/home/user/.local/share/Steam", MinHeight = 42 };
         var status = Text("");
-        panel.Children.Add(input);
-        var browse = new Button { Content = "Browse…" };
+        steam.Children.Add(input);
+        var steamButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        var browse = Primary("Browse");
         browse.Click += async (_, _) =>
         {
             try
             {
-                var items = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Select Steam installation", AllowMultiple = false });
+                var items = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+                    { Title = "Select Steam installation", AllowMultiple = false });
                 if (items.Count > 0 && items[0].TryGetLocalPath() is { } path) input.Text = path;
             }
             catch (Exception ex)
             {
                 AppPaths.Log(ex);
-                status.Text = $"Folder picker unavailable: {ex.Message}. Enter the directory manually.";
+                status.Text = "Folder picker unavailable: " + ex.Message;
             }
         };
-        panel.Children.Add(browse);
-        panel.Children.Add(ActionButton("Save", () =>
+        steamButtons.Children.Add(browse);
+        steamButtons.Children.Add(ActionButton("Save location", () =>
         {
             string? path = input.Text?.Trim();
-            if (!SteamLibrary.IsSteamRoot(path)) { status.Text = "Invalid root: steam.sh and steamapps must exist."; return; }
+            if (!SteamLibrary.IsSteamRoot(path))
+            {
+                status.Text = "Invalid root: steam.sh and steamapps must exist.";
+                return;
+            }
             var absolutePath = Path.GetFullPath(path!);
             LocalSettings.SaveSteamPath(absolutePath);
-            _configuredSteamRoot = absolutePath; _steamRoot = absolutePath; _startupWarning = null; input.Text = absolutePath; status.Text = "Saved.";
+            _configuredSteamRoot = absolutePath;
+            _steamRoot = absolutePath;
+            _startupWarning = null;
+            input.Text = absolutePath;
+            status.Text = "Steam location saved.";
         }));
-        panel.Children.Add(ActionButton("Auto-detect", () =>
+        steamButtons.Children.Add(ActionButton("Auto-detect", () =>
         {
             var detected = SteamLibrary.Discover();
             if (detected is null) { status.Text = "Steam not detected."; return; }
             LocalSettings.SaveSteamPath(null);
-            _configuredSteamRoot = null; _steamRoot = detected; _startupWarning = null; input.Text = detected; status.Text = "Automatic Steam detection enabled.";
+            _configuredSteamRoot = null;
+            _steamRoot = detected;
+            _startupWarning = null;
+            input.Text = detected;
+            status.Text = "Automatic Steam detection enabled.";
         }));
-        panel.Children.Add(status);
-        panel.Children.Add(ExternalButton("Open Steam folder", () => SteamActions.OpenFolder(_steamRoot ?? "")));
-        panel.Children.Add(ExternalButton("Check project releases", SteamActions.OpenReleases));
-        panel.Children.Add(Text($"Diagnostic log: {AppPaths.LogFile}"));
+        steam.Children.Add(steamButtons);
+        steam.Children.Add(status);
+
+        var advanced = Section(panel, "Advanced", "Open folders and inspect diagnostics.");
+        advanced.Children.Add(ExternalButton("Open Steam folder", () => SteamActions.OpenFolder(_steamRoot ?? "")));
+        advanced.Children.Add(ExternalButton("Check project releases", SteamActions.OpenReleases));
+        advanced.Children.Add(Muted("Diagnostic log: " + AppPaths.LogFile));
     }
 
     internal void SmokeTest()
