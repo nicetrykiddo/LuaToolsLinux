@@ -14,6 +14,20 @@ internal sealed class AuthSession : IDisposable
     private const string Callback = "http://localhost:53789/callback";
 
     private readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(40) };
+    private readonly SessionStore store;
+    public string? PersistenceWarning { get; private set; }
+    public event Action? StateChanged;
+
+    public AuthSession(SessionStore? sessionStore = null)
+    {
+        store = sessionStore ?? new SessionStore();
+        var saved = store.Load();
+        if (saved is null) return;
+        accessToken = saved.AccessToken;
+        refreshToken = saved.RefreshToken;
+        expiresAt = saved.ExpiresAt;
+        Email = saved.Email;
+    }
     private readonly SemaphoreSlim refreshGate = new(1, 1);
     private string? accessToken;
     private string? refreshToken;
@@ -61,8 +75,7 @@ internal sealed class AuthSession : IDisposable
         SteamActions.OpenWeb(authorize);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromMinutes(5));
-        string? code = null;
-        while (code is null)
+        while (true)
         {
             var context = await listener.GetContextAsync().WaitAsync(timeout.Token);
             var url = context.Request.Url;
@@ -73,20 +86,43 @@ internal sealed class AuthSession : IDisposable
                 continue;
             }
             var query = System.Web.HttpUtility.ParseQueryString(url.Query);
-            var error = query.Get("error_description");
-            code = query.Get("code");
-            var bytes = Encoding.UTF8.GetBytes(code is not null ? "LuaTools sign-in completed. Return to the app." : "LuaTools sign-in failed.");
+            string? error = query.Get("error_description") ?? query.Get("error");
+            string? code = query.Get("code");
+            if (code is null && error is null)
+            {
+                context.Response.StatusCode = 404;
+                context.Response.Close();
+                continue;
+            }
+            string message;
+            try
+            {
+                if (code is null) throw new InvalidOperationException(error ?? "OAuth code missing.");
+                using var request = Request(HttpMethod.Post, Supabase + "/auth/v1/token?grant_type=pkce",
+                    new { auth_code = code, code_verifier = verifier });
+                using var response = await http.SendAsync(request, timeout.Token);
+                await ApplyResponse(response, timeout.Token);
+                message = "LuaTools authentication verified. Return to the app.";
+            }
+            catch (Exception ex)
+            {
+                message = "LuaTools authentication failed. Return to the app for details.";
+                context.Response.StatusCode = 400;
+                var errorBytes = Encoding.UTF8.GetBytes(message);
+                context.Response.ContentType = "text/plain; charset=utf-8";
+                context.Response.ContentLength64 = errorBytes.Length;
+                await context.Response.OutputStream.WriteAsync(errorBytes, timeout.Token);
+                context.Response.Close();
+                throw new InvalidOperationException("Login did not complete: " + ex.Message, ex);
+            }
+            var bytes = Encoding.UTF8.GetBytes(message);
             context.Response.ContentType = "text/plain; charset=utf-8";
             context.Response.ContentLength64 = bytes.Length;
             await context.Response.OutputStream.WriteAsync(bytes, timeout.Token);
             context.Response.Close();
-            if (code is null) throw new InvalidOperationException(error ?? "No OAuth code returned.");
+            listener.Stop();
+            return;
         }
-        listener.Stop();
-        using var request = Request(HttpMethod.Post, Supabase + "/auth/v1/token?grant_type=pkce",
-            new { auth_code = code, code_verifier = verifier });
-        using var response = await http.SendAsync(request, timeout.Token);
-        await ApplyResponse(response, timeout.Token);
     }
 
     public async Task<string> ValidTokenAsync(CancellationToken ct = default)
@@ -130,13 +166,25 @@ internal sealed class AuthSession : IDisposable
         refreshToken = refresh;
         expiresAt = DateTimeOffset.UtcNow.AddSeconds(value.TryGetProperty("expires_in", out var seconds) &&
             seconds.TryGetInt32(out var amount) ? Math.Max(0, amount) : 0);
-        Email = value.TryGetProperty("user", out var user) && user.ValueKind == JsonValueKind.Object ? Read(user, "email") : null;
+        Email = value.TryGetProperty("user", out var user) && user.ValueKind == JsonValueKind.Object ? Read(user, "email") : Email;
+        PersistenceWarning = null;
+        try { store.Save(new StoredSession(accessToken!, refreshToken!, expiresAt, Email)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            AppPaths.Log(ex);
+            PersistenceWarning = "Session could not be saved and will expire when you close LuaTools: " + ex.Message;
+        }
+        StateChanged?.Invoke();
     }
 
     public void SignOut()
     {
         accessToken = refreshToken = Email = null;
         expiresAt = default;
+        PersistenceWarning = null;
+        try { store.Delete(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppPaths.Log(ex); }
+        StateChanged?.Invoke();
     }
 
     private static string Base64Url(byte[] value) =>

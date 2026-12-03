@@ -62,9 +62,9 @@ internal sealed class GameFixInstaller(string steamRoot)
 
     private static bool IsLink(string path)
     {
-        var file = new FileInfo(path);
-        if (file.LinkTarget is not null) return true;
-        return new DirectoryInfo(path).LinkTarget is not null;
+        try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
     }
 
     private static string Inside(string root, string relative)
