@@ -818,8 +818,7 @@ public partial class DownloadViewModel : ObservableObject
             _ => Resources.Strings.Add_Steam_Ready,
         };
         LuaToolsGui.Platform.UiThread.Post(() => SetSteamIntegrationNote(appId, note,
-            state != SteamFlipperHealth.Ready, state == SteamFlipperHealth.LibraryRefreshUnavailable ||
-                state == SteamFlipperHealth.ManifestPending));
+            state != SteamFlipperHealth.Ready, state == SteamFlipperHealth.ManifestPending));
     }
 
     private void SetSteamIntegrationNote(long appId, string note, bool warning, bool canRestart = false)
