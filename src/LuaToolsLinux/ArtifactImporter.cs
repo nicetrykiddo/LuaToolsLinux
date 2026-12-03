@@ -39,7 +39,7 @@ internal sealed class ArtifactImporter(string steamRoot, bool autoUpdate, BuildS
     private string LuaDest(string id) => Path.Combine(steamRoot, "config", "stplug-in", id + ".lua");
     private string ManifestDest(string name) => Path.Combine(steamRoot, "depotcache", name);
 
-    public ImportReport Import(string input, string? expectedId = null)
+    public ImportReport Import(string input, string? expectedId = null, bool forceLocked = false)
     {
         if (!SteamLibrary.IsSteamRoot(steamRoot))
             return new(input, null, false, 0, ["Steam installation directory is unavailable."]);
@@ -54,7 +54,7 @@ internal sealed class ArtifactImporter(string steamRoot, bool autoUpdate, BuildS
                 var identity = ParseLuaName(Path.GetFileName(input));
                 var id = expectedId ?? identity?.Id;
                 if (id is null) return new(input, null, false, 0, ["Lua filename needs a numeric app ID."]);
-                InstallLua(input, id, identity?.Build);
+                InstallLua(input, id, identity?.Build, forceLocked);
                 return new(input, id, true, 0, []);
             }
             if (extension == ".manifest")
@@ -71,10 +71,10 @@ internal sealed class ArtifactImporter(string steamRoot, bool autoUpdate, BuildS
                     var id = expectedId ?? (ZipName.Match(Path.GetFileName(input)) is var match &&
                         match.Success && SteamLibrary.IsAppId(match.Groups["id"].Value) ? match.Groups["id"].Value : null);
                     if (id is null) return new(input, null, false, 0, ["Unable to identify app ID for bare Lua response."]);
-                    InstallLua(input, id, null);
+                    InstallLua(input, id, null, forceLocked);
                     return new(input, id, true, 0, []);
                 }
-                return ImportArchive(input, expectedId);
+                return ImportArchive(input, expectedId, forceLocked);
             }
             return new(input, null, false, 0, ["Supported formats: .lua, .manifest and .zip."]);
         }
@@ -85,11 +85,11 @@ internal sealed class ArtifactImporter(string steamRoot, bool autoUpdate, BuildS
         }
     }
 
-    private void InstallLua(string file, string id, string? buildId)
+    private void InstallLua(string file, string id, string? buildId, bool forceLocked)
     {
         var live = LuaDest(id);
         if (File.Exists(live)) builds.Save(id, live, null, "Previous live build");
-        if (!autoUpdate || buildId is not null)
+        if (!autoUpdate || forceLocked || buildId is not null)
             SafeFiles.CopyReplace(file, live, MaxLua);
         else
         {
@@ -116,7 +116,7 @@ internal sealed class ArtifactImporter(string steamRoot, bool autoUpdate, BuildS
         SafeFiles.CopyReplace(file, target, MaxManifest);
     }
 
-    private ImportReport ImportArchive(string file, string? expectedId)
+    private ImportReport ImportArchive(string file, string? expectedId, bool forceLocked)
     {
         using var archive = ZipFile.OpenRead(file);
         var entries = archive.Entries.Where(e => !string.IsNullOrWhiteSpace(e.Name) &&
@@ -166,7 +166,7 @@ internal sealed class ArtifactImporter(string steamRoot, bool autoUpdate, BuildS
                         errors.Add(entry.FullName + ": unexpected app ID");
                         continue;
                     }
-                    InstallLua(tmp, id!, parsed?.Build);
+                    InstallLua(tmp, id!, parsed?.Build, forceLocked);
                     installed = true;
                 }
                 else
