@@ -12,6 +12,11 @@ public static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args.Contains("--doctor", StringComparer.Ordinal))
+        {
+            Services.LinuxDoctor.Print(Console.Out);
+            return;
+        }
         // Set the UI culture before any Avalonia element is created, so resource lookups pick up
         // the right language from the first frame.
         ApplyUiCulture();
