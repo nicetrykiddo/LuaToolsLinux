@@ -13,11 +13,16 @@
   
   A Windows desktop client for managing Steam manifest/lua configurations, built with WPF on .NET 8.
     
+  > **This fork** is the Linux port: the UI is re-built on [Avalonia 11](https://avaloniaui.net)
+  > (WPF-compatible API) .NET 8, runs natively on Linux/Windows, drops Velopack for GitHub-Releases
+  > updates, and swaps the registry/`explorer` integrations for XDG/`xdg-open`. Everything else —
+  > language files, Steam integration, feature set — is unchanged.
+  
   LuaTools browses and installs manifest sources, edits `stplug-in` lua files (depot pinning,
   per-depot enable/disable), manages unlocker modes, and injects a companion plugin into Steam's
   store pages.
   
-  It ships fully translated in 29 languages and auto-updates via Velopack.
+  It ships fully translated in 29 languages.
   <br><sub>Found a translation error? Tell us about it over on [Discord](https://discord.gg/luatools)</sub>
 </p>
 
@@ -37,10 +42,20 @@
 
 ## Requirements
 
-- Windows 10/11
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (the released installer bundles a
+- Windows 10/11 **or** Linux (X11/Wayland; KDE/GNOME tested)
+- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (the released Windows installer bundles a
   check for the .NET 8 **Desktop Runtime** and installs it if missing; [building from source](https://github.com/madoiscool/LuaTools/blob/main/CONTRIBUTING.md#building-from-source--developing) needs
   the full SDK
+
+## Building from source
+
+```bash
+dotnet build src/LuaToolsGui/LuaToolsGui.csproj
+dotnet run --project src/LuaToolsGui
+```
+
+Linux runtime dependencies: `xdg-open`, `wl-copy`/`xclip` (clipboard), and optionally
+`wine`/`wine64` for the SteamAutoCrack auto-crack helper on Windows-only games.
 
 ## Installation
 You can find release builds on the [luatools website](https://lua.tools/app) or in the [releases](https://github.com/madoiscool/LuaTools/releases/latest) tab. 

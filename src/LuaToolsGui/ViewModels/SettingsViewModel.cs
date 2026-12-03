@@ -1,10 +1,12 @@
 ﻿using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Net.Http;
+using Avalonia.Media.Imaging;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LuaToolsGui.Services;
 using LuaToolsGui.Models;
-using Microsoft.Win32;
 
 namespace LuaToolsGui.ViewModels;
 
@@ -26,6 +28,8 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string? _displayName;
     [ObservableProperty] private string? _email;
     [ObservableProperty] private string? _avatarUrl;
+    /// <summary>Decoded avatar bitmap (http URLs can't feed an Avalonia brush directly).</summary>
+    [ObservableProperty] private IImage? _avatar;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsRealUser))]
@@ -77,10 +81,7 @@ public partial class SettingsViewModel : ObservableObject
     partial void OnDonateKeysChanged(bool value) => _settings.DonateKeys = value;
 
     // ── Startup behavior ────────────────────────────────────────────
-    private const string RunKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
-    private const string RunValueName = "LuaTools";
-
-    /// <summary>Launch the app on Windows sign-in (writes HKCU …\Run). Persisted via SettingsService.</summary>
+    /// <summary>Launch the app on sign-in (Linux: XDG autostart). Persisted via SettingsService.</summary>
     [ObservableProperty] private bool _startWithWindows;
 
     partial void OnStartWithWindowsChanged(bool value)
@@ -88,16 +89,28 @@ public partial class SettingsViewModel : ObservableObject
         _settings.StartWithWindows = value;
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true);
-            if (key is null) return;
+            string config = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            string autostartDir = Path.Combine(config, "autostart");
+            Directory.CreateDirectory(autostartDir);
+            string desktopFile = Path.Combine(autostartDir, "luatools.desktop");
+
             if (value)
-                // --minimized: start silently in the tray on sign-in so it just serves the
+            {
+                // --minimized: start silently on sign-in so it just serves the
                 // local backend (127.0.0.1:6767) for the Steam plugin without stealing focus.
-                key.SetValue(RunValueName, $"\"{Environment.ProcessPath}\" --minimized");
+                File.WriteAllText(desktopFile,
+                    "[Desktop Entry]\n" +
+                    "Type=Application\n" +
+                    "Name=LuaTools\n" +
+                    $"Exec=\"{Environment.ProcessPath}\" --minimized\n" +
+                    "X-GNOME-Autostart-enabled=true\n");
+            }
             else
-                key.DeleteValue(RunValueName, throwOnMissingValue: false);
+            {
+                if (File.Exists(desktopFile)) File.Delete(desktopFile);
+            }
         }
-        catch { /* registry write blocked. Setting is still saved, just not applied this run */ }
+        catch { /* autostart write blocked. Setting is still saved, just not applied this run */ }
     }
 
     /// <summary>Minimize to the system tray instead of the taskbar. Persisted via SettingsService.</summary>
@@ -289,6 +302,28 @@ public partial class SettingsViewModel : ObservableObject
         AvatarUrl = _auth.AvatarUrl;
         IsBotProvisioned = _auth.IsBotProvisioned;
         if (!IsGuest) LoginRequiredMessage = null;
+        _ = LoadAvatarAsync();
+    }
+
+    private async Task LoadAvatarAsync()
+    {
+        string? url = _auth.AvatarUrl;
+        if (string.IsNullOrEmpty(url)) return;
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+            using var resp = await http.GetAsync(url);
+            if (!resp.IsSuccessStatusCode) return;
+            using var stream = await resp.Content.ReadAsStreamAsync();
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            ms.Position = 0;
+            Avatar = new Bitmap(ms);
+        }
+        catch
+        {
+            // Offline/garbage URL → leave the avatar slot empty.
+        }
     }
 
     /// <summary>Hide the re-link banner for this session (returns next launch if still a bot account).</summary>
@@ -341,16 +376,13 @@ public partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void OverrideSteamFolder()
+    private async Task OverrideSteamFolderAsync()
     {
-        var dialog = new OpenFolderDialog
+        string? folder = await LuaToolsGui.Platform.FolderPicker.PickFolderAsync(
+            initialDirectory: _steam.EffectivePath ?? "", title: Resources.Strings.Settings_ChooseSteamFolder);
+        if (folder is not null)
         {
-            Title = Resources.Strings.Settings_ChooseSteamFolder,
-            InitialDirectory = _steam.EffectivePath ?? "",
-        };
-        if (dialog.ShowDialog() == true)
-        {
-            _settings.SteamPathOverride = dialog.FolderName;
+            _settings.SteamPathOverride = folder;
             RefreshSteam();
         }
     }

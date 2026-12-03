@@ -5,7 +5,7 @@ using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
-using System.Windows;
+using LuaToolsGui.Platform;
 using LuaToolsGui.Services.Downloads;
 using LuaToolsGui.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
@@ -100,18 +100,8 @@ public class HttpServerService : IHostedService
         try { _listener.Start(); }
         catch (HttpListenerException)
         {
-            _log.LogWarning("HttpListener could not start on 127.0.0.1:6767, attempting netsh reservation");
-            try
-            {
-                var psi = new System.Diagnostics.ProcessStartInfo("netsh", "http add urlacl url=http://127.0.0.1:6767/ user=Everyone")
-                {
-                    Verb = "runas",
-                    UseShellExecute = true,
-                    CreateNoWindow = true,
-                };
-                System.Diagnostics.Process.Start(psi)?.WaitForExit(3000);
-                _listener.Start();
-            }
+            _log.LogWarning("HttpListener could not start on 127.0.0.1:6767");
+            try { _listener.Start(); }
             catch (Exception ex)
             {
                 _log.LogError(ex, "Failed to start HTTP server on :6767");
@@ -504,7 +494,7 @@ public class HttpServerService : IHostedService
 
         try
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+            SteamService.OpenUrl(url);
             return (200, Json(new { success = true }));
         }
         catch (Exception ex)
@@ -517,17 +507,11 @@ public class HttpServerService : IHostedService
     {
         try
         {
-            // Frontend "Check for updates" → run the exact same update flow as Steam-open (app + plugin,
-            // with the sync app-restart), so the button can't leave the backend out of sync with a freshly
-            // updated plugin. Fire-and-forget: the flow may restart Steam and/or the app, so don't block the
-            // HTTP response on it. Fall back to the plain checks if the app flow isn't wired yet.
-            if (App.RunUpdateFlow is { } flow)
-                _ = flow();
-            else
-            {
-                _ = _services.GetRequiredService<UpdateService>().CheckAndStageAsync();
-                _ = _services.GetRequiredService<PluginInstallerService>().AutoUpdateAsync();
-            }
+            // Frontend "Check for updates" → run the tool + plugin update flows so the button can't
+            // leave the backend out of sync with a freshly updated plugin. Fire-and-forget: the flows
+            // may restart Steam and/or download in background, so don't block the HTTP response on them.
+            _ = _services.GetRequiredService<UpdateService>().CheckAndStageAsync();
+            _ = _services.GetRequiredService<PluginInstallerService>().AutoUpdateAsync();
             return Task.FromResult((200, Json(new { success = true })));
         }
         catch (Exception ex)
@@ -553,17 +537,22 @@ public class HttpServerService : IHostedService
         return (200, Json(new { success = true }));
     }
 
-    /// <summary>Marshal a fire-and-forget UI action onto the WPF dispatcher and ack immediately.</summary>
+    /// <summary>Marshal a fire-and-forget UI action onto the UI dispatcher and ack immediately.</summary>
     private (int, string) OnUiThread(Action action)
     {
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is null) return (500, JsonErr("App not ready"));
-        dispatcher.InvokeAsync(() =>
+        try
         {
-            try { action(); }
-            catch (Exception ex) { _log.LogWarning("UI action failed: {Message}", ex.Message); }
-        });
-        return (200, Json(new { success = true }));
+            LuaToolsGui.Platform.UiThread.Post(() =>
+            {
+                try { action(); }
+                catch (Exception ex) { _log.LogWarning("UI action failed: {Message}", ex.Message); }
+            });
+            return (200, Json(new { success = true }));
+        }
+        catch
+        {
+            return (500, JsonErr("App not ready"));
+        }
     }
 
     private (int, string) HandleApiList()

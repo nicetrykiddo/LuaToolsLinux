@@ -1,0 +1,41 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:LuaToolsGui"
+             x:Class="LuaToolsGui.App"
+             RequestedThemeVariant="Dark">
+    <Application.Styles>
+        <FluentTheme />
+    </Application.Styles>
+
+    <Application.Resources>
+        <ResourceDictionary>
+            <!-- Brushes mirroring the WPF-UI theme keys the (ported) views reference. -->
+            <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="TextFillColorSecondaryBrush" Color="#C9FFFFFF" />
+            <SolidColorBrush x:Key="TextFillColorTertiaryBrush" Color="#8AFFFFFF" />
+            <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#0DFFFFFF" />
+            <SolidColorBrush x:Key="CardBackgroundFillColorSecondaryBrush" Color="#08FFFFFF" />
+            <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="#14FFFFFF" />
+            <SolidColorBrush x:Key="CardStrokeColorDefaultSolidBrush" Color="#332D2D2D" />
+            <SolidColorBrush x:Key="ControlFillColorDefaultBrush" Color="#0AF2F2F2" />
+            <SolidColorBrush x:Key="ControlStrokeColorDefaultBrush" Color="#14FFFFFF" />
+            <SolidColorBrush x:Key="SystemFillColorCautionBackgroundBrush" Color="#33111100" />
+            <SolidColorBrush x:Key="SystemFillColorCautionBrush" Color="#FFCC8800" />
+            <SolidColorBrush x:Key="SystemFillColorSuccessBrush" Color="#0DF7E17B" />
+            <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#4FC1FF" />
+            <SolidColorBrush x:Key="ControlFillColorSecondaryBrush" Color="#14FFFFFF" />
+            <SolidColorBrush x:Key="SubtleFillColorSecondaryBrush" Color="#0AFFFFFF" />
+            <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#FF000000" />
+            <SolidColorBrush x:Key="DividerStrokeColorDefaultBrush" Color="#0AFFFFFF" />
+
+            <local:InverseBoolToVisibilityConverter x:Key="InverseBoolToVis" />
+            <local:NullToCollapsedConverter x:Key="NullToCollapsed" />
+            <local:StatusToBrushConverter x:Key="StatusToBrush" />
+            <local:ImagePathToSourceConverter x:Key="ImagePathToSource" />
+            <local:EqualityMultiConverter x:Key="EqualityMulti" />
+            <local:MinHeightToVisibilityConverter x:Key="MinHeightToVis" />
+            <local:FilterOptionDisplayConverter x:Key="FilterOptionDisplay" />
+            <local:BoolToVisConverter x:Key="BoolToVis" />
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

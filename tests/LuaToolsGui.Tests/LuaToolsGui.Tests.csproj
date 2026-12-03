@@ -1,10 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Must match the app's TFM (net8.0-windows) to reference the WPF WinExe assembly. The tests
-       themselves only touch System.Globalization logic (Program.MatchOsLanguage), no WPF. -->
+  <!-- Must match the app's TFM (net8.0) to reference the Avalonia assembly. The tests
+       themselves only touch pure logic (language detection, hashes, launch options, etc.), no UI. -->
   <PropertyGroup>
-    <TargetFramework>net8.0-windows</TargetFramework>
-    <UseWPF>true</UseWPF>
+    <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>

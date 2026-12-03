@@ -42,7 +42,9 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     /// </summary>
     public static string? BuildIdFromFileName(string path)
     {
-        var m = BuildIdRegex().Match(Path.GetFileNameWithoutExtension(path));
+        // Linux/Windows separator-agnostic: a staged file dragged over from a Windows install (or a
+        // zip entry) may still carry backslash path separators.
+        var m = BuildIdRegex().Match(Path.GetFileNameWithoutExtension(path.Replace('\\', '/')));
         return m.Success ? m.Groups[1].Value : null;
     }
 

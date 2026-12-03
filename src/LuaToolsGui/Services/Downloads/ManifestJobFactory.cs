@@ -488,7 +488,7 @@ public class ManifestJobFactory(
 
     /// <summary>Marshal an observable-property write onto the dispatcher (this runs on a worker).</summary>
     private static void OnUi(Action a) =>
-        System.Windows.Application.Current?.Dispatcher.InvokeAsync(a);
+        LuaToolsGui.Platform.UiThread.Post(a);
 
     // ── Install phases ───────────────────────────────────────────────
 

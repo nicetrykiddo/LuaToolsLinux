@@ -1,5 +1,5 @@
 using System.IO;
-using Microsoft.Win32;
+using LuaToolsGui.Platform;
 
 namespace LuaToolsGui.Services;
 
@@ -16,14 +16,7 @@ public static class ProtocolService
         try
         {
             string exePath = Environment.ProcessPath ?? "";
-            using var key = Registry.CurrentUser.CreateSubKey(
-                $@"Software\Classes\{ProtocolName}\shell\open\command");
-            key.SetValue("", $"\"{exePath}\" \"%1\"");
-
-            using var protoKey = Registry.CurrentUser.CreateSubKey(
-                $@"Software\Classes\{ProtocolName}");
-            protoKey.SetValue("", "URL:LuaTools Protocol");
-            protoKey.SetValue("URL Protocol", "");
+            new LinuxPlatformService().RegisterProtocol(ProtocolName, exePath);
         }
         catch { }
     }
@@ -44,7 +37,6 @@ public static class ProtocolService
 
         string id = uri.AbsolutePath.TrimStart('/');
 
-        // luatools://install/silent/<appid> → run the install headless (tray only + a balloon when done).
         bool silent = false;
         if (action == "install" && id.StartsWith("silent/", StringComparison.OrdinalIgnoreCase))
         {

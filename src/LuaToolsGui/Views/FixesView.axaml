@@ -1,0 +1,461 @@
+﻿<UserControl
+    x:Class="LuaToolsGui.Views.FixesView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ctrls="clr-namespace:LuaToolsGui.Controls"
+    xmlns:local="clr-namespace:LuaToolsGui"
+    xmlns:res="clr-namespace:LuaToolsGui.Resources"
+    xmlns:vm="clr-namespace:LuaToolsGui.ViewModels">
+
+    <UserControl.Resources>
+        <!-- Page-size ComboBox item display: shows the localized label while the bound value stays the
+             English key (mirrors ManageView; FilterOptionDisplay is a global converter). -->
+        <DataTemplate x:Key="FilterOptionTemplate">
+            <TextBlock Text="{Binding Converter={StaticResource FilterOptionDisplay}}" />
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid x:Name="Root" Margin="8,16,16,8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock FontSize="22" FontWeight="Bold" Text="{x:Static res:Strings.Fixes_Title}" />
+            </StackPanel>
+            <Button
+                Grid.Column="1"
+                VerticalAlignment="Top"
+                Command="{Binding RefreshCommand}"
+                Content="{x:Static res:Strings.Manage_Refresh}" />
+        </Grid>
+
+        <!-- Search -->
+        <TextBox
+            Grid.Row="1"
+            Margin="0,14,0,0"
+            Watermark="{x:Static res:Strings.Common_SearchPlaceholder}"
+            Text="{Binding SearchText}" />
+
+        <!-- "My games" toggle + tag filter pills (shown once the listing is loaded and non-empty) -->
+        <StackPanel
+            Grid.Row="2"
+            Margin="0,12,0,0"
+            Orientation="Horizontal"
+            IsVisible="{Binding CanFilter, Converter={StaticResource BoolToVis}}">
+            <CheckBox
+                Margin="0,0,8,6"
+                Cursor="Hand"
+                Foreground="#a78bfa"
+                IsChecked="{Binding MyGamesOnly}"
+                ToolTip.Tip="{Binding MyGamesHint}"
+                Content="{x:Static res:Strings.Fixes_MyGames}" />
+            <ItemsControl ItemsSource="{Binding Tags}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Button
+                            Margin="0,0,6,6"
+                            Classes="pill"
+                            Command="{Binding DataContext.SelectTagCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                            CommandParameter="{Binding Id}"
+                            Content="{Binding Name}"
+                            Cursor="Hand" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+
+        <!-- Loading -->
+        <StackPanel
+            Grid.Row="3"
+            Margin="0,40,0,0"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Top"
+            Orientation="Horizontal"
+            IsVisible="{Binding IsLoading, Converter={StaticResource BoolToVis}}">
+            <ctrls:ProgressRing Width="20" Height="20" />
+            <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" Foreground="#9ca3af" Text="{x:Static res:Strings.Fixes_Loading}" />
+        </StackPanel>
+
+        <!-- Empty -->
+        <TextBlock
+            Grid.Row="3"
+            Margin="0,40,0,0"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Top"
+            Foreground="#9ca3af"
+            Text="{Binding EmptyMessage}"
+            IsVisible="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
+
+        <!-- Game grid -->
+        <ItemsControl
+            x:Name="GameScroller"
+            Grid.Row="3"
+            Margin="0,14,0,0"
+            ItemsSource="{Binding Items}"
+            IsVisible="{Binding ShowItems, Converter={StaticResource BoolToVis}}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <WrapPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Button
+                        Width="248"
+                        Height="180"
+                        Margin="0,0,12,12"
+                        Padding="0"
+                        Background="#0DFFFFFF"
+                        BorderBrush="#14FFFFFF"
+                        BorderThickness="1"
+                        Command="{Binding DataContext.OpenGameCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                        CommandParameter="{Binding}"
+                        Cursor="Hand">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem
+                                    Command="{Binding PlacementTarget.DataContext.CopyAppIdCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                    CommandParameter="{Binding}"
+                                    Header="{x:Static res:Strings.Common_CopyAppId}" />
+                                <MenuItem
+                                    Command="{Binding PlacementTarget.DataContext.ShowInFolderCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                    CommandParameter="{Binding}"
+                                    Header="{x:Static res:Strings.Common_ShowInFolder}" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="10">
+                                    <StackPanel>
+                                        <Border Height="116" Background="#11FFFFFF" ClipToBounds="True" CornerRadius="10,10,0,0">
+                                            <Image Source="{Binding Cover, Converter={StaticResource ImagePathToSource}}" Stretch="UniformToFill" />
+                                        </Border>
+                                        <StackPanel Margin="12,8,12,10">
+                                            <TextBlock
+                                                FontSize="13"
+                                                FontWeight="SemiBold"
+                                                Foreground="#e5e7eb"
+                                                Text="{Binding Name}"
+                                                TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Margin="0,3,0,0" FontSize="11.5" Foreground="#6b7280" Text="{Binding FixCountLabel}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- Pager bar: page numbers centered across the full width, with results-per-page overlaid at the
+             right. Shown once game cards are present. (Mirrors ManageView's pager.) -->
+        <Grid
+            Grid.Row="4"
+            Margin="0,12,0,2"
+            IsVisible="{Binding ShowItems, Converter={StaticResource BoolToVis}}">
+
+            <!-- Centered group: previous | page numbers (fixed-width zone) | next. -->
+            <Grid
+                HorizontalAlignment="Center"
+                IsVisible="{Binding ShowPager, Converter={StaticResource BoolToVis}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="320" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Button
+                    Grid.Column="0"
+                    Margin="2,0"
+                    Padding="8,4"
+                    Command="{Binding PrevPageCommand}"
+                    Content="&#x2039;"
+                    FontSize="14"
+                    IsEnabled="{Binding CanGoPrev}" />
+                <ItemsControl Grid.Column="1" HorizontalAlignment="Center" ItemsSource="{Binding PageNumbers}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel HorizontalAlignment="Center" Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <!-- TODO(port): original WPF used DataTrigger Binding="{Binding}" Value="0"
+                                     to show "..." for sentinel entries and hide the button, plus EqualityMulti
+                                     DataTrigger for active-page highlight. Needs IValueConverter or class logic. -->
+                                <Button
+                                    Margin="2,0"
+                                    Padding="8,4"
+                                    Command="{Binding DataContext.GoToPageCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    CommandParameter="{Binding}"
+                                    Content="{Binding}"
+                                    FontSize="13" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button
+                    Grid.Column="2"
+                    Margin="2,0"
+                    Padding="8,4"
+                    Command="{Binding NextPageCommand}"
+                    Content="&#x203A;"
+                    FontSize="14"
+                    IsEnabled="{Binding CanGoNext}" />
+            </Grid>
+
+            <!-- Right: results-per-page (overlaid at the right edge, doesn't shift the centered pager) -->
+            <StackPanel
+                HorizontalAlignment="Right"
+                VerticalAlignment="Center"
+                Orientation="Horizontal">
+                <TextBlock
+                    Margin="0,0,8,0"
+                    VerticalAlignment="Center"
+                    FontSize="11.5"
+                    Foreground="#9ca3af"
+                    Text="{x:Static res:Strings.Manage_ResultsPerPage}" />
+                <ComboBox
+                    MinWidth="72"
+                    ItemTemplate="{StaticResource FilterOptionTemplate}"
+                    ItemsSource="{Binding PageSizeOptions}"
+                    SelectedItem="{Binding SelectedPageSize}" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Detail flyout -->
+        <Grid
+            Grid.Row="0"
+            Grid.RowSpan="5"
+            Margin="-8,-16,-16,-8"
+            Background="#80000000"
+            IsVisible="{Binding IsDetailOpen, Converter={StaticResource BoolToVis}}">
+            <Border Background="Transparent" PointerPressed="Scrim_Click" />
+            <Border
+                Width="420"
+                HorizontalAlignment="Right"
+                Background="#1c1c22"
+                BorderBrush="#22FFFFFF"
+                BorderThickness="1,0,0,0">
+                <Grid>
+                    <Grid Margin="20" DataContext="{Binding SelectedGame}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Close -->
+                    <Button
+                        Grid.Row="0"
+                        HorizontalAlignment="Right"
+                        Click="Close_Click"
+                        Content="&#xE711;"
+                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets, FluentSystemIcons-Regular" />
+
+                    <!-- Game header -->
+                    <StackPanel Grid.Row="1" Margin="0,4,0,0">
+                        <Border Height="150" Background="#11FFFFFF" ClipToBounds="True" CornerRadius="8">
+                            <Image Source="{Binding Cover, Converter={StaticResource ImagePathToSource}}" Stretch="UniformToFill" />
+                        </Border>
+                        <TextBlock Margin="0,10,0,0" FontSize="16" FontWeight="Bold" Text="{Binding Name}" TextWrapping="Wrap" />
+                        <TextBlock FontSize="11.5" Foreground="#6b7280" Text="{Binding AppId, StringFormat='App ID: {0}'}" />
+                    </StackPanel>
+
+                    <!-- Fixes list -->
+                    <ScrollViewer Grid.Row="2" Margin="0,14,0,0" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="0,0,12,0">
+                            <!-- Loading fixes -->
+                            <StackPanel
+                                Margin="0,8,0,0"
+                                HorizontalAlignment="Center"
+                                Orientation="Horizontal"
+                                IsVisible="{Binding DataContext.IsLoadingFixes, Converter={StaticResource BoolToVis}, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                                <ctrls:ProgressRing Width="16" Height="16" />
+                                <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Foreground="#9ca3af" Text="{x:Static res:Strings.Common_Loading}" />
+                            </StackPanel>
+
+                            <!-- Per-game tag filter (only when this game's fixes span multiple tags) -->
+                            <ItemsControl
+                                Margin="0,0,0,10"
+                                ItemsSource="{Binding DataContext.FixTags, RelativeSource={RelativeSource AncestorType=ScrollViewer}}"
+                                IsVisible="{Binding DataContext.HasFixTags, Converter={StaticResource BoolToVis}, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button
+                                            Margin="0,0,6,6"
+                                            Classes="pill"
+                                            Command="{Binding DataContext.SelectFixTagCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            CommandParameter="{Binding Id}"
+                                            Content="{Binding Name}"
+                                            Cursor="Hand" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <ItemsControl ItemsSource="{Binding DataContext.Fixes, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border
+                                            Margin="0,0,0,10"
+                                            Padding="14,12"
+                                            Background="#0DFFFFFF"
+                                            BorderBrush="#1FFFFFFF"
+                                            BorderThickness="1"
+                                            CornerRadius="8">
+                                            <StackPanel>
+                                                <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="#e5e7eb"
+                                                           Text="{Binding Title, StringFormat={x:Static res:Strings.Fixes_Build}}" TextWrapping="Wrap" />
+                                                <TextBlock Margin="0,2,0,0" FontSize="11" Foreground="#6b7280" Text="{Binding DateLabel}" />
+
+                                                <!-- Tag chips -->
+                                                <ItemsControl Margin="0,6,0,0" ItemsSource="{Binding Tags}">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Border Margin="0,0,5,5" Padding="6,1" Background="#2a2440" CornerRadius="4">
+                                                                <TextBlock FontSize="10" FontWeight="SemiBold" Foreground="#c4b5fd" Text="{Binding Name}" />
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+
+                                                <!-- TODO(port): MarkdownViewer (Markdig.Wpf) has no Avalonia equivalent.
+                                                     Replace with TextBlock or a WebView-based renderer. -->
+                                                <TextBlock
+                                                    Margin="0,4,0,0"
+                                                    FontSize="12.5"
+                                                    Foreground="#c9ced6"
+                                                    Text="{Binding Description}"
+                                                    TextWrapping="Wrap"
+                                                    IsVisible="{Binding Description, Converter={StaticResource NullToCollapsed}}" />
+
+                                                <!-- Download buttons -->
+                                                <StackPanel Margin="0,14,0,0" Orientation="Horizontal">
+                                                    <Button
+                                                        Margin="0,0,10,0"
+                                                        Padding="14,7"
+                                                        Command="{Binding DataContext.DownloadManifestCommand, RelativeSource={RelativeSource AncestorType=ScrollViewer}}"
+                                                        CommandParameter="{Binding}"
+                                                        Content="{x:Static res:Strings.Fixes_Manifest}"
+                                                        IsEnabled="{Binding CanDownloadManifest}"
+                                                        IsVisible="{Binding HasManifest, Converter={StaticResource BoolToVis}}" />
+                                                    <Button
+                                                        Margin="0,0,10,0"
+                                                        Padding="14,7"
+                                                        Classes="accent"
+                                                        Command="{Binding DataContext.DownloadFixCommand, RelativeSource={RelativeSource AncestorType=ScrollViewer}}"
+                                                        CommandParameter="{Binding}"
+                                                        Content="{x:Static res:Strings.Fixes_Fix}"
+                                                        IsEnabled="{Binding CanDownloadFix}"
+                                                        ToolTip.Tip="{Binding FixHint}"
+                                                        IsVisible="{Binding HasFix, Converter={StaticResource BoolToVis}}" />
+                                                    <Button
+                                                        Margin="0,0,10,0"
+                                                        Padding="14,7"
+                                                        Command="{Binding DataContext.RevertFixCommand, RelativeSource={RelativeSource AncestorType=ScrollViewer}}"
+                                                        CommandParameter="{Binding}"
+                                                        Content="{x:Static res:Strings.Fixes_Revert}"
+                                                        IsVisible="{Binding IsApplied, Converter={StaticResource BoolToVis}}" />
+                                                </StackPanel>
+
+                                                <!-- Per-slot progress, bound straight to the queue item. -->
+                                                <ProgressBar
+                                                    Height="4"
+                                                    Margin="0,8,0,0"
+                                                    IsIndeterminate="{Binding ManifestItem.IsIndeterminate, FallbackValue=False}"
+                                                    Maximum="100"
+                                                    Value="{Binding ManifestItem.Percent, Mode=OneWay, FallbackValue=0}"
+                                                    IsVisible="{Binding ManifestItem.ShowProgress, Converter={StaticResource BoolToVis}, FallbackValue=False}" />
+                                                <ProgressBar
+                                                    Height="4"
+                                                    Margin="0,8,0,0"
+                                                    IsIndeterminate="{Binding FixItem.IsIndeterminate, FallbackValue=False}"
+                                                    Maximum="100"
+                                                    Value="{Binding FixItem.Percent, Mode=OneWay, FallbackValue=0}"
+                                                    IsVisible="{Binding FixItem.ShowProgress, Converter={StaticResource BoolToVis}, FallbackValue=False}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+                    </Grid>
+
+                    <!-- Revert confirmation overlay (in-flyout card, same pattern as ModeView). -->
+                    <Grid
+                        Background="#99000000"
+                        IsVisible="{Binding IsConfirmingRevert, Converter={StaticResource BoolToVis}}">
+                        <Border
+                            MaxWidth="360"
+                            Margin="16"
+                            Padding="20"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Background="#1c1c22"
+                            BorderBrush="#33FFFFFF"
+                            BorderThickness="1"
+                            CornerRadius="12">
+                            <StackPanel>
+                                <TextBlock
+                                    FontSize="16"
+                                    FontWeight="Bold"
+                                    Text="{Binding ConfirmRevertTitle}"
+                                    TextWrapping="Wrap" />
+                                <TextBlock
+                                    Margin="0,8,0,0"
+                                    FontSize="12.5"
+                                    Foreground="#9ca3af"
+                                    Text="{Binding ConfirmRevertBody}"
+                                    TextWrapping="Wrap" />
+                                <StackPanel
+                                    Margin="0,18,0,0"
+                                    HorizontalAlignment="Right"
+                                    Orientation="Horizontal">
+                                    <Button
+                                        Margin="0,0,10,0"
+                                        Padding="14,7"
+                                        Command="{Binding CancelRevertConfirmCommand}"
+                                        Content="{x:Static res:Strings.Fixes_Revert_Cancel}" />
+                                    <Button
+                                        Padding="14,7"
+                                        Classes="accent"
+                                        Command="{Binding ConfirmRevertCommand}"
+                                        Content="{x:Static res:Strings.Fixes_Revert}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

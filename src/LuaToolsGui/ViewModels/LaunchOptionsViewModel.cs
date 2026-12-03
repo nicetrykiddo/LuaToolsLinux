@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LuaToolsGui.Services;
@@ -335,5 +334,6 @@ public partial class LaunchOptionsViewModel : ObservableObject
     }
 
     private static bool Confirm(string body, string title) =>
-        MessageBox.Show(body, title, MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK;
+        LuaToolsGui.Platform.DialogService.Show(body, title, LuaToolsGui.Platform.DialogButton.OKCancel,
+            LuaToolsGui.Platform.DialogIcon.Question) == LuaToolsGui.Platform.DialogResult.OK;
 }

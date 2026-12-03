@@ -1,12 +1,10 @@
 ﻿using System.Collections.ObjectModel;
 using System.IO;
 using System.Text.RegularExpressions;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LuaToolsGui.Services;
 using LuaToolsGui.Services.Downloads;
-using Microsoft.Win32;
 
 namespace LuaToolsGui.ViewModels;
 
@@ -607,11 +605,10 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     {
         if (ActiveGame is not { } game || SelectedVariant?.Variant is not { } variant) return;
 
-        var result = MessageBox.Show(
+        var result = LuaToolsGui.Platform.MsgBox.Confirm(
             string.Format(Resources.Strings.Builds_Delete_Body, variant.DisplayLabel),
-            Resources.Strings.Builds_Delete_Title,
-            MessageBoxButton.OKCancel, MessageBoxImage.Warning);
-        if (result != MessageBoxResult.OK) return;
+            Resources.Strings.Builds_Delete_Title);
+        if (!result) return;
 
         if (_vault.Delete(game.AppId, variant.Hash)) RefreshVariants();
     }
@@ -877,14 +874,11 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
 
     /// <summary>Pick a different destination without leaving select mode or losing the ticks.</summary>
     [RelayCommand]
-    private void ChangeDepotFolder()
+    private async Task ChangeDepotFolderAsync()
     {
-        var dialog = new OpenFolderDialog
-        {
-            Title = Resources.Strings.Builds_Select_ChooseFolder,
-            InitialDirectory = DepotOutDir,
-        };
-        if (dialog.ShowDialog() == true) DepotOutDir = dialog.FolderName;
+        string? folder = await LuaToolsGui.Platform.FolderPicker.PickFolderAsync(
+            initialDirectory: DepotOutDir, title: Resources.Strings.Builds_Select_ChooseFolder);
+        if (folder is not null) DepotOutDir = folder;
     }
 
     private void OnPickChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -1070,30 +1064,30 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     /// The user's Downloads folder, honouring a relocated one.
     /// </summary>
     /// <remarks>
-    /// There is no %DOWNLOADS% environment variable and <c>Environment.SpecialFolder</c> has no Downloads
-    /// member, so the only correct source is the Known Folder registry value. That matters here more than
-    /// usual: anyone who moved Downloads onto a bigger drive is precisely the person pulling tens of GB of
-    /// depot content, and a naive %USERPROFILE%\Downloads would send it to their system drive instead.
-    ///
-    /// Registry rather than SHGetKnownFolderPath deliberately — this codebase has no P/Invoke anywhere,
-    /// and SteamService already resolves Steam's path the same way.
+    /// On Linux this asks <c>xdg-user-dir DOWNLOAD</c> (the XDG equivalent of Windows' Known Folder),
+    /// then falls back to <c>~/Downloads</c> / the profile root like the original registry lookup did.
+    /// This matters because anyone who moved Downloads onto a bigger drive is precisely the person
+    /// pulling tens of GB of depot content; a naive <c>~/Downloads</c> guess would miss it.
     /// </remarks>
     private static string DownloadsFolder()
     {
-        // FOLDERID_Downloads. "User Shell Folders" holds the unexpanded form (e.g. "%USERPROFILE%\..."),
-        // which is why it is read in preference to the expanded "Shell Folders" copy Windows keeps stale.
-        const string DownloadsGuid = "{374DE290-123F-4565-9164-39C4925E467B}";
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(
-                @"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders");
-            if (key?.GetValue(DownloadsGuid) is string raw && raw.Length > 0)
+            var psi = new System.Diagnostics.ProcessStartInfo("xdg-user-dir")
             {
-                string expanded = Environment.ExpandEnvironmentVariables(raw);
-                if (Directory.Exists(expanded)) return expanded;
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+            };
+            psi.ArgumentList.Add("DOWNLOAD");
+            using var proc = System.Diagnostics.Process.Start(psi);
+            if (proc is not null)
+            {
+                string? dir = proc.StandardOutput.ReadToEnd().Trim();
+                proc.WaitForExit(3000);
+                if (dir.Length > 0 && Directory.Exists(dir)) return dir;
             }
         }
-        catch { /* unreadable registry: fall through to the profile-relative guess */ }
+        catch { /* no xdg-user-dir: fall through to the profile-relative guess */ }
 
         string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         string guess = Path.Combine(profile, "Downloads");
@@ -1496,7 +1490,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     private static string? LanguageFromComment(string? comment)
     {
         if (string.IsNullOrWhiteSpace(comment)) return null;
-        foreach (string word in comment.Split([' ', '	', '(', ')', ',', '-', ':'],
+        foreach (string word in comment.Split(new[] { ' ', '	', '(', ')', ',', '-', ':' },
                      StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             if (SteamLanguageCodes.TryGetValue(word, out string? code)) return code.ToLowerInvariant();
         return null;
@@ -1630,10 +1624,5 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
         return $"{mb:0.#} MB";
     }
 
-    private static void OnUi(Action action)
-    {
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is null || dispatcher.CheckAccess()) action();
-        else dispatcher.Invoke(action);
-    }
+    private static void OnUi(Action action) => LuaToolsGui.Platform.UiThread.Invoke(action);
 }

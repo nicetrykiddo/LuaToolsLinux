@@ -1,0 +1,65 @@
+<UserControl
+    x:Class="LuaToolsGui.Views.DropZone"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ctrls="clr-namespace:LuaToolsGui.Controls"
+    xmlns:local="clr-namespace:LuaToolsGui"
+    xmlns:res="clr-namespace:LuaToolsGui.Resources"
+    xmlns:vm="clr-namespace:LuaToolsGui.ViewModels"
+    DragDrop.AllowDrop="True">
+
+    <Grid>
+        <!-- The drop box -->
+        <Border
+            MinHeight="92"
+            Padding="16,14"
+            Background="#0AFFFFFF"
+            BorderBrush="#28FFFFFF"
+            BorderThickness="1.4"
+            CornerRadius="10">
+
+            <StackPanel
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Orientation="Horizontal">
+                <ctrls:SymbolIcon
+                    VerticalAlignment="Center"
+                    FontSize="22"
+                    Foreground="#a78bfa"
+                    Glyph="&#xE896;" />
+                <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+                    <TextBlock
+                        FontSize="13.5"
+                        FontWeight="SemiBold"
+                        Foreground="#e5e7eb"
+                        Text="{x:Static res:Strings.Drop_Title}" />
+                    <!-- The box also takes a dragged SteamDB / Steam store link (installs that appid)                         a separate line because Drop_Title is already translated into 29 languages and
+                         rewording it would leave every one of them describing the old behaviour. -->
+                    <TextBlock
+                        Margin="0,2,0,0"
+                        FontSize="11.5"
+                        Foreground="#9ca3af"
+                        Text="{x:Static res:Strings.Drop_LinkHint}" />
+
+                    <!-- Alternative to dragging: pick files from a dialog. Reuses the same install path. -->
+                    <Button
+                        Margin="0,8,0,0"
+                        Padding="10,5"
+                        HorizontalAlignment="Left"
+                        Click="OnBrowseClick"
+                        Content="{x:Static res:Strings.Drop_BrowseFiles}"
+                        FontSize="11.5" />
+
+                    <!-- Result banner (inline under the hint) -->
+                    <TextBlock
+                        Margin="0,8,0,0"
+                        FontSize="12"
+                        Text="{Binding ResultText}"
+                        TextWrapping="Wrap"
+                        Foreground="#34d399"
+                        IsVisible="{Binding HasResult, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

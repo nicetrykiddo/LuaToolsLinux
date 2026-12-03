@@ -1,0 +1,867 @@
+﻿<UserControl
+    x:Class="LuaToolsGui.Views.BuildsView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ctrls="clr-namespace:LuaToolsGui.Controls"
+    xmlns:res="clr-namespace:LuaToolsGui.Resources"
+    xmlns:vm="clr-namespace:LuaToolsGui.ViewModels"
+    xmlns:local="clr-namespace:LuaToolsGui">
+
+    <UserControl.Styles>
+        <!-- Borderless, hover-highlight button used as a clickable depot/DLC row (opens SteamDB). -->
+        <Style Selector="Button.rowButton">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="6,5" />
+            <Setter Property="Margin" Value="-6,0,-6,2" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+    </UserControl.Styles>
+
+    <UserControl.Resources>
+        <!-- Results-per-page item display: shows the localized label while the bound value stays the
+             English key ("All"), which PagedListViewModel parses. Same as Manage. -->
+        <DataTemplate x:Key="FilterOptionTemplate">
+            <TextBlock Text="{Binding Converter={StaticResource FilterOptionDisplay}}" />
+        </DataTemplate>
+
+        <!-- Borderless, hover-highlight button used as a clickable depot/DLC row (opens SteamDB). -->
+        <!-- TODO(port): WPF ControlTemplate.Triggers removed; hover background effect lost.
+             Add class-based :pointerover selector if hover highlight is needed. -->
+
+        <!-- One depot/DLC row: on/off switch, then the clickable SteamDB info block, then the Lock tickbox. -->
+        <DataTemplate x:Key="DepotRowTemplate">
+          <Grid Background="Transparent">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Tag carries the page VM so the ContextMenu (outside the visual tree) can reach it. -->
+            <Grid.Tag>
+                <Binding Path="DataContext" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+            </Grid.Tag>
+            <Grid.ContextMenu>
+                <ContextMenu>
+                    <MenuItem
+                        Command="{Binding PlacementTarget.Tag.CopyAppIdCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                        Header="{x:Static res:Strings.Common_CopyAppId}" />
+                </ContextMenu>
+            </Grid.ContextMenu>
+
+            <!-- On/off. -->
+            <Border Width="52" VerticalAlignment="Center">
+                <ToggleSwitch
+                    HorizontalAlignment="Left"
+                    Command="{Binding DataContext.ToggleEnabledCommand, ElementName=Root}"
+                    CommandParameter="{Binding}"
+                    IsChecked="{Binding IsEnabled, Mode=OneWay}"
+                    IsEnabled="{Binding CanEnable}"
+                    ToolTip.Tip="{x:Static res:Strings.Builds_Depot_EnableTip}"
+                    IsVisible="{Binding IsInLua, Converter={StaticResource BoolToVis}}" />
+            </Border>
+
+            <Button
+                Grid.Column="1"
+                Command="{Binding DataContext.OpenSteamDbCommand, ElementName=Root}"
+                CommandParameter="{Binding}"
+                Classes="rowButton"
+                ToolTip.Tip="{x:Static res:Strings.Confirm_OpenSteamDb}">
+                    <StackPanel>
+                        <!-- Title with its DLC/SHARED tag hugging it. -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                FontSize="12.5"
+                                Foreground="#e5e7eb"
+                                Text="{Binding Title}"
+                                TextTrimming="CharacterEllipsis" />
+                            <Border
+                                Grid.Column="1"
+                                Margin="6,0,0,0"
+                                Padding="5,1"
+                                VerticalAlignment="Center"
+                                Background="#2a2440"
+                                CornerRadius="4"
+                                IsVisible="{Binding IsDlc, Converter={StaticResource BoolToVis}}">
+                                <TextBlock
+                                    FontSize="9.5"
+                                    FontWeight="SemiBold"
+                                    Foreground="#c4b5fd"
+                                    Text="DLC" />
+                            </Border>
+                            <Border
+                                Grid.Column="1"
+                                Margin="6,0,0,0"
+                                Padding="5,1"
+                                VerticalAlignment="Center"
+                                Background="#3a3320"
+                                CornerRadius="4"
+                                IsVisible="{Binding IsShared, Converter={StaticResource BoolToVis}}">
+                                <TextBlock
+                                    FontSize="9.5"
+                                    FontWeight="SemiBold"
+                                    Foreground="#d6b36b"
+                                    Text="{x:Static res:Strings.Confirm_Shared}" />
+                            </Border>
+                        </Grid>
+                        <TextBlock
+                            Margin="0,1,0,0"
+                            FontSize="10.5"
+                            Foreground="#6b7280"
+                            Text="{Binding Meta}" />
+                        <!-- TODO(port): Original used DataTrigger on IsPinActive to change Foreground from
+                             #4b5563 (inactive) to #8b96f0 (active). WPF DataTrigger removed; default #4b5563 kept.
+                             Bind Foreground via converter or classes if active pin highlight is needed. -->
+                        <TextBlock
+                            Margin="0,2,0,0"
+                            FontFamily="Consolas"
+                            FontSize="10.5"
+                            Foreground="#4b5563"
+                            Text="{Binding ManifestLabel}"
+                            TextTrimming="CharacterEllipsis"
+                            IsVisible="{Binding HasManifest, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock
+                            Margin="0,1,0,0"
+                            FontFamily="Consolas"
+                            FontSize="10.5"
+                            Foreground="#f0a868"
+                            Text="{Binding OutdatedLabel}"
+                            TextTrimming="CharacterEllipsis"
+                            IsVisible="{Binding IsOutdated, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+            </Button>
+
+            <!-- Lock = keep the setManifestid pin. -->
+            <CheckBox
+                Grid.Column="2"
+                MinWidth="0"
+                Margin="10,0,0,0"
+                VerticalAlignment="Center"
+                Command="{Binding DataContext.ToggleLockCommand, ElementName=Root}"
+                CommandParameter="{Binding}"
+                Content="{x:Static res:Strings.Builds_Depot_Lock}"
+                FontSize="10.5"
+                IsChecked="{Binding IsLocked, Mode=OneWay}"
+                ToolTip.Tip="{x:Static res:Strings.Builds_Depot_LockTip}"
+                IsVisible="{Binding CanLock, Converter={StaticResource BoolToVis}}" />
+          </Grid>
+        </DataTemplate>
+
+        <!-- One game in the left-hand list: cover thumb, name, and what build it's running. -->
+        <DataTemplate x:Key="GameRowTemplate">
+            <Grid Margin="0,0,0,2" Loaded="GameRow_Loaded">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border
+                    Width="46"
+                    Height="22"
+                    Background="#11FFFFFF"
+                    ClipToBounds="True"
+                    CornerRadius="3">
+                    <Image Source="{Binding Cover}" Stretch="UniformToFill" />
+                </Border>
+                <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                    <TextBlock
+                        FontSize="12.5"
+                        Text="{Binding Name}"
+                        TextTrimming="CharacterEllipsis" />
+                    <TextBlock
+                        FontSize="10"
+                        Foreground="#8b96f0"
+                        Text="{Binding VariantBadge}"
+                        TextTrimming="CharacterEllipsis"
+                        IsVisible="{Binding VariantBadge, Converter={StaticResource NullToCollapsed}}" />
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <!-- One entry in the build switcher: label + meta, active marker right. -->
+        <DataTemplate x:Key="VariantRowTemplate">
+            <Grid Margin="0,2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        Text="{Binding Label}"
+                        TextTrimming="CharacterEllipsis" />
+                    <TextBlock
+                        FontSize="10.5"
+                        Foreground="#6b7280"
+                        Text="{Binding Meta}"
+                        TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Border
+                    Grid.Column="1"
+                    Margin="8,0,0,0"
+                    Padding="6,1"
+                    VerticalAlignment="Center"
+                    Background="#1e3a2a"
+                    CornerRadius="4"
+                    IsVisible="{Binding IsActive, Converter={StaticResource BoolToVis}}">
+                    <TextBlock
+                        FontSize="9.5"
+                        FontWeight="SemiBold"
+                        Foreground="#6ee7a0"
+                        Text="{x:Static res:Strings.Builds_Active}" />
+                </Border>
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid x:Name="Root" Margin="8,16,16,8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock
+                    FontSize="22"
+                    FontWeight="Bold"
+                    Text="{x:Static res:Strings.Builds_Title}" />
+                <TextBlock
+                    Margin="0,2,0,0"
+                    FontSize="11.5"
+                    Foreground="#9ca3af"
+                    Text="{x:Static res:Strings.Builds_Subtitle}"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+            <StackPanel
+                Grid.Column="1"
+                VerticalAlignment="Top"
+                Orientation="Horizontal">
+                <Button
+                    Classes="accent"
+                    Command="{Binding SaveInPlaceCommand}"
+                    Content="{Binding SaveInPlaceLabel}"
+                    IsVisible="{Binding HasEditBase, Converter={StaticResource BoolToVis}}" />
+                <Button
+                    Margin="8,0,0,0"
+                    Command="{Binding SaveAsPresetCommand}"
+                    Content="{x:Static res:Strings.Builds_Action_SaveAsNew}"
+                    IsVisible="{Binding HasEditBase, Converter={StaticResource BoolToVis}}" />
+                <Button
+                    Margin="8,0,0,0"
+                    Command="{Binding StartDepotDownloadCommand}"
+                    Content="{x:Static res:Strings.Builds_Action_Download}"
+                    IsEnabled="{Binding HasSelection}"
+                    IsVisible="{Binding IsBrowseMode, Converter={StaticResource BoolToVis}}" />
+                <Button
+                    Margin="8,0,0,0"
+                    Command="{Binding OpenInManageCommand}"
+                    Content="{x:Static res:Strings.Nav_Manage}"
+                    IsEnabled="{Binding HasSelection}" />
+                <Button
+                    Margin="8,0,0,0"
+                    Command="{Binding RefreshCommand}"
+                    Content="{x:Static res:Strings.Manage_Refresh}" />
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1" Margin="0,14,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="260" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Left: game picker -->
+            <Border
+                Padding="10"
+                Background="#0DFFFFFF"
+                BorderBrush="#1FFFFFFF"
+                BorderThickness="1"
+                CornerRadius="8">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBox
+                        Watermark="{x:Static res:Strings.Common_SearchPlaceholder}"
+                        Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+
+                    <TextBlock
+                        Grid.Row="1"
+                        Margin="4,16,4,0"
+                        VerticalAlignment="Top"
+                        FontSize="11.5"
+                        Foreground="#6b7280"
+                        Text="{Binding EmptyMessage}"
+                        TextWrapping="Wrap"
+                        IsVisible="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
+
+                    <ListBox
+                        x:Name="GameList"
+                        Grid.Row="1"
+                        Margin="-4,8,-4,0"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        ItemTemplate="{StaticResource GameRowTemplate}"
+                        ItemsSource="{Binding Items}"
+                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                        SelectedItem="{Binding SelectedGame}">
+                        <ListBox.Styles>
+                            <Style Selector="ListBoxItem">
+                                <Setter Property="Padding" Value="6,5" />
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            </Style>
+                        </ListBox.Styles>
+                    </ListBox>
+
+                    <!-- Pager -->
+                    <StackPanel Grid.Row="2" Margin="0,8,0,0">
+                        <StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
+                            <Button
+                                Padding="8,2"
+                                Command="{Binding PrevPageCommand}"
+                                Content="&#x2039;"
+                                FontSize="14"
+                                IsEnabled="{Binding CanGoPrev}" />
+                            <TextBlock
+                                MinWidth="90"
+                                Margin="6,0"
+                                VerticalAlignment="Center"
+                                FontSize="11.5"
+                                Foreground="#9ca3af"
+                                Text="{Binding PageLabel}"
+                                TextAlignment="Center" />
+                            <Button
+                                Padding="8,2"
+                                Command="{Binding NextPageCommand}"
+                                Content="&#x203A;"
+                                FontSize="14"
+                                IsEnabled="{Binding CanGoNext}" />
+                        </StackPanel>
+                        <StackPanel
+                            Margin="0,6,0,0"
+                            HorizontalAlignment="Center"
+                            Orientation="Horizontal">
+                            <TextBlock
+                                Margin="0,0,6,0"
+                                VerticalAlignment="Center"
+                                FontSize="11"
+                                Foreground="#6b7280"
+                                Text="{x:Static res:Strings.Manage_ResultsPerPage}" />
+                            <ComboBox
+                                MinWidth="66"
+                                ItemTemplate="{StaticResource FilterOptionTemplate}"
+                                ItemsSource="{Binding PageSizeOptions}"
+                                SelectedItem="{Binding SelectedPageSize}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Right: the selected game's builds -->
+            <Grid Grid.Column="1" Margin="14,0,0,0">
+                <!-- Nothing picked yet -->
+                <StackPanel
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    IsVisible="{Binding HasSelection, Converter={StaticResource InverseBoolToVis}}">
+                    <ctrls:SymbolIcon
+                        HorizontalAlignment="Center"
+                        FontSize="42"
+                        Foreground="#4b5563"
+                        Glyph="&#xEA83;" />
+                    <TextBlock
+                        Margin="0,10,0,0"
+                        HorizontalAlignment="Center"
+                        FontSize="13"
+                        Foreground="#6b7280"
+                        Text="{x:Static res:Strings.Builds_NoSelection}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+
+                <Grid IsVisible="{Binding HasSelection, Converter={StaticResource BoolToVis}}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Title + latest-build line -->
+                    <StackPanel Grid.Row="0" DataContext="{Binding ActiveGame}">
+                        <TextBlock
+                            FontSize="17"
+                            FontWeight="Bold"
+                            Text="{Binding Name}"
+                            TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            Margin="0,2,0,0"
+                            FontSize="11.5"
+                            Foreground="#9ca3af"
+                            Text="{Binding AppId, StringFormat={x:Static res:Strings.Common_AppId}}" />
+                    </StackPanel>
+                    <TextBlock
+                        Grid.Row="0"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        FontSize="11.5"
+                        Foreground="#6b7280"
+                        Text="{Binding LatestBuildLabel}"
+                        IsVisible="{Binding LatestBuildLabel, Converter={StaticResource NullToCollapsed}}" />
+
+                    <!-- Switcher + actions -->
+                    <Border
+                        Grid.Row="1"
+                        Margin="0,12,0,0"
+                        Padding="12"
+                        Background="#0DFFFFFF"
+                        BorderBrush="#1FFFFFFF"
+                        BorderThickness="1"
+                        CornerRadius="8">
+                        <StackPanel>
+                            <TextBlock
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Foreground="#d1d5db"
+                                Text="{x:Static res:Strings.Builds_ActiveBuild}" />
+
+                            <ComboBox
+                                Margin="0,6,0,0"
+                                HorizontalContentAlignment="Stretch"
+                                ItemTemplate="{StaticResource VariantRowTemplate}"
+                                ItemsSource="{Binding Variants}"
+                                SelectedItem="{Binding SelectedVariant}" />
+
+                            <!-- Inline rename -->
+                            <Grid Margin="0,10,0,0" IsVisible="{Binding IsRenaming, Converter={StaticResource BoolToVis}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    Watermark="{x:Static res:Strings.Builds_RenamePlaceholder}"
+                                    Text="{Binding RenameText, UpdateSourceTrigger=PropertyChanged}" />
+                                <Button
+                                    Grid.Column="1"
+                                    Margin="8,0,0,0"
+                                    Classes="accent"
+                                    Command="{Binding CommitRenameCommand}"
+                                    Content="{x:Static res:Strings.Builds_Action_Save}" />
+                                <Button
+                                    Grid.Column="2"
+                                    Margin="6,0,0,0"
+                                    Command="{Binding CancelRenameCommand}"
+                                    Content="{x:Static res:Strings.Builds_Action_Cancel}" />
+                            </Grid>
+
+                            <UniformGrid
+                                Margin="0,10,0,0"
+                                Columns="4"
+                                IsVisible="{Binding IsRenaming, Converter={StaticResource InverseBoolToVis}}">
+                                <Button
+                                    Margin="0,0,4,0"
+                                    HorizontalAlignment="Stretch"
+                                    Classes="accent"
+                                    Command="{Binding ApplyCommand}"
+                                    Content="{x:Static res:Strings.Builds_Action_Apply}"
+                                    IsEnabled="{Binding CanApply}" />
+                                <Button
+                                    Margin="4,0"
+                                    HorizontalAlignment="Stretch"
+                                    Command="{Binding StartRenameCommand}"
+                                    Content="{x:Static res:Strings.Builds_Action_Rename}"
+                                    IsEnabled="{Binding CanRename}" />
+                                <Button
+                                    Margin="4,0"
+                                    HorizontalAlignment="Stretch"
+                                    Command="{Binding EditCommand}"
+                                    Content="{x:Static res:Strings.Builds_Action_Edit}" />
+                                <!-- TODO(port): Original used Style.Triggers to show ToolTip only when
+                                     IsEnabled=False. WPF trigger removed; ToolTip shown always. -->
+                                <Button
+                                    Margin="4,0,0,0"
+                                    HorizontalAlignment="Stretch"
+                                    Command="{Binding DeleteVariantCommand}"
+                                    Content="{x:Static res:Strings.Builds_Action_Delete}"
+                                    Foreground="#f87171"
+                                    IsEnabled="{Binding CanDelete}"
+                                    ToolTip.Tip="{x:Static res:Strings.Builds_Delete_ActiveTip}" />
+                            </UniformGrid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Editor (replaces the depot table while open) -->
+                    <Grid Grid.Row="2" Margin="0,12,0,0" IsVisible="{Binding IsEditing, Converter={StaticResource BoolToVis}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock
+                            FontSize="12"
+                            FontWeight="SemiBold"
+                            Foreground="#d1d5db"
+                            Text="{x:Static res:Strings.Builds_Editor_Title}" />
+                        <TextBox
+                            Grid.Row="1"
+                            Margin="0,6,0,0"
+                            AcceptsReturn="True"
+                            AcceptsTab="True"
+                            Background="#14000000"
+                            FontFamily="Consolas"
+                            FontSize="12"
+                            Text="{Binding EditorText, UpdateSourceTrigger=PropertyChanged}"
+                            VerticalContentAlignment="Top" />
+                        <StackPanel
+                            Grid.Row="2"
+                            Margin="0,10,0,0"
+                            HorizontalAlignment="Right"
+                            Orientation="Horizontal">
+                            <Button
+                                Command="{Binding CancelEditCommand}"
+                                Content="{x:Static res:Strings.Builds_Action_Cancel}" />
+                            <Button
+                                Margin="8,0,0,0"
+                                Command="{Binding SaveAsPresetCommand}"
+                                Content="{x:Static res:Strings.Builds_Action_SaveAsPreset}" />
+                            <Button
+                                Margin="8,0,0,0"
+                                Classes="accent"
+                                Command="{Binding SaveEditCommand}"
+                                Content="{x:Static res:Strings.Builds_Action_Save}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Depot/DLC breakdown for the SELECTED variant -->
+                    <Grid
+                        Grid.Row="2"
+                        Margin="0,12,0,0"
+                        IsVisible="{Binding IsEditing, Converter={StaticResource InverseBoolToVis}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <TextBox
+                            Margin="0,0,12,0"
+                            Watermark="{x:Static res:Strings.Builds_Depot_Search}"
+                            Text="{Binding DepotSearchText, UpdateSourceTrigger=PropertyChanged}"
+                            IsVisible="{Binding IsBrowseMode, Converter={StaticResource BoolToVis}}" />
+
+                        <TextBlock
+                            Grid.Row="1"
+                            Margin="2,12,0,0"
+                            VerticalAlignment="Top"
+                            FontSize="11.5"
+                            Foreground="#6b7280"
+                            Text="{x:Static res:Strings.Builds_Depot_NoMatch}"
+                            TextWrapping="Wrap"
+                            IsVisible="{Binding HasNoDepotMatches, Converter={StaticResource BoolToVis}}" />
+
+                    <ScrollViewer
+                        Grid.Row="1"
+                        Margin="0,8,0,0"
+                        VerticalScrollBarVisibility="Auto"
+                        IsVisible="{Binding IsBrowseMode, Converter={StaticResource BoolToVis}}">
+                        <StackPanel Margin="0,0,12,0">
+                            <StackPanel
+                                Margin="0,4,0,0"
+                                Orientation="Horizontal"
+                                IsVisible="{Binding IsLoadingDepots, Converter={StaticResource BoolToVis}}">
+                                <ctrls:ProgressRing
+                                    Width="16"
+                                    Height="16" />
+                                <TextBlock
+                                    Margin="8,0,0,0"
+                                    VerticalAlignment="Center"
+                                    FontSize="12"
+                                    Foreground="#9ca3af"
+                                    Text="{x:Static res:Strings.Manage_LoadingDepotInfo}" />
+                            </StackPanel>
+                            <TextBlock
+                                FontSize="12"
+                                Foreground="#f87171"
+                                Text="{Binding DepotError}"
+                                TextWrapping="Wrap"
+                                IsVisible="{Binding DepotError, Converter={StaticResource NullToCollapsed}}" />
+
+                            <TextBlock
+                                Margin="0,0,0,6"
+                                FontSize="10.5"
+                                Foreground="#8b96f0"
+                                Text="{x:Static res:Strings.Builds_Depot_InactiveNote}"
+                                TextWrapping="Wrap"
+                                IsVisible="{Binding EditingInactiveBuild, Converter={StaticResource BoolToVis}}" />
+
+                            <!-- In lua: depots/DLC this build includes -->
+                            <StackPanel IsVisible="{Binding HasInLua, Converter={StaticResource BoolToVis}}">
+                                <Button
+                                    Padding="0"
+                                    HorizontalContentAlignment="Left"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Command="{Binding ToggleInLuaCommand}"
+                                    Cursor="Hand">
+                                    <TextBlock
+                                        FontSize="13"
+                                        FontWeight="SemiBold"
+                                        Foreground="#d1d5db">
+                                        <Run Text="{Binding InLuaToggleLabel, Mode=OneWay}" />
+                                        <Run Foreground="#6b7280" Text="{Binding InLuaCount, StringFormat='({0})', Mode=OneWay}" />
+                                    </TextBlock>
+                                </Button>
+                                <ItemsControl
+                                    Margin="0,8,0,0"
+                                    ItemTemplate="{StaticResource DepotRowTemplate}"
+                                    ItemsSource="{Binding InLua}"
+                                    IsVisible="{Binding IsInLuaExpanded, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+
+                            <!-- Missing: real depots/DLC on Steam this lua omits -->
+                            <StackPanel Margin="0,8,0,0" IsVisible="{Binding HasMissing, Converter={StaticResource BoolToVis}}">
+                                <Button
+                                    Padding="0"
+                                    HorizontalContentAlignment="Left"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Command="{Binding ToggleMissingCommand}"
+                                    Cursor="Hand">
+                                    <TextBlock
+                                        FontSize="13"
+                                        FontWeight="SemiBold"
+                                        Foreground="#f0a868">
+                                        <Run Text="{Binding MissingToggleLabel, Mode=OneWay}" />
+                                        <Run Foreground="#6b7280" Text="{Binding MissingCount, StringFormat='({0})', Mode=OneWay}" />
+                                    </TextBlock>
+                                </Button>
+                                <StackPanel IsVisible="{Binding IsMissingExpanded, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock
+                                        Margin="0,2,0,0"
+                                        FontSize="10.5"
+                                        Foreground="#6b7280"
+                                        Text="{x:Static res:Strings.Manage_MissingHint}"
+                                        TextWrapping="Wrap" />
+                                    <ItemsControl
+                                        Margin="0,8,0,0"
+                                        ItemTemplate="{StaticResource DepotRowTemplate}"
+                                        ItemsSource="{Binding Missing}" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- Unknown: unnamed DLC, 0-byte/broken depots, shared redists -->
+                            <StackPanel Margin="0,8,0,12" IsVisible="{Binding HasUnknown, Converter={StaticResource BoolToVis}}">
+                                <Button
+                                    Padding="0"
+                                    HorizontalContentAlignment="Left"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Command="{Binding ToggleUnknownCommand}"
+                                    Cursor="Hand">
+                                    <TextBlock
+                                        FontSize="13"
+                                        FontWeight="SemiBold"
+                                        Foreground="#9ca3af">
+                                        <Run Text="{Binding UnknownToggleLabel, Mode=OneWay}" />
+                                        <Run Foreground="#6b7280" Text="{Binding UnknownCount, StringFormat='({0})', Mode=OneWay}" />
+                                    </TextBlock>
+                                </Button>
+                                <StackPanel IsVisible="{Binding IsUnknownExpanded, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock
+                                        Margin="0,2,0,0"
+                                        FontSize="10.5"
+                                        Foreground="#6b7280"
+                                        Text="{x:Static res:Strings.Manage_UnknownHint}"
+                                        TextWrapping="Wrap" />
+                                    <ItemsControl
+                                        Margin="0,8,0,0"
+                                        ItemTemplate="{StaticResource DepotRowTemplate}"
+                                        ItemsSource="{Binding Unknown}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- Select-depots mode -->
+                    <Grid
+                        Grid.Row="0"
+                        Grid.RowSpan="2"
+                        Margin="0,0,12,0"
+                        IsVisible="{Binding IsSelectMode, Converter={StaticResource BoolToVis}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Grid>
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                FontSize="13"
+                                FontWeight="SemiBold"
+                                Text="{x:Static res:Strings.Builds_Select_Title}" />
+                            <Button
+                                HorizontalAlignment="Right"
+                                Command="{Binding SelectAllDepotsCommand}"
+                                Content="{x:Static res:Strings.Builds_Select_All}" />
+                        </Grid>
+
+                        <ScrollViewer
+                            Grid.Row="1"
+                            Margin="0,10,0,0"
+                            VerticalScrollBarVisibility="Auto">
+                            <ItemsControl Margin="0,0,12,0" ItemsSource="{Binding DepotPicks}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border
+                                            Margin="0,0,0,6"
+                                            Padding="10,8"
+                                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                                            CornerRadius="6">
+                                            <StackPanel>
+                                                <CheckBox
+                                                    IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                    IsEnabled="{Binding CanDownload}">
+                                                    <StackPanel>
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="*" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock
+                                                                FontSize="12.5"
+                                                                Text="{Binding Title}"
+                                                                TextTrimming="CharacterEllipsis" />
+                                                            <Border
+                                                                Grid.Column="1"
+                                                                Margin="6,0,0,0"
+                                                                Padding="5,1"
+                                                                VerticalAlignment="Center"
+                                                                Background="#2a2440"
+                                                                CornerRadius="4"
+                                                                IsVisible="{Binding IsDlc, Converter={StaticResource BoolToVis}}">
+                                                                <TextBlock
+                                                                    FontSize="9.5"
+                                                                    FontWeight="SemiBold"
+                                                                    Foreground="#c4b5fd"
+                                                                    Text="DLC" />
+                                                            </Border>
+                                                            <Border
+                                                                Grid.Column="1"
+                                                                Margin="6,0,0,0"
+                                                                Padding="5,1"
+                                                                VerticalAlignment="Center"
+                                                                Background="#3a3320"
+                                                                CornerRadius="4"
+                                                                IsVisible="{Binding IsShared, Converter={StaticResource BoolToVis}}">
+                                                                <TextBlock
+                                                                    FontSize="9.5"
+                                                                    FontWeight="SemiBold"
+                                                                    Foreground="#d6b36b"
+                                                                    Text="{x:Static res:Strings.Confirm_Shared}" />
+                                                            </Border>
+                                                        </Grid>
+                                                        <TextBlock
+                                                            FontSize="11"
+                                                            Foreground="#6b7280"
+                                                            Text="{Binding Meta}" />
+                                                        <TextBlock
+                                                            Margin="0,2,0,0"
+                                                            FontSize="10.5"
+                                                            Foreground="#6b7280"
+                                                            Text="{x:Static res:Strings.Builds_Select_SharedHint}"
+                                                            TextWrapping="Wrap"
+                                                            IsVisible="{Binding IsShared, Converter={StaticResource BoolToVis}}" />
+                                                    </StackPanel>
+                                                </CheckBox>
+                                                <TextBlock
+                                                    Margin="0,4,0,0"
+                                                    FontSize="10.5"
+                                                    Foreground="#f0b48b"
+                                                    Text="{Binding BlockReason}"
+                                                    TextWrapping="Wrap"
+                                                    IsVisible="{Binding CanDownload, Converter={StaticResource InverseBoolToVis}}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+
+                        <StackPanel Grid.Row="2" Margin="0,10,0,0">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    FontSize="11.5"
+                                    Foreground="#6b7280"
+                                    Text="{x:Static res:Strings.Builds_Select_SaveTo}" />
+                                <TextBlock
+                                    MaxWidth="420"
+                                    Margin="6,0,0,0"
+                                    VerticalAlignment="Center"
+                                    FontSize="11.5"
+                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                    Text="{Binding DepotOutDir}"
+                                    TextTrimming="CharacterEllipsis"
+                                    ToolTip.Tip="{Binding DepotOutDir}" />
+                                <Button
+                                    Margin="8,0,0,0"
+                                    Padding="8,2"
+                                    Command="{Binding ChangeDepotFolderCommand}"
+                                    Content="{x:Static res:Strings.Settings_Change}"
+                                    FontSize="11" />
+                            </StackPanel>
+
+                            <!-- TODO(port): Original used DataTrigger on HasEnoughSpace=False to set
+                                 Foreground=#f87171 and FontWeight=SemiBold. WPF DataTrigger removed;
+                                 default #6b7280 kept. Bind via converter or classes if red warning is needed. -->
+                            <TextBlock
+                                Margin="0,6,0,0"
+                                FontSize="11.5"
+                                Foreground="#6b7280"
+                                Text="{Binding SpaceLabel}"
+                                TextWrapping="Wrap" />
+
+                            <StackPanel
+                                Margin="0,10,0,0"
+                                HorizontalAlignment="Right"
+                                Orientation="Horizontal">
+                                <TextBlock
+                                    Margin="0,0,10,0"
+                                    VerticalAlignment="Center"
+                                    FontSize="11.5"
+                                    Foreground="#6b7280"
+                                    Text="{x:Static res:Strings.Builds_Select_None}"
+                                    IsVisible="{Binding HasDepotSelection, Converter={StaticResource InverseBoolToVis}}" />
+                                <Button
+                                    Command="{Binding CancelDepotDownloadCommand}"
+                                    Content="{x:Static res:Strings.Builds_Action_Cancel}" />
+                                <Button
+                                    Margin="8,0,0,0"
+                                    Classes="accent"
+                                    Command="{Binding ConfirmDepotDownloadCommand}"
+                                    Content="{Binding DownloadConfirmLabel}"
+                                    IsEnabled="{Binding HasDepotSelection}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                    </Grid>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

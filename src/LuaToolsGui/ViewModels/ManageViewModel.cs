@@ -1,8 +1,5 @@
 ﻿using System.Collections.ObjectModel;
 using System.IO;
-using System.Windows;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LuaToolsGui.Services;
@@ -36,7 +33,7 @@ public partial class LuaTileViewModel : ObservableObject
     private bool _nameIsPlaceholder; // cleared once a real name is resolved, so we stop re-fetching
 
     [ObservableProperty] private string _name;
-    [ObservableProperty] private ImageSource? _cover;
+    [ObservableProperty] private Avalonia.Media.IImage? _cover;
     [ObservableProperty] private bool _isSelected;
 
     /// <summary>True once this app's full details are cached (so filters/sort can use it).</summary>
@@ -138,18 +135,12 @@ public partial class LuaTileViewModel : ObservableObject
         return local;
     }
 
-    /// <summary>Decode a local image file into a frozen, thumbnail-sized bitmap (off-UI, lock-free).</summary>
-    private static ImageSource? LoadFrozen(string path)
+    /// <summary>Decode a local image file into a bitmap (off-UI, lock-free).</summary>
+    private static Avalonia.Media.IImage? LoadFrozen(string path)
     {
         try
         {
-            var bmp = new BitmapImage();
-            bmp.BeginInit();
-            bmp.CacheOption = BitmapCacheOption.OnLoad; // load fully, release the file handle
-            bmp.DecodePixelWidth = 248;                 // tile width. Faster decode, less memory
-            bmp.UriSource = new Uri(path, UriKind.Absolute);
-            bmp.EndInit();
-            bmp.Freeze();
+            var bmp = new Avalonia.Media.Imaging.Bitmap(path);
             return bmp;
         }
         catch
@@ -164,12 +155,7 @@ public partial class LuaTileViewModel : ObservableObject
         OnUi(() => Name = name);
     }
 
-    private static void OnUi(Action action)
-    {
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is null || dispatcher.CheckAccess()) action();
-        else dispatcher.Invoke(action);
-    }
+    private static void OnUi(Action action) => LuaToolsGui.Platform.UiThread.Invoke(action);
 
     public bool Matches(string q) =>
         Name.Contains(q, StringComparison.OrdinalIgnoreCase) || AppId.ToString().Contains(q);
@@ -390,11 +376,10 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
     {
         if (tile is null || IsBusy) return;
 
-        var confirm = MessageBox.Show(
+        var confirm = LuaToolsGui.Platform.MsgBox.Confirm(
             Resources.Strings.Manage_Steamless_Confirm_Body,
-            Resources.Strings.Manage_Steamless_Confirm_Title,
-            MessageBoxButton.OKCancel, MessageBoxImage.Warning);
-        if (confirm != MessageBoxResult.OK) return;
+            Resources.Strings.Manage_Steamless_Confirm_Title);
+        if (!confirm) return;
 
         IsBusy = true;
         IsProgressIndeterminate = true;
@@ -440,12 +425,10 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
     [RelayCommand]
     private void Delete(LuaTileViewModel tile)
     {
-        var result = MessageBox.Show(
+        var result = LuaToolsGui.Platform.MsgBox.Confirm(
             string.Format(Resources.Strings.Manage_Delete_Body, tile.Name, tile.AppId),
-            Resources.Strings.Manage_Delete_Title,
-            MessageBoxButton.OKCancel,
-            MessageBoxImage.Warning);
-        if (result != MessageBoxResult.OK) return;
+            Resources.Strings.Manage_Delete_Title);
+        if (!result) return;
 
         try
         {
@@ -453,8 +436,9 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
         }
         catch (Exception ex)
         {
-            MessageBox.Show(string.Format(Resources.Strings.Manage_RemoveFailed_File, ex.Message), Resources.Strings.Manage_RemoveFailed_Title,
-                MessageBoxButton.OK, MessageBoxImage.Error);
+            LuaToolsGui.Platform.MsgBox.ShowError(
+                string.Format(Resources.Strings.Manage_RemoveFailed_File, ex.Message),
+                Resources.Strings.Manage_RemoveFailed_Title);
             return;
         }
 
@@ -478,12 +462,10 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
         var targets = _all.Where(t => t.IsSelected).ToList();
         if (targets.Count == 0) return;
 
-        var result = MessageBox.Show(
+        var result = LuaToolsGui.Platform.MsgBox.Confirm(
             string.Format(Resources.Strings.Manage_DeleteMany_Body, targets.Count),
-            Resources.Strings.Manage_DeleteMany_Title,
-            MessageBoxButton.OKCancel,
-            MessageBoxImage.Warning);
-        if (result != MessageBoxResult.OK) return;
+            Resources.Strings.Manage_DeleteMany_Title);
+        if (!result) return;
 
         int failed = 0;
         foreach (var t in targets)
@@ -502,8 +484,9 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
         SelectedCount = _all.Count(t => t.IsSelected);
 
         if (failed > 0)
-            MessageBox.Show(string.Format(Resources.Strings.Manage_RemoveFailed_Count, failed),
-                Resources.Strings.Manage_RemoveFailed_Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            LuaToolsGui.Platform.MsgBox.ShowError(
+                string.Format(Resources.Strings.Manage_RemoveFailed_Count, failed),
+                Resources.Strings.Manage_RemoveFailed_Title);
 
         // No restart prompt: OST/BST watch config/stplug-in, so deleting a lua un-applies it live.
     }
@@ -519,8 +502,9 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
         catch (Exception ex)
         {
             if (!silent)
-                MessageBox.Show(string.Format(Resources.Strings.Manage_RemoveFailed_Named, name, ex.Message), Resources.Strings.Manage_RemoveFailed_Title,
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                LuaToolsGui.Platform.MsgBox.ShowError(
+                    string.Format(Resources.Strings.Manage_RemoveFailed_Named, name, ex.Message),
+                    Resources.Strings.Manage_RemoveFailed_Title);
             return false;
         }
     }
@@ -635,12 +619,7 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
         });
     }
 
-    private static void OnUi(Action action)
-    {
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is null || dispatcher.CheckAccess()) action();
-        else dispatcher.Invoke(action);
-    }
+    private static void OnUi(Action action) => LuaToolsGui.Platform.UiThread.Invoke(action);
 
     [RelayCommand]
     private Task Refresh() => RefreshWithCooldownAsync(async () =>

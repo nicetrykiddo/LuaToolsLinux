@@ -1,8 +1,7 @@
 ﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
-using System.Windows;
-using System.Windows.Threading;
+using LuaToolsGui.Platform;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -50,8 +49,7 @@ public class DownloadQueue : IHostedService
         _log = log;
     }
 
-    private Dispatcher Dispatcher =>
-        Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
+
 
     /// <summary>Active and recently finished items, in scheduling order. Index = priority.</summary>
     public ObservableCollection<DownloadItem> Items { get; } = [];
@@ -84,14 +82,14 @@ public class DownloadQueue : IHostedService
         _shutdown.Cancel();
 
         List<DownloadItem> active = [];
-        await Dispatcher.InvokeAsync(() => active = Items.Where(i => i.IsActive).ToList());
+        await UiThread.InvokeAsync(() => active = Items.Where(i => i.IsActive).ToList());
 
         foreach (var item in active)
         {
             try { item.Cts.Cancel(); } catch { /* already disposed */ }
         }
 
-        await Dispatcher.InvokeAsync(() =>
+        await UiThread.InvokeAsync(() =>
         {
             foreach (var item in active)
             {
@@ -121,7 +119,7 @@ public class DownloadQueue : IHostedService
     /// </summary>
     public DownloadItem Enqueue(DownloadJob job)
     {
-        return Dispatcher.Invoke(() =>
+        return UiThread.Invoke(() =>
         {
             if (FindActiveCore(job.DedupeKey) is { } existing)
             {
@@ -140,13 +138,13 @@ public class DownloadQueue : IHostedService
 
     /// <summary>The in-flight item for a dedupe key, or null.</summary>
     public DownloadItem? FindActive(string dedupeKey) =>
-        Dispatcher.Invoke(() => FindActiveCore(dedupeKey));
+        UiThread.Invoke(() => FindActiveCore(dedupeKey));
 
     private DownloadItem? FindActiveCore(string dedupeKey) =>
         Items.FirstOrDefault(i => i.IsActive &&
             string.Equals(i.Job.DedupeKey, dedupeKey, StringComparison.OrdinalIgnoreCase));
 
-    public void Cancel(DownloadItem item) => Dispatcher.Invoke(() =>
+    public void Cancel(DownloadItem item) => UiThread.Invoke(() =>
     {
         if (!item.IsActive) return;
 
@@ -172,7 +170,7 @@ public class DownloadQueue : IHostedService
     /// picks up from the first unfinished depot. Only depot jobs can pause (see DownloadItem.CanPause) —
     /// they're the only kind whose partial work survives the process dying.
     /// </summary>
-    public void Pause(DownloadItem item) => Dispatcher.Invoke(() =>
+    public void Pause(DownloadItem item) => UiThread.Invoke(() =>
     {
         if (!item.CanPause) return;
         item.PauseRequested = true;
@@ -184,7 +182,7 @@ public class DownloadQueue : IHostedService
     });
 
     /// <summary>Resume a paused depot download from the first depot it hadn't finished.</summary>
-    public void Resume(DownloadItem item) => Dispatcher.Invoke(() =>
+    public void Resume(DownloadItem item) => UiThread.Invoke(() =>
     {
         if (!item.CanResume) return;
         item.PauseRequested = false;
@@ -198,7 +196,7 @@ public class DownloadQueue : IHostedService
     /// <summary>Re-enqueue a failed or cancelled item's job as a fresh item at the tail.</summary>
     public DownloadItem Retry(DownloadItem item)
     {
-        Dispatcher.Invoke(() => Remove(item));
+        UiThread.Invoke(() => Remove(item));
         var fresh = Enqueue(item.Job);
 
         // A depot job's progress lives on disk, not in the item, so a retry must inherit what the failed
@@ -220,7 +218,7 @@ public class DownloadQueue : IHostedService
     }
 
     /// <summary>Move a pending item up (-1) or down (+1). No-op once it has started.</summary>
-    public void Move(DownloadItem item, int delta) => Dispatcher.Invoke(() =>
+    public void Move(DownloadItem item, int delta) => UiThread.Invoke(() =>
     {
         if (item.Status != DownloadStatus.Queued) return;
         int from = Items.IndexOf(item);
@@ -232,7 +230,7 @@ public class DownloadQueue : IHostedService
     });
 
     /// <summary>Drop a finished item from the active list. History keeps the record.</summary>
-    public void Remove(DownloadItem item) => Dispatcher.Invoke(() =>
+    public void Remove(DownloadItem item) => UiThread.Invoke(() =>
     {
         if (item.IsActive) return;
         item.PropertyChanged -= OnItemPropertyChanged;
@@ -240,14 +238,14 @@ public class DownloadQueue : IHostedService
         StateChanged?.Invoke();
     });
 
-    public void ClearHistory() => Dispatcher.Invoke(() =>
+    public void ClearHistory() => UiThread.Invoke(() =>
     {
         History.Clear();
         PersistHistory();
     });
 
     /// <summary>Drop one finished download from the history. Nothing on disk is touched.</summary>
-    public void RemoveHistory(DownloadHistoryEntry entry) => Dispatcher.Invoke(() =>
+    public void RemoveHistory(DownloadHistoryEntry entry) => UiThread.Invoke(() =>
     {
         if (History.Remove(entry)) PersistHistory();
     });
@@ -275,7 +273,7 @@ public class DownloadQueue : IHostedService
 
             try
             {
-                await Dispatcher.InvokeAsync(StartEligible);
+                await UiThread.InvokeAsync(StartEligible);
             }
             catch (Exception ex)
             {
@@ -316,8 +314,7 @@ public class DownloadQueue : IHostedService
                 bool done = p.TotalBytes is > 0 && p.BytesRead >= p.TotalBytes.Value;
                 if (!done && now - lastPostTicks < TimeSpan.TicksPerMillisecond * 100) return;
                 lastPostTicks = now;
-                _ = Dispatcher.InvokeAsync(() => item.ApplySample(p.BytesRead, p.TotalBytes),
-                    DispatcherPriority.Background);
+                _ = UiThread.InvokeAsync(() => item.ApplySample(p.BytesRead, p.TotalBytes));
             });
 
             file = await Task.Run(() => item.Job.DownloadAsync(item, sink, ct), ct);
@@ -325,7 +322,7 @@ public class DownloadQueue : IHostedService
             // ── 2. Optional confirmation gate ────────────────────────
             if (item.Job.ConfirmAsync is { } confirm)
             {
-                await Dispatcher.InvokeAsync(() =>
+                await UiThread.InvokeAsync(() =>
                 {
                     item.Status = DownloadStatus.AwaitingConfirmation;
                     StateChanged?.Invoke();
@@ -343,14 +340,14 @@ public class DownloadQueue : IHostedService
                 if (!proceed || ct.IsCancellationRequested)
                 {
                     DeleteStaged(file.FilePath);
-                    await Dispatcher.InvokeAsync(() =>
+                    await UiThread.InvokeAsync(() =>
                         Finish(item, DownloadStatus.Cancelled, Resources.Strings.Add_Status_Cancelled, null));
                     return;
                 }
             }
 
             // ── 3. Install (always serialized) ───────────────────────
-            await Dispatcher.InvokeAsync(() => item.Status = DownloadStatus.Installing);
+            await UiThread.InvokeAsync(() => item.Status = DownloadStatus.Installing);
 
             await _installGate.WaitAsync(CancellationToken.None);
             JobResult result;
@@ -360,7 +357,7 @@ public class DownloadQueue : IHostedService
             }
             finally { _installGate.Release(); }
 
-            await Dispatcher.InvokeAsync(() => Finish(
+            await UiThread.InvokeAsync(() => Finish(
                 item,
                 result.Ok ? DownloadStatus.Completed : DownloadStatus.Failed,
                 result.Message,
@@ -372,7 +369,7 @@ public class DownloadQueue : IHostedService
             // keep its bytes: Resume re-enters this method and skips the depots already finished.
             if (item.PauseRequested) return;
             if (file is not null) DeleteStaged(file.FilePath);
-            await Dispatcher.InvokeAsync(() =>
+            await UiThread.InvokeAsync(() =>
                 Finish(item, DownloadStatus.Cancelled, Resources.Strings.Err_CancelledByUser, null));
         }
         catch (Exception ex)
@@ -391,7 +388,7 @@ public class DownloadQueue : IHostedService
                 ? DownloadStatus.Cancelled
                 : DownloadStatus.Failed;
 
-            await Dispatcher.InvokeAsync(() => Finish(item, status, message, null));
+            await UiThread.InvokeAsync(() => Finish(item, status, message, null));
         }
         finally
         {
@@ -437,7 +434,7 @@ public class DownloadQueue : IHostedService
 
         try
         {
-            await Dispatcher.InvokeAsync(() =>
+            await UiThread.InvokeAsync(() =>
             {
                 // Re-check: the user may have dismissed it, or Retry may have swapped it out.
                 if (item.Status == DownloadStatus.Completed && Items.Contains(item)) Remove(item);

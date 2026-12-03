@@ -1,12 +1,10 @@
 ﻿using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using LuaToolsGui.Models;
 using LuaToolsGui.Services.Downloads;
 using Microsoft.Extensions.Logging;
-using Velopack.Windows;
 
 namespace LuaToolsGui.Services;
 
@@ -62,106 +60,48 @@ public class SteamAutoCrackService(
     // ── Runtime ──────────────────────────────────────────────────────
 
     /// <summary>
-    /// The .NET 10 Desktop runtime their exe needs, named for this machine's architecture.
+    /// SteamAutoCrack's release is a Windows GUI exe that needs the .NET 10 <i>Desktop</i> runtime. On
+    /// Linux that runtime (and the tool itself) only runs under Wine/Proton, so the bootstrap below
+    /// changes meaning: instead of installing the Windows runtime with an elevated installer (Velopack's
+    /// Windows-only Runtimes API, removed in this port), we (a) refuse when there is no Wine to run the
+    /// exe at all, and (b) otherwise treat the runtime bootstrap as out of scope — Wine surfaces its own
+    /// "install .NET" dialog if the runtime is missing, which is a reasonable Linux-first fallback.
     /// </summary>
-    /// <remarks>
-    /// Velopack's static fields stop at DOTNET8, but GetRuntimeByName parses the id generically, so
-    /// "net10-x64-desktop" resolves fine on 1.2.0 without an upgrade. Their asset carries no RID in its
-    /// name, so the OS architecture is the honest guess at which runtime it wants.
-    /// </remarks>
-    private static string RuntimeId => RuntimeInformation.OSArchitecture switch
-    {
-        Architecture.X86 => "net10-x86-desktop",
-        Architecture.Arm64 => "net10-arm64-desktop",
-        _ => "net10-x64-desktop",
-    };
+    private static bool WineAvailable() =>
+        !string.IsNullOrEmpty(Which("wine")) || !string.IsNullOrEmpty(Which("wine64"));
 
-    // Velopack marks Runtimes [Obsolete] ("no longer used by Velopack, and does not represent the
-    // current supported runtimes" - docs.velopack.io/packaging/bootstrapping). It is deprecated because
-    // Velopack now bootstraps runtimes through its own installer rather than at app runtime, which is
-    // not what we need: this is an on-demand install for a THIRD-PARTY exe, long after our own setup ran.
-    //
-    // The API still works on 1.2.0 - verified live against .NET 10, which has no static field:
-    //   GetRuntimeByName("net10-x64-desktop") -> ".NET 10 WindowsDesktop (x64)"
-    //   CheckIsInstalled() -> true on a machine with WindowsDesktop.App 10.0.9
-    //   GetDownloadUrl()   -> builds.dotnet.microsoft.com/.../windowsdesktop-runtime-10.0.11-win-x64.exe
-    //
-    // If a future Velopack drops these types, the replacement is doing it by hand: query
-    // dotnetcli.blob.core.windows.net for the latest 10.0 release, download the desktop runtime exe and
-    // run it with /install /quiet-style switches. Detection can fall back to parsing `dotnet
-    // --list-runtimes` for a Microsoft.WindowsDesktop.App 10.x entry.
-#pragma warning disable CS0618 // deliberate: see above
-
-    /// <summary>
-    /// Is the runtime their exe needs already present? Local and cheap - no network, no install.
-    /// </summary>
-    /// <remarks>
-    /// Presence of the major version is all their exe needs; patch-level servicing is Windows Update's
-    /// job, so this deliberately does not chase 10.0.x updates.
-    /// </remarks>
-    public async Task<bool> RuntimeInstalledAsync()
+    private static string? Which(string name)
     {
-        try
+        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
         {
-            var runtime = Runtimes.GetRuntimeByName(RuntimeId);
-            return runtime is not null && await runtime.CheckIsInstalled();
+            if (string.IsNullOrWhiteSpace(dir)) continue;
+            string candidate = Path.Combine(dir.Trim(), name);
+            if (File.Exists(candidate)) return candidate;
         }
-        catch (Exception ex)
-        {
-            log.LogDebug(ex, "Checking for the .NET runtime failed");
-            return false;
-        }
+        return null;
     }
 
     /// <summary>
-    /// Make sure the .NET 10 Desktop runtime is present, installing it if not. Returns Ready when their
-    /// exe can actually start.
+    /// Is the exe runnable on THIS machine right now? On Windows this is "the .NET 10 Desktop runtime is
+    /// installed"; on Linux it is "Wine/Proton is available to host it".
     /// </summary>
-    public async Task<SacPrepareResult> EnsureRuntimeAsync(
+    public Task<bool> RuntimeInstalledAsync()
+    {
+        // Linux: no native runner, so Wine's presence is the practical gate. The in-Wine .NET runtime is
+        // checked by Wine itself when the exe starts (native dialog), which is the honest Linux path.
+        return Task.FromResult(WineAvailable());
+    }
+
+    /// <summary>
+    /// Make sure the tool is actually runnable before handing the user a Windows-only exe. On Linux this
+    /// requires Wine; there is no Windows runtime to install, so nothing else is fetched.
+    /// </summary>
+    public Task<SacPrepareResult> EnsureRuntimeAsync(
         IProgress<double?>? progress, CancellationToken ct = default)
     {
-        try
-        {
-            var runtime = Runtimes.GetRuntimeByName(RuntimeId);
-            if (runtime is null)
-            {
-                log.LogDebug("Unknown .NET runtime id {Id}", RuntimeId);
-                return SacPrepareResult.RuntimeFailed;
-            }
-
-            if (await runtime.CheckIsInstalled()) return SacPrepareResult.Ready;
-
-            if (!await runtime.CheckIsSupported())
-            {
-                log.LogDebug("{Runtime} is not supported on this machine", runtime.DisplayName);
-                return SacPrepareResult.RuntimeFailed;
-            }
-
-            Directory.CreateDirectory(ToolDir);
-            string installer = Path.Combine(ToolDir, $"{runtime.Id}.exe");
-            await runtime.DownloadToFile(installer, p => progress?.Report(p / 100d), null, null);
-            ct.ThrowIfCancellationRequested();
-
-            // Not quiet: this elevates, and the user should see what they are approving.
-            var result = await runtime.InvokeInstaller(installer, false, null);
-            try { File.Delete(installer); } catch { /* leftover installer is harmless */ }
-
-            return result switch
-            {
-                Runtimes.RuntimeInstallResult.InstallSuccess => SacPrepareResult.Ready,
-                Runtimes.RuntimeInstallResult.UserCancelled => SacPrepareResult.RuntimeDeclined,
-                Runtimes.RuntimeInstallResult.RestartRequired => SacPrepareResult.RuntimeNeedsRestart,
-                _ => SacPrepareResult.RuntimeFailed,
-            };
-        }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception ex)
-        {
-            log.LogDebug(ex, "Installing the .NET runtime for SteamAutoCrack failed");
-            return SacPrepareResult.RuntimeFailed;
-        }
+        progress?.Report(1);
+        return Task.FromResult(WineAvailable() ? SacPrepareResult.Ready : SacPrepareResult.RuntimeFailed);
     }
-#pragma warning restore CS0618
 
     // ── Tool ─────────────────────────────────────────────────────────
 
@@ -328,12 +268,15 @@ public class SteamAutoCrackService(
         if (!File.Exists(ExePath)) return false;
         try
         {
-            // WorkingDirectory matters: their exe looks for Goldberg/ and TEMP/ next to itself.
-            Process.Start(new ProcessStartInfo(ExePath)
+            // On Linux the exe is hosted by Wine (the runtime gate in EnsureRuntimeAsync). WorkingDirectory
+            // matters on both platforms: their exe looks for Goldberg/ and TEMP/ next to itself.
+            var psi = new ProcessStartInfo(Which("wine") ?? Which("wine64") ?? ExePath)
             {
-                UseShellExecute = true,
                 WorkingDirectory = ToolDir,
-            });
+                UseShellExecute = false,
+            };
+            if (WineAvailable()) psi.ArgumentList.Add(ExePath);
+            Process.Start(psi);
             return true;
         }
         catch (Exception ex)

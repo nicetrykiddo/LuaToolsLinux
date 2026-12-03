@@ -1,0 +1,26 @@
+name: build
+
+# Builds the Avalonia port and runs the unit tests on every PR/push.
+# (The app itself is UI code; tests cover hashes, launch options, language detection, etc.)
+on:
+  pull_request:
+  push:
+    branches: [master, main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build
+        run: dotnet build src/LuaToolsGui/LuaToolsGui.csproj
+
+      - name: Test
+        run: dotnet test tests/LuaToolsGui.Tests/LuaToolsGui.Tests.csproj

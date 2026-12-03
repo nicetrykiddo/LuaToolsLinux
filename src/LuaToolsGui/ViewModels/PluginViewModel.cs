@@ -99,15 +99,10 @@ public partial class PluginViewModel : ObservableObject
             : null;
     }
 
-    private bool ConfirmSteamRestart()
-    {
-        var result = System.Windows.MessageBox.Show(
+    private bool ConfirmSteamRestart() =>
+        LuaToolsGui.Platform.MsgBox.Confirm(
             Resources.Strings.Plugin_Confirm_RestartBody,
-            Resources.Strings.Plugin_Confirm_RestartCaption,
-            System.Windows.MessageBoxButton.OKCancel,
-            System.Windows.MessageBoxImage.Warning);
-        return result == System.Windows.MessageBoxResult.OK;
-    }
+            Resources.Strings.Plugin_Confirm_RestartCaption);
 
     private IProgress<double?> MakeProgress() => new Progress<double?>(p =>
     {

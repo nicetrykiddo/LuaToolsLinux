@@ -1,59 +1,64 @@
-using Velopack;
-using Velopack.Sources;
+using System.IO;
+using System.Reflection;
+using System.Text.Json;
 
 namespace LuaToolsGui.Services;
 
 /// <summary>
-/// Silent background auto-update via Velopack + GitHub Releases. Checks on launch,
-/// downloads the (delta) update in the background, and stages it to apply on next exit.
+/// Silent background auto-update via GitHub Releases (replaces Velopack, which is Windows-native).
+/// Checks the latest release on launch, downloads the AppImage (or first archive asset) in the
+/// background, and stages it to apply on next exit / manual "restart to update".
 /// <para>
-/// Resilience is two-layered: (1) <see cref="ProxiedFileDownloader"/> routes each repo's feed + package
-/// downloads through GitHub mirrors for blocked/throttled regions (e.g. China); (2) it tries each repo in
-/// <see cref="AppConfig.GithubReleasesRepos"/> in order, so if the PRIMARY repo is gone entirely
-/// (banned / DMCA'd / account removed. Something the mirrors can't fix) it falls through to a backup repo.
+/// Resilience mirrors the old Velopack flow: (1) every GitHub request is routed through
+/// <see cref="GithubProxy"/> so mirror fallback applies in blocked/throttled regions; (2) the repos in
+/// <see cref="AppConfig.GithubReleasesRepos"/> are tried in order, so if the PRIMARY repo is gone entirely
+/// (banned / DMCA'd / account removed — something the mirrors can't fix) the check falls through to a
+/// backup repo. The first repo that yields a usable NEWER release wins.
 /// </para>
 /// </summary>
 public class UpdateService
 {
-    // One UpdateManager per configured repo, in priority order (primary first). All share the proxied
-    // downloader so every repo is also mirror-resilient.
-    private readonly UpdateManager[] _managers =
-        AppConfig.GithubReleasesRepos
-            .Select(repo => new UpdateManager(
-                new GithubSource(repo, accessToken: null, prerelease: false,
-                    downloader: new ProxiedFileDownloader())))
-            .ToArray();
+    private readonly GithubProxy _github = new();
 
-    // The manager whose repo actually produced the staged update. Apply against this same one.
-    private UpdateManager? _stagedMgr;
-    private UpdateInfo? _staged;
+    // ── Packaging ────────────────────────────────────────────────
+    // Linux distributions ship a single-file AppImage under this name; the updater replaces it in place.
+    // Dot (local) builds use the current executable name so `dotnet publish` output can be self-deployed.
+    private static string InstalledAppImage => Path.Combine(AppContext.BaseDirectory, "LuaTools.AppImage");
 
     /// <summary>Raised on the thread pool when an update has finished downloading and is ready.</summary>
     public event Action? UpdateReady;
 
-    /// <summary>True once an update is downloaded and waiting to be applied.</summary>
-    public bool HasStagedUpdate => _staged is not null;
+    private string? _stagedAsset;
+    private bool _willApplyOnExit;
 
-    /// <summary>Check for, download, and stage an update. Tries each repo in order until one yields a
-    /// usable update; the first success wins. No-op for un-installed (dev) builds.</summary>
+    /// <summary>True once an update is downloaded and waiting to be applied.</summary>
+    public bool HasStagedUpdate => _stagedAsset is not null;
+
+    /// <summary>
+    /// Check for, download, and stage an update. Tries each repo in <see cref="AppConfig.GithubReleasesRepos"/>
+    /// in order until one yields a usable update; the first success wins. No-op unless running an installed
+    /// AppImage build (so `dotnet run` / dev builds never self-update).
+    /// </summary>
     public async Task CheckAndStageAsync()
     {
-        // IsInstalled is a property of the Velopack install, not the repo, so any manager answers it.
-        if (_managers.Length == 0 || !_managers[0].IsInstalled) return; // `dotnet run` / unpacked builds
+        if (!File.Exists(InstalledAppImage)) return; // not an installed AppImage build
 
-        foreach (var mgr in _managers)
+        var current = Assembly.GetEntryAssembly()?.GetName().Version;
+        if (current is null) return;
+
+        foreach (var repo in AppConfig.GithubReleasesRepos)
         {
             try
             {
-                var info = await mgr.CheckForUpdatesAsync();
-                // A reachable repo returning null means we're already up to date. STOP. Don't fall
-                // through to a backup (it may lag behind the primary and would offer no/older update).
-                // Backups exist for an UNreachable primary, which surfaces as an exception below.
-                if (info is null) return;
+                var tag = await FetchLatestTagAsync(repo);
+                if (tag is null || TagToVersion(tag) <= current) return; // up to date, and the cascade stops here
 
-                await mgr.DownloadUpdatesAsync(info);
-                _stagedMgr = mgr;
-                _staged = info;
+                var assetUrl = await FindAssetUrlAsync(repo, tag);
+                if (assetUrl is null) continue; // latest release exists but has no usable asset. Try next repo
+
+                string stagePath = Path.Combine(Path.GetTempPath(), $"LuaTools-update-{tag}");
+                await _github.DownloadAsync(assetUrl, stagePath, progress: null);
+                _stagedAsset = stagePath;
                 UpdateReady?.Invoke();
                 return; // staged from this repo. Done
             }
@@ -65,19 +70,82 @@ public class UpdateService
         // Every repo failed (offline, or all repos down). Fail silently, retry next launch.
     }
 
-    /// <summary>Apply the staged update now and relaunch into the new version. <paramref name="restartArgs"/>
-    /// are passed to the relaunched process (e.g. the loader's --minimized --tray-locked) so the new
-    /// instance keeps its session semantics.</summary>
+    /// <summary>Apply the staged update now and relaunch into the new version.</summary>
     public void ApplyAndRestart(string[]? restartArgs = null)
     {
-        if (_stagedMgr is not null && _staged is not null)
-            _stagedMgr.ApplyUpdatesAndRestart(_staged, restartArgs);
+        if (!ApplyStaged()) return;
+
+        var psi = new System.Diagnostics.ProcessStartInfo(InstalledAppImage);
+        psi.UseShellExecute = false;
+        foreach (var arg in restartArgs ?? []) psi.ArgumentList.Add(arg);
+        try { System.Diagnostics.Process.Start(psi); } catch { /* relaunch best-effort */ }
+        Environment.Exit(0);
     }
 
     /// <summary>Apply the staged update after the app exits (no forced restart).</summary>
-    public void ApplyOnExit()
+    public void ApplyOnExit() => _willApplyOnExit = true;
+
+    /// <summary>True if a previously-requested exit-time apply is now pending.</summary>
+    public bool ShouldApplyOnExit() => _willApplyOnExit;
+
+    private bool ApplyStaged()
     {
-        if (_stagedMgr is not null && _staged is not null)
-            _stagedMgr.WaitExitThenApplyUpdates(_staged, silent: true, restart: false);
+        if (_stagedAsset is null || !File.Exists(_stagedAsset)) return false; // nothing staged yet
+        try
+        {
+            // Replace the running AppImage in place. On Unix replacing an executing file is fine —
+            // the running instance keeps its open inode and the new one takes effect on relaunch.
+            File.Move(_stagedAsset, InstalledAppImage, overwrite: true);
+            File.SetUnixFileMode(InstalledAppImage, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                                                    UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+                                                    UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+            _stagedAsset = null;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private async Task<string?> FetchLatestTagAsync(string repo)
+    {
+        var url = $"https://api.github.com/repos/{repo}/releases/latest";
+        using var res = await _github.SendAsync(url);
+        if (res is null || !res.IsSuccessStatusCode) return null;
+        using var doc = JsonDocument.Parse(await res.Content.ReadAsStreamAsync());
+        return doc.RootElement.TryGetProperty("tag_name", out var tag) ? tag.GetString() : null;
+    }
+
+    private async Task<string?> FindAssetUrlAsync(string repo, string tag)
+    {
+        // Prefer an AppImage; else the first archive asset (they're re-uploaded under the same tag).
+        var url = $"https://api.github.com/repos/{repo}/releases/tags/{Uri.EscapeDataString(tag)}";
+        using var res = await _github.SendAsync(url);
+        if (res is null || !res.IsSuccessStatusCode) return null;
+
+        using var doc = JsonDocument.Parse(await res.Content.ReadAsStreamAsync());
+        if (!doc.RootElement.TryGetProperty("assets", out var assets)) return null;
+
+        var candidates = assets.EnumerateArray()
+            .Where(a => a.TryGetProperty("browser_download_url", out var u) && u.GetString() is { } && a.TryGetProperty("name", out var n))
+            .Select(a => (Url: a.GetProperty("browser_download_url").GetString()!, Name: a.GetProperty("name").GetString()!))
+            .ToList();
+
+        var appImage = candidates.FirstOrDefault(c => c.Name.EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase));
+        if (appImage.Url is not null) return appImage.Url;
+        return candidates.FirstOrDefault(c =>
+            c.Name.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase) ||
+            c.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)).Url;
+    }
+
+    /// <summary>Parse "v1.2.3" / "1.2.3.4" tags into a comparable version.</summary>
+    private static Version? TagToVersion(string? tag)
+    {
+        if (string.IsNullOrEmpty(tag)) return null;
+        var v = tag.TrimStart('v', 'V');
+        var dash = v.IndexOf('-');
+        if (dash >= 0) v = v[..dash];                   // prerelease suffix, ignored
+        return Version.TryParse(v, out var version) ? version : null;
     }
 }

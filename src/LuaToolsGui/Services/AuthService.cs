@@ -97,7 +97,8 @@ public class AuthService
         listener.Prefixes.Add($"http://localhost:{AppConfig.OAuthCallbackPort}/");
         listener.Start();
 
-        Process.Start(new ProcessStartInfo(authorizeUrl) { UseShellExecute = true });
+        LuaToolsGui.Platform.LinuxPlatformService pl = new();
+        pl.OpenUrl(authorizeUrl);
 
         string code;
         try
@@ -321,7 +322,7 @@ public class AuthService
         try
         {
             if (!File.Exists(AuthFile)) return null;
-            byte[] plain = ProtectedData.Unprotect(File.ReadAllBytes(AuthFile), null, DataProtectionScope.CurrentUser);
+            byte[] plain = LuaToolsGui.Platform.SecretProtector.Unprotect(File.ReadAllBytes(AuthFile));
             return JsonSerializer.Deserialize<StoredAuth>(plain);
         }
         catch
@@ -333,8 +334,8 @@ public class AuthService
     private static void SaveStored(StoredAuth auth)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(AuthFile)!);
-        byte[] enc = ProtectedData.Protect(
-            JsonSerializer.SerializeToUtf8Bytes(auth), null, DataProtectionScope.CurrentUser);
+        byte[] enc = LuaToolsGui.Platform.SecretProtector.Protect(
+            JsonSerializer.SerializeToUtf8Bytes(auth));
 
         // The token file can be momentarily locked (another instance, AV, indexer). A failed
         // write must never break sign-in: the session is already live in memory. Persisting is

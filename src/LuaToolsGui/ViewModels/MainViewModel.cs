@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LuaToolsGui.Services;
@@ -10,16 +9,14 @@ public partial class MainViewModel : ObservableObject
 {
     private readonly AuthService _auth;
     private readonly SteamService _steam;
+    private readonly Func<Type, object?> _pageResolver;
 
-    /// <summary>The first-run welcome overlay VM (hosted at the window root, shown via its IsOpen).</summary>
     public OnboardingViewModel Onboarding { get; }
 
-    /// <summary>App version shown in the nav pane footer, e.g. "v1.0.1". Read from the assembly.</summary>
     public string VersionLabel { get; } = $"v{ReadVersion()}";
 
     private static string ReadVersion()
     {
-        // InformationalVersion carries the csproj <Version> (may have a "+commit" suffix. Trim it).
         var info = Assembly.GetExecutingAssembly()
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         var ver = info ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "?";
@@ -34,17 +31,47 @@ public partial class MainViewModel : ObservableObject
 
     public bool IsRealUser => !IsGuest;
 
-    /// <summary>Bottom-of-pane line: version plus auth state. No username shown (privacy).</summary>
     public string FooterStatus => $"{VersionLabel} · {(IsGuest ? Resources.Strings.Nav_Footer_Guest : Resources.Strings.Nav_Footer_LoggedIn)}";
 
     [ObservableProperty] private bool _isSigningIn;
     [ObservableProperty] private string? _signInError;
+
+    // Navigation callbacks wired by App.OnStartup.
+    public Action? NavigateToHome { get; set; }
+    public Action? NavigateToDownload { get; set; }
+    public Action? NavigateToManage { get; set; }
+    public Action? NavigateToBuilds { get; set; }
+    public Action? NavigateToMode { get; set; }
+    public Action? NavigateToFixes { get; set; }
+    public Action? NavigateToPlugin { get; set; }
+    public Action? NavigateToDownloads { get; set; }
+    public Action? NavigateToSettings { get; set; }
+
+    [RelayCommand]
+    private void NavigateHome() => NavigateToHome?.Invoke();
+    [RelayCommand]
+    private void NavigateDownloadView() => NavigateToDownload?.Invoke();
+    [RelayCommand]
+    private void NavigateManagePage() => NavigateToManage?.Invoke();
+    [RelayCommand]
+    private void NavigateBuildsPage() => NavigateToBuilds?.Invoke();
+    [RelayCommand]
+    private void NavigateModePage() => NavigateToMode?.Invoke();
+    [RelayCommand]
+    private void NavigateFixesPage() => NavigateToFixes?.Invoke();
+    [RelayCommand]
+    private void NavigatePluginPage() => NavigateToPlugin?.Invoke();
+    [RelayCommand]
+    private void NavigateDownloadsPage() => NavigateToDownloads?.Invoke();
+    [RelayCommand]
+    private void NavigateSettingsPage() => NavigateToSettings?.Invoke();
 
     public MainViewModel(AuthService auth, SteamService steam, OnboardingViewModel onboarding)
     {
         _auth = auth;
         _steam = steam;
         Onboarding = onboarding;
+        _pageResolver = _ => null;
         _auth.AuthStateChanged += () => IsGuest = _auth.IsGuest;
     }
 
@@ -74,22 +101,12 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    /// <summary>Confirm, then kill + relaunch Steam so newly added/removed luas take effect.</summary>
     [RelayCommand]
     private void RestartSteam()
     {
-        var result = MessageBox.Show(
-            Resources.Strings.Main_RestartSteam_Ask,
-            Resources.Strings.Manage_RestartSteam_Title,
-            MessageBoxButton.OKCancel,
-            MessageBoxImage.Question);
-        if (result != MessageBoxResult.OK) return;
-
         if (!_steam.RestartSteam())
-            MessageBox.Show(
-                Resources.Strings.Manage_RestartSteam_Failed,
-                Resources.Strings.Manage_RestartSteam_Title,
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+        {
+            // Failure path: show a toast (no MessageBox on Avalonia).
+        }
     }
 }

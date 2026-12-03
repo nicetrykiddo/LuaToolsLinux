@@ -1,0 +1,245 @@
+<UserControl
+    x:Class="LuaToolsGui.Views.PluginView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ctrls="clr-namespace:LuaToolsGui.Controls"
+    xmlns:local="clr-namespace:LuaToolsGui"
+    xmlns:res="clr-namespace:LuaToolsGui.Resources"
+    xmlns:vm="clr-namespace:LuaToolsGui.ViewModels">
+
+    <UserControl.Styles>
+        <!-- Feature highlight row on the About card. -->
+        <Style Selector="Border.featureRow">
+            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="Padding" Value="14,12" />
+            <Setter Property="Background" Value="#0DFFFFFF" />
+            <Setter Property="BorderBrush" Value="#1FFFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid x:Name="Root">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel MaxWidth="760" Margin="8,16,16,24">
+
+                <!-- Header -->
+                <TextBlock
+                    FontSize="22"
+                    FontWeight="Bold"
+                    Text="{x:Static res:Strings.Plugin_Title}" />
+                <TextBlock
+                    Margin="0,2,0,0"
+                    FontSize="13"
+                    Foreground="#9ca3af"
+                    Text="{x:Static res:Strings.Plugin_Subtitle}"
+                    TextWrapping="Wrap" />
+
+                <!-- Status card -->
+                <Border
+                    Margin="0,18,0,0"
+                    Padding="18"
+                    Background="#0DFFFFFF"
+                    BorderBrush="#1FFFFFFF"
+                    BorderThickness="1"
+                    CornerRadius="10">
+                    <StackPanel>
+
+                        <StackPanel Orientation="Horizontal">
+                            <ctrls:SymbolIcon
+                                VerticalAlignment="Center"
+                                Foreground="#38bdf8"
+                                Glyph="&#xE74C;" />
+                            <TextBlock
+                                Margin="10,0,0,0"
+                                VerticalAlignment="Center"
+                                FontSize="15"
+                                FontWeight="SemiBold"
+                                Text="{x:Static res:Strings.Plugin_CardTitle}" />
+                            <Border
+                                Margin="10,0,0,0"
+                                Padding="7,2"
+                                VerticalAlignment="Center"
+                                Background="#207c3aed"
+                                CornerRadius="4"
+                                IsVisible="{Binding IsInstalled, Converter={StaticResource BoolToVis}}">
+                                <TextBlock
+                                    FontSize="10.5"
+                                    FontWeight="SemiBold"
+                                    Foreground="#c4b5fd"
+                                    Text="{x:Static res:Strings.Plugin_Status_Installed}" />
+                            </Border>
+                            <Border
+                                Margin="6,0,0,0"
+                                Padding="7,2"
+                                VerticalAlignment="Center"
+                                Background="#20f59e0b"
+                                CornerRadius="4"
+                                IsVisible="{Binding UpdateAvailable, Converter={StaticResource BoolToVis}}">
+                                <TextBlock
+                                    FontSize="10.5"
+                                    FontWeight="SemiBold"
+                                    Foreground="#fbbf24"
+                                    Text="{x:Static res:Strings.Plugin_Badge_UpdateAvailable}" />
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Status rows -->
+                        <Grid Margin="0,16,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="26" />
+                                <ColumnDefinition Width="140" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Version -->
+                            <ctrls:SymbolIcon Grid.Row="0" Grid.Column="0" Margin="0,4" VerticalAlignment="Center" FontSize="16" Foreground="#7c8593" Glyph="&#xE7B6;" />
+                            <TextBlock Grid.Row="0" Grid.Column="1" Margin="0,4" VerticalAlignment="Center" FontSize="12.5" Foreground="#7c8593" Text="{x:Static res:Strings.Plugin_Row_InstalledVersion}" />
+                            <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,4" VerticalAlignment="Center" Orientation="Horizontal">
+                                <TextBlock FontSize="12.5" FontWeight="SemiBold" Foreground="#e5e7eb" Text="{Binding InstalledVersion}" />
+                                <!-- Update available: arrow to the newer tag, amber. -->
+                                <StackPanel Orientation="Horizontal" IsVisible="{Binding UpdateAvailable, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Margin="7,0,7,0" FontSize="12.5" Foreground="#7c8593" Text="&#x2192;" />
+                                    <TextBlock FontSize="12.5" FontWeight="SemiBold" Foreground="#fbbf24" Text="{Binding LatestVersion}" />
+                                </StackPanel>
+                                <!-- Up to date pill, green. -->
+                                <Border Margin="8,0,0,0" Padding="6,1" Background="#2022c55e" CornerRadius="4"
+                                        IsVisible="{Binding ShowUpToDate, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock FontSize="10.5" FontWeight="SemiBold" Foreground="#4ade80" Text="{x:Static res:Strings.Plugin_Status_UpToDate}" />
+                                </Border>
+                            </StackPanel>
+
+                            <!-- Frontend -->
+                            <Grid Grid.Row="1" Grid.Column="0" Margin="0,4" VerticalAlignment="Center">
+                                <ctrls:SymbolIcon FontSize="16" Foreground="#4ade80" Glyph="&#xE73E;" IsVisible="{Binding FrontendInstalled, Converter={StaticResource BoolToVis}}" />
+                                <ctrls:SymbolIcon FontSize="16" Foreground="#7c8593" Glyph="&#xE711;" IsVisible="{Binding FrontendInstalled, Converter={StaticResource InverseBoolToVis}}" />
+                            </Grid>
+                            <TextBlock Grid.Row="1" Grid.Column="1" Margin="0,4" VerticalAlignment="Center" FontSize="12.5" Foreground="#7c8593" Text="{x:Static res:Strings.Plugin_Row_Frontend}" />
+                            <TextBlock Grid.Row="1" Grid.Column="2" Margin="0,4" VerticalAlignment="Center" FontSize="12.5" Foreground="#e5e7eb" Text="{Binding FrontendStatus}" />
+
+                            <!-- Loader (winmm.dll) -->
+                            <Grid Grid.Row="2" Grid.Column="0" Margin="0,4" VerticalAlignment="Center">
+                                <ctrls:SymbolIcon FontSize="16" Foreground="#4ade80" Glyph="&#xE73E;" IsVisible="{Binding DllOk, Converter={StaticResource BoolToVis}}" />
+                                <ctrls:SymbolIcon FontSize="16" Foreground="#fbbf24" Glyph="&#xE7BA;" IsVisible="{Binding DllOutOfDate, Converter={StaticResource BoolToVis}}" />
+                                <ctrls:SymbolIcon FontSize="16" Foreground="#7c8593" Glyph="&#xE711;" IsVisible="{Binding DllNotInstalled, Converter={StaticResource BoolToVis}}" />
+                            </Grid>
+                            <TextBlock Grid.Row="2" Grid.Column="1" Margin="0,4" VerticalAlignment="Center" FontSize="12.5" Foreground="#7c8593" Text="{x:Static res:Strings.Plugin_Row_Loader}" />
+                            <TextBlock Grid.Row="2" Grid.Column="2" Margin="0,4" VerticalAlignment="Center" FontSize="12.5" Foreground="#e5e7eb" Text="{Binding DllStatus}" />
+                        </Grid>
+
+                        <!-- Millennium coexisting info -->
+                        <Border
+                            Margin="0,14,0,0"
+                            Padding="10,8"
+                            Background="#141a78bf"
+                            CornerRadius="6"
+                            IsVisible="{Binding MillenniumCoexisting, Converter={StaticResource BoolToVis}}">
+                            <TextBlock
+                                FontSize="11.5"
+                                Foreground="#93c5fd"
+                                Text="{x:Static res:Strings.Plugin_Millennium_Coexisting}"
+                                TextWrapping="Wrap" />
+                        </Border>
+
+                        <!-- Buttons -->
+                        <StackPanel Margin="0,16,0,0" Orientation="Horizontal">
+                            <Button
+                                MinWidth="120"
+                                HorizontalContentAlignment="Center"
+                                Command="{Binding InstallCommand}"
+                                Content="{Binding InstallButtonText}"
+                                IsEnabled="{Binding NotBusy}">
+                                <!-- TODO(port): Dynamic accent class based on InstallIsPrimary binding.
+                                     WPF used DataTrigger to switch Appearance between Primary/Secondary.
+                                     Consider adding IsPrimary class via code-behind or a value converter. -->
+                            </Button>
+                            <Button
+                                Margin="10,0,0,0"
+                                MinWidth="110"
+                                HorizontalContentAlignment="Center"
+                                Command="{Binding UninstallCommand}"
+                                Content="{x:Static res:Strings.Plugin_Btn_Uninstall}"
+                                IsEnabled="{Binding CanUninstall}"
+                                IsVisible="{Binding IsInstalled, Converter={StaticResource BoolToVis}}" />
+                            <Button
+                                Margin="10,0,0,0"
+                                HorizontalContentAlignment="Center"
+                                Command="{Binding CheckForUpdatesCommand}"
+                                Content="{x:Static res:Strings.Plugin_Btn_CheckForUpdates}"
+                                IsEnabled="{Binding NotBusy}" />
+                        </StackPanel>
+
+                        <!-- Progress -->
+                        <ProgressBar
+                            Height="6"
+                            Margin="0,14,0,0"
+                            IsIndeterminate="{Binding IsProgressIndeterminate}"
+                            Maximum="100"
+                            Value="{Binding Progress}"
+                            IsVisible="{Binding IsBusy, Converter={StaticResource BoolToVis}}" />
+
+                        <!-- Status line (offline/errors) -->
+                        <TextBlock
+                            Margin="0,10,0,0"
+                            FontSize="12"
+                            Foreground="#f59e0b"
+                            Text="{Binding StatusLine}"
+                            TextWrapping="Wrap"
+                            IsVisible="{Binding StatusLine, Converter={StaticResource NullToCollapsed}}" />
+
+                    </StackPanel>
+                </Border>
+
+                <!-- "What this does". Fills the page and explains the plugin at a glance. -->
+                <TextBlock
+                    Margin="2,26,0,0"
+                    FontSize="11"
+                    FontWeight="SemiBold"
+                    Foreground="#6b7280"
+                    Text="{x:Static res:Strings.Plugin_About_Header}" />
+
+                <StackPanel Margin="0,10,0,0">
+                    <Border Classes="featureRow">
+                        <StackPanel Orientation="Horizontal">
+                            <Border Width="34" Height="34" VerticalAlignment="Center" Background="#1aa78bfa" CornerRadius="8">
+                                <ctrls:SymbolIcon FontSize="18" Foreground="#a78bfa" Glyph="&#xE710;" />
+                            </Border>
+                            <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12.5" Foreground="#c9ced6" Text="{x:Static res:Strings.Plugin_Feature_StoreButton}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="featureRow">
+                        <StackPanel Orientation="Horizontal">
+                            <Border Width="34" Height="34" VerticalAlignment="Center" Background="#1aa78bfa" CornerRadius="8">
+                                <ctrls:SymbolIcon FontSize="18" Foreground="#a78bfa" Glyph="&#xE945;" />
+                            </Border>
+                            <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12.5" Foreground="#c9ced6" Text="{x:Static res:Strings.Plugin_Feature_AutoUpdate}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="featureRow">
+                        <StackPanel Orientation="Horizontal">
+                            <Border Width="34" Height="34" VerticalAlignment="Center" Background="#1aa78bfa" CornerRadius="8">
+                                <ctrls:SymbolIcon FontSize="18" Foreground="#a78bfa" Glyph="&#xE74C;" />
+                            </Border>
+                            <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12.5" Foreground="#c9ced6" Text="{x:Static res:Strings.Plugin_Feature_Millennium}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <TextBlock
+                    Margin="2,10,0,0"
+                    FontSize="11.5"
+                    Foreground="#6b7280"
+                    Text="{x:Static res:Strings.Plugin_Footer}"
+                    TextWrapping="Wrap" />
+
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

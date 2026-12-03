@@ -1,0 +1,112 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="clr-namespace:LuaToolsGui.ViewModels"
+        xmlns:views="clr-namespace:LuaToolsGui.Views"
+        xmlns:res="clr-namespace:LuaToolsGui.Resources"
+        x:Class="LuaToolsGui.MainWindow"
+        Title="LuaTools"
+        Width="1080"
+        Height="720"
+        MinWidth="760"
+        MinHeight="560"
+        WindowStartupLocation="CenterScreen"
+        mc:Ignorable="d">
+
+    <Grid RowDefinitions="Auto,*" Background="Transparent">
+        <!-- Title bar spacer -->
+        <TextBlock Grid.Row="0"
+                   Height="32"
+                   Text="LuaTools"
+                   FontWeight="Bold"
+                   Margin="12,0,0,0"
+                   VerticalAlignment="Center"
+                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*">
+            <!-- Nav rail -->
+            <Border Grid.Column="0"
+                    Background="{DynamicResource LayerFillColorDefaultBrush}"
+                    MinWidth="180"
+                    Padding="4">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Spacing="2">
+                        <Button Content="{x:Static res:Strings.Nav_Home}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Margin="0,0,0,2"
+                                Command="{Binding NavigateHomeCommand}" />
+                        <Button Content="{x:Static res:Strings.Nav_Add}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Margin="0,0,0,2"
+                                Command="{Binding NavigateDownloadCommand}" />
+                        <Button Content="{x:Static res:Strings.Nav_Manage}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Margin="0,0,0,2"
+                                Command="{Binding NavigateManageCommand}" />
+                        <Button Content="{x:Static res:Strings.Nav_Builds}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Margin="0,0,0,2"
+                                Command="{Binding NavigateBuildsCommand}" />
+                        <Button Content="{x:Static res:Strings.Nav_Mode}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Margin="0,0,0,2"
+                                Command="{Binding NavigateModeCommand}" />
+                        <Button Content="{x:Static res:Strings.Nav_Fixes}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Margin="0,0,0,2"
+                                Command="{Binding NavigateFixesCommand}" />
+                        <Button Content="Plugin"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Margin="0,0,0,2"
+                                Command="{Binding NavigatePluginCommand}" />
+                    </StackPanel>
+
+                    <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="0,8,0,0">
+                        <Button Content="{x:Static res:Strings.Nav_RestartSteam}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Click="RestartSteam_Click" />
+                        <Button Content="{x:Static res:Strings.Nav_Downloads}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Command="{Binding NavigateDownloadsCommand}" />
+                        <Button Content="{x:Static res:Strings.Nav_Settings}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Command="{Binding NavigateSettingsCommand}" />
+                    </StackPanel>
+
+                    <StackPanel DockPanel.Dock="Bottom" Margin="8,4,8,8" Spacing="4">
+                        <Button Content="{x:Static res:Strings.Nav_SignInDiscord}"
+                                HorizontalAlignment="Stretch"
+                                IsVisible="{Binding IsGuest}"
+                                Command="{Binding SignInCommand}" />
+                        <TextBlock Text="{Binding SignInError}"
+                                   TextWrapping="Wrap"
+                                   IsVisible="{Binding SignInError, Converter={StaticResource NullToCollapsed}}" />
+                        <TextBlock Text="{Binding FooterStatus}"
+                                   FontSize="11"
+                                   TextTrimming="CharacterEllipsis"
+                                   Foreground="#6b7280" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Content host -->
+            <Border Grid.Column="1">
+                <ContentControl x:Name="PageHost" />
+            </Border>
+        </Grid>
+
+        <!-- Onboarding overlay -->
+        <views:OnboardingView IsVisible="{Binding Onboarding.IsOpen}" />
+    </Grid>
+</Window>

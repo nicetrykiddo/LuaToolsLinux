@@ -1,0 +1,348 @@
+﻿<UserControl
+    x:Class="LuaToolsGui.Views.DownloadsView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ctrls="clr-namespace:LuaToolsGui.Controls"
+    xmlns:downloads="clr-namespace:LuaToolsGui.Services.Downloads"
+    xmlns:local="clr-namespace:LuaToolsGui"
+    xmlns:res="clr-namespace:LuaToolsGui.Resources"
+    xmlns:vm="clr-namespace:LuaToolsGui.ViewModels">
+
+    <UserControl.Resources>
+        <!--  One live queue row: cover, title/source, progress + metrics, action buttons.  -->
+        <DataTemplate x:Key="QueueItemTemplate">
+            <Border
+                Margin="0,0,0,8"
+                Padding="12"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8">
+
+                <Border.Tag>
+                    <Binding Path="DataContext" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                </Border.Tag>
+                <Border.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem
+                            Command="{Binding PlacementTarget.Tag.CopyAppIdCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                            CommandParameter="{Binding}"
+                            Header="{x:Static res:Strings.Common_CopyAppId}"
+                            IsVisible="{Binding CanCopyAppId, Converter={StaticResource BoolToVis}}" />
+                        <MenuItem
+                            Command="{Binding PlacementTarget.Tag.ShowInFolderCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                            CommandParameter="{Binding}"
+                            Header="{x:Static res:Strings.Common_ShowInFolder}"
+                            IsVisible="{Binding CanShowInFolder, Converter={StaticResource BoolToVis}}" />
+                    </ContextMenu>
+                </Border.ContextMenu>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <!--  Cover  -->
+                    <Border
+                        Width="92"
+                        Height="43"
+                        Margin="0,0,12,0"
+                        VerticalAlignment="Top"
+                        Background="{DynamicResource ControlFillColorDefaultBrush}"
+                        CornerRadius="4">
+                        <Image
+                            Source="{Binding CoverPath, Converter={StaticResource ImagePathToSource}}"
+                            Stretch="UniformToFill" />
+                    </Border>
+
+                    <StackPanel Grid.Column="1">
+                        <TextBlock
+                            FontWeight="SemiBold"
+                            Text="{Binding Title}"
+                            TextTrimming="CharacterEllipsis" />
+
+                        <StackPanel Margin="0,2,0,0" Orientation="Horizontal">
+                            <TextBlock
+                                FontSize="12"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="{Binding SubTitle}"
+                                TextTrimming="CharacterEllipsis" />
+                            <TextBlock
+                                Margin="6,0"
+                                FontSize="12"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                Text="·" />
+                            <TextBlock
+                                FontSize="12"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="{Binding StatusLabel}" />
+                        </StackPanel>
+
+                        <!--  "Action required" chip: the download is done but waiting on a confirmation.  -->
+                        <Border
+                            Margin="0,6,0,0"
+                            Padding="8,3"
+                            HorizontalAlignment="Left"
+                            Background="{DynamicResource SystemFillColorCautionBackgroundBrush}"
+                            CornerRadius="4"
+                            IsVisible="{Binding NeedsAction, Converter={StaticResource BoolToVis}}">
+                            <TextBlock
+                                FontSize="11"
+                                FontWeight="SemiBold"
+                                Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                                Text="{x:Static res:Strings.Downloads_ActionRequired}" />
+                        </Border>
+
+                        <!--  Multi-step detail, e.g. a depot job's "Depots - 3 of 12".  -->
+                        <TextBlock
+                            Margin="0,4,0,0"
+                            FontSize="11"
+                            Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                            Text="{Binding Detail}"
+                            IsVisible="{Binding HasDetail, Converter={StaticResource BoolToVis}}" />
+
+                        <ProgressBar
+                            Height="4"
+                            Margin="0,8,0,0"
+                            IsIndeterminate="{Binding IsIndeterminate}"
+                            Maximum="100"
+                            Value="{Binding Percent, Mode=OneWay}"
+                            IsVisible="{Binding ShowProgress, Converter={StaticResource BoolToVis}}" />
+
+                        <!--  Size · rate · ETA. Each hides itself when it has nothing to say.  -->
+                        <StackPanel
+                            Margin="0,5,0,0"
+                            Orientation="Horizontal"
+                            IsVisible="{Binding ShowProgress, Converter={StaticResource BoolToVis}}">
+                            <TextBlock
+                                FontSize="11"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="{Binding SizeLabel}" />
+                            <TextBlock
+                                Margin="8,0,0,0"
+                                FontSize="11"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                Text="{Binding RateLabel}" />
+                            <TextBlock
+                                Margin="8,0,0,0"
+                                FontSize="11"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                Text="{Binding EtaLabel}" />
+                        </StackPanel>
+
+                        <TextBlock
+                            Margin="0,5,0,0"
+                            FontSize="11"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Text="{Binding Message}"
+                            TextWrapping="Wrap"
+                            IsVisible="{Binding HasMessage, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+
+                    <!--  Actions. Each button shows only in the states where it means something.  -->
+                    <StackPanel
+                        Grid.Column="2"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal">
+                        <Button
+                            Command="{Binding DataContext.ReviewCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}"
+                            Content="{x:Static res:Strings.Downloads_Action_Review}"
+                            IsVisible="{Binding NeedsAction, Converter={StaticResource BoolToVis}}" />
+                        <Button
+                            Margin="4,0,0,0"
+                            Command="{Binding DataContext.PauseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}"
+                            ToolTip.Tip="{x:Static res:Strings.Downloads_Action_Pause}"
+                            IsVisible="{Binding CanPause, Converter={StaticResource BoolToVis}}" />
+                        <Button
+                            Margin="4,0,0,0"
+                            Classes="accent"
+                            Command="{Binding DataContext.ResumeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}"
+                            Content="{x:Static res:Strings.Downloads_Action_Resume}"
+                            IsVisible="{Binding CanResume, Converter={StaticResource BoolToVis}}" />
+                        <Button
+                            Margin="4,0,0,0"
+                            Command="{Binding DataContext.MoveUpCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}"
+                            ToolTip.Tip="{x:Static res:Strings.Downloads_Action_MoveUp}"
+                            IsVisible="{Binding CanReorder, Converter={StaticResource BoolToVis}}" />
+                        <Button
+                            Margin="4,0,0,0"
+                            Command="{Binding DataContext.MoveDownCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}"
+                            ToolTip.Tip="{x:Static res:Strings.Downloads_Action_MoveDown}"
+                            IsVisible="{Binding CanReorder, Converter={StaticResource BoolToVis}}" />
+                        <Button
+                            Margin="4,0,0,0"
+                            Command="{Binding DataContext.CancelCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}"
+                            Content="{x:Static res:Strings.Downloads_Action_Cancel}"
+                            IsVisible="{Binding CanCancel, Converter={StaticResource BoolToVis}}" />
+                        <Button
+                            Margin="4,0,0,0"
+                            Command="{Binding DataContext.RetryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}"
+                            Content="{x:Static res:Strings.Downloads_Action_Retry}"
+                            IsVisible="{Binding CanRetry, Converter={StaticResource BoolToVis}}" />
+                        <Button
+                            Margin="4,0,0,0"
+                            Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}"
+                            ToolTip.Tip="{x:Static res:Strings.Downloads_Action_Remove}"
+                            IsVisible="{Binding CanRemove, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <!--  One history row: compact, no progress.  -->
+        <DataTemplate x:Key="HistoryItemTemplate">
+            <!--  Transparent, not unset: a null Background isn't hit-tested, so the right-click would
+                  only register over the text rather than anywhere on the row.  -->
+            <Border Padding="10,7" Background="Transparent">
+                <Border.Tag>
+                    <Binding Path="DataContext" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                </Border.Tag>
+                <Border.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem
+                            Command="{Binding PlacementTarget.Tag.CopyHistoryAppIdCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                            CommandParameter="{Binding}"
+                            Header="{x:Static res:Strings.Common_CopyAppId}"
+                            IsVisible="{Binding CanCopyAppId, Converter={StaticResource BoolToVis}}" />
+                        <MenuItem
+                            Command="{Binding PlacementTarget.Tag.ShowHistoryInFolderCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                            CommandParameter="{Binding}"
+                            Header="{x:Static res:Strings.Common_ShowInFolder}"
+                            IsVisible="{Binding CanShowInFolder, Converter={StaticResource BoolToVis}}" />
+                    </ContextMenu>
+                </Border.ContextMenu>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock
+                                FontSize="11"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="{Binding SubTitle}" />
+                            <TextBlock
+                                Margin="6,0"
+                                FontSize="11"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                Text="·" />
+                            <TextBlock
+                                FontSize="11"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="{Binding StatusLabel}" />
+                            <TextBlock
+                                Margin="6,0,0,0"
+                                FontSize="11"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                Text="{Binding SizeLabel}" />
+                        </StackPanel>
+                    </StackPanel>
+                    <TextBlock
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        FontSize="11"
+                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                        Text="{Binding WhenLabel}" />
+                    <!--  Always visible, matching the queue rows above. Removing a history row deletes a
+                          record, never a file, so it acts immediately with no prompt.  -->
+                    <Button
+                        Grid.Column="2"
+                        Margin="10,0,0,0"
+                        Padding="6,3"
+                        VerticalAlignment="Center"
+                        Command="{Binding DataContext.RemoveHistoryEntryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}"
+                        ToolTip.Tip="{x:Static res:Strings.Downloads_Action_Remove}" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!--  Header: title + tools  -->
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                FontSize="22"
+                FontWeight="Bold"
+                Text="{x:Static res:Strings.Downloads_Title}" />
+            <!--  Fetches SteamAutoCrack (and the .NET runtime it needs) and opens its window. Their GUI
+                  takes no arguments, so nothing is passed to it — the user drives it from there.  -->
+            <Button
+                Grid.Column="1"
+                VerticalAlignment="Center"
+                Command="{Binding LaunchSteamAutoCrackCommand}"
+                Content="{x:Static res:Strings.Downloads_SteamAutoCrack}" />
+        </Grid>
+
+        <ScrollViewer
+            Grid.Row="1"
+            Margin="0,18,0,0"
+            VerticalScrollBarVisibility="Auto">
+            <!-- Right margin keeps the scrollbar in its own lane instead of sitting on the rows. -->
+            <StackPanel Margin="0,0,12,0">
+                <!--  Empty state  -->
+                <Border
+                    Padding="20"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    CornerRadius="8"
+                    IsVisible="{Binding IsEmpty, Converter={StaticResource BoolToVis}}">
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="{x:Static res:Strings.Downloads_Empty}"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap" />
+                </Border>
+
+                <!--  Queue  -->
+                <TextBlock
+                    Margin="0,0,0,10"
+                    FontSize="14"
+                    FontWeight="SemiBold"
+                    Text="{x:Static res:Strings.Downloads_Section_Active}"
+                    IsVisible="{Binding HasItems, Converter={StaticResource BoolToVis}}" />
+                <ItemsControl ItemTemplate="{StaticResource QueueItemTemplate}" ItemsSource="{Binding Queue.Items}" />
+
+                <!--  History  -->
+                <Grid Margin="0,20,0,10" IsVisible="{Binding HasHistory, Converter={StaticResource BoolToVis}}">
+                    <TextBlock
+                        FontSize="14"
+                        FontWeight="SemiBold"
+                        Text="{x:Static res:Strings.Downloads_Section_History}" />
+                    <Button
+                        HorizontalAlignment="Right"
+                        Command="{Binding ClearHistoryCommand}"
+                        Content="{x:Static res:Strings.Downloads_Action_ClearHistory}" />
+                </Grid>
+                <Border
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    CornerRadius="8"
+                    IsVisible="{Binding HasHistory, Converter={StaticResource BoolToVis}}">
+                    <ItemsControl ItemTemplate="{StaticResource HistoryItemTemplate}" ItemsSource="{Binding Queue.History}" />
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>
