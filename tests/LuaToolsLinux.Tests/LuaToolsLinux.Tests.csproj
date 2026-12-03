@@ -19,5 +19,7 @@
     <Compile Include="../../src/LuaToolsLinux/IntegrationProbe.cs" Link="IntegrationProbe.cs" />
     <Compile Include="../../src/LuaToolsLinux/DepotKeySync.cs" Link="DepotKeySync.cs" />
     <Compile Include="../../src/LuaToolsLinux/GameFixInstaller.cs" Link="GameFixInstaller.cs" />
+    <Compile Include="../../src/LuaToolsLinux/SessionStore.cs" Link="SessionStore.cs" />
+    <Compile Include="../../src/LuaToolsLinux/AuthSession.cs" Link="AuthSession.cs" />
   </ItemGroup>
 </Project>

@@ -306,4 +306,33 @@ finally
     if (Directory.Exists(fixesRoot)) Directory.Delete(fixesRoot, true);
 }
 
+
+string authRoot = Path.Combine(Path.GetTempPath(), "luatools-auth-test-" + Guid.NewGuid().ToString("N"));
+try
+{
+    var storePath = Path.Combine(authRoot, "session.json");
+    var store = new SessionStore(storePath);
+    var stored = new StoredSession(new string('a', 32), new string('b', 32),
+        DateTimeOffset.UtcNow.AddMinutes(30), "tester@example.invalid");
+    store.Save(stored);
+    Check((File.GetUnixFileMode(storePath) & (UnixFileMode.GroupRead | UnixFileMode.OtherRead)) == 0,
+        "auth session persists with private permissions");
+    using (var account = new AuthSession(store))
+        Check(account.SignedIn && account.Email == stored.Email, "auth state restored after app starts");
+    Check(File.Exists(storePath), "closing app retains login");
+    using (var account = new AuthSession(store))
+    {
+        Check(account.SignedIn, "auth session survives application restart");
+        account.SignOut();
+        Check(!account.SignedIn && !File.Exists(storePath), "sign out clears persisted login");
+    }
+    store.Save(stored);
+    File.SetUnixFileMode(storePath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead);
+    Check(store.Load() is null, "insecure token file permissions rejected");
+}
+finally
+{
+    if (Directory.Exists(authRoot)) Directory.Delete(authRoot, true);
+}
+
 Console.WriteLine("All Linux core smoke tests passed.");

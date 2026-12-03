@@ -260,9 +260,11 @@ internal sealed class GameFixInstaller(string steamRoot)
                     if (!backupRel.Equals(key + "/" + item.RelativePath + ".bak", StringComparison.Ordinal))
                         throw new InvalidDataException("Fix backup path does not match the game file.");
                     backup = Path.GetFullPath(Path.Combine(root, backupRel.Replace('/', Path.DirectorySeparatorChar)));
-                    if (!backup.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) || IsLink(backup) ||
-                        !File.Exists(backup))
-                        throw new InvalidDataException("A backup is missing or unsafe: " + backupRel);
+                    bool backupContained = backup.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+                    bool backupLinked = IsLink(backup);
+                    bool backupExists = File.Exists(backup);
+                    if (!backupContained || backupLinked || !backupExists)
+                        throw new InvalidDataException($"A backup is missing or unsafe: {backupRel}; contained={backupContained}, linked={backupLinked}, exists={backupExists}, location={backup}");
                     if (item.HashBefore is not null && BuildStore.Hash(backup) != item.HashBefore)
                         throw new InvalidDataException("A fix backup failed its hash check.");
                     if (!File.Exists(target) ||
