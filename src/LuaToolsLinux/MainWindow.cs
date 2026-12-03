@@ -178,22 +178,32 @@ internal sealed class MainWindow : Window
     private void ShowHome()
     {
         ResolveSteamRoot();
-        var panel = CreatePage("Welcome to LuaTools Linux");
-        panel.Children.Add(Text(SteamLibrary.IsSteamRoot(_steamRoot) ? $"Steam detected: {_steamRoot}" : "Steam not detected."));
-        if (_startupWarning is not null) panel.Children.Add(Text(_startupWarning));
-        var snapshot = Snapshot(panel);
+        var panel = CreatePage("Welcome to LuaTools Linux", "Your Steam library, imported files and tools at a glance.");
+        var connection = Section(panel, "Steam connection", "Detected installation and library status.");
+        connection.Children.Add(Text(SteamLibrary.IsSteamRoot(_steamRoot) ?
+            _steamRoot! : "Steam installation not detected."));
+        if (_startupWarning is not null) connection.Children.Add(Muted(_startupWarning));
+        var snapshot = Snapshot(connection);
         if (snapshot is not null)
         {
-            panel.Children.Add(Text($"{snapshot.Games.Count(g => g.IsInstalled)} installed games · {snapshot.Games.Count(g => g.HasPendingDownload)} with outstanding download bytes"));
+            var metrics = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 22 };
+            metrics.Children.Add(Text($"{snapshot.Games.Count(g => g.IsInstalled)} installed games"));
+            metrics.Children.Add(Text($"{snapshot.Games.Count(g => g.HasPendingDownload)} pending downloads"));
+            connection.Children.Add(metrics);
             if (snapshot.Games.Count == 0)
-                panel.Children.Add(Text("No local app manifests found. Games owned but not installed are listed in Steam."));
+                connection.Children.Add(Muted("No local game manifests found. Games not installed are listed in Steam."));
         }
-        panel.Children.Add(ActionButton("Refresh", ShowHome));
-        panel.Children.Add(ActionButton("Manage library", ShowLibrary));
-        panel.Children.Add(ActionButton("Imported Lua builds", () => ShowBuilds()));
-        panel.Children.Add(ActionButton("Add through Steam", ShowAdd));
-        panel.Children.Add(ActionButton("Settings", ShowSettings));
-        panel.Children.Add(ExternalButton("Open Steam library", () => SteamActions.OpenClient("library")));
+        connection.Children.Add(ActionButton("Refresh library", ShowHome));
+        var actions = Section(panel, "Quick actions", "Choose what to manage.");
+        var first = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        first.Children.Add(ActionButton("Import Lua / manifest", ShowAdd));
+        first.Children.Add(ActionButton("Manage games", ShowLibrary));
+        actions.Children.Add(first);
+        var second = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        second.Children.Add(ActionButton("Saved builds", () => ShowBuilds()));
+        second.Children.Add(ActionButton("Settings", ShowSettings));
+        actions.Children.Add(second);
+        actions.Children.Add(ExternalButton("Open Steam library", () => SteamActions.OpenClient("library")));
     }
 
     private void ShowAdd()
@@ -203,16 +213,17 @@ internal sealed class MainWindow : Window
         var input = new TextBox { Watermark = "App ID or Steam store link (optional for named imports)" };
         var autoUpdate = new CheckBox { Content = "Auto-update apps (disable manifest pinning for default Lua files)", IsChecked = ImportPreferences.ReadAutoUpdate() };
         var feedback = Text("");
-        panel.Children.Add(input);
-        panel.Children.Add(autoUpdate);
+        var game = Section(panel, "Game selection", "Enter an app ID or Steam store link to identify a specific game.");
+        game.Children.Add(input);
+        game.Children.Add(autoUpdate);
         var fastFetch = new CheckBox { Content = "Fast fetch: download the first available source after checking", IsChecked = ImportPreferences.ReadFastFetch() };
         fastFetch.IsCheckedChanged += (_, _) =>
         {
             try { ImportPreferences.SaveFastFetch(fastFetch.IsChecked == true); }
             catch (Exception ex) { AppPaths.Log(ex); _status.Text = ex.Message; }
         };
-        panel.Children.Add(fastFetch);
-        var import = new Button { Content = "Import .lua / .manifest / .zip files", HorizontalAlignment = HorizontalAlignment.Stretch };
+        game.Children.Add(fastFetch);
+        var import = Primary("Select .lua, .manifest or .zip files");
         import.Click += async (_, _) =>
         {
             import.IsEnabled = false;
@@ -253,17 +264,17 @@ internal sealed class MainWindow : Window
             }
             finally { import.IsEnabled = true; }
         };
-        panel.Children.Add(import);
-        panel.Children.Add(feedback);
+        var local = Section(panel, "Import from a file", "Files are validated before they are written into your Steam directory.");
+        local.Children.Add(import);
+        local.Children.Add(feedback);
 
-        panel.Children.Add(new TextBlock { Text = "Manifest sources", FontSize = 20, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 14, 0, 0) });
-        panel.Children.Add(Text("Check providers for a game, then download and import the selected manifest package."));
+        var online = Section(panel, "Online manifest sources", "Check available providers and import a selected package.");
         var sourceList = new StackPanel { Spacing = 8 };
         var sourceStatus = Text("");
         var checkButton = new Button { Content = "Check available sources" };
-        panel.Children.Add(checkButton);
-        panel.Children.Add(sourceList);
-        panel.Children.Add(sourceStatus);
+        online.Children.Add(checkButton);
+        online.Children.Add(sourceList);
+        online.Children.Add(sourceStatus);
         async Task DownloadSource(string id, string name)
         {
             string? staged = null;
@@ -340,11 +351,12 @@ internal sealed class MainWindow : Window
             }
             finally { checkButton.IsEnabled = true; }
         };
-        panel.Children.Add(ExternalButton("View official store page", () =>
+        var steamActions = Section(panel, "Steam actions");
+        steamActions.Children.Add(ExternalButton("View official store page", () =>
             SteamActions.OpenStore(SteamActions.ParseAppId(input.Text) ?? throw new ArgumentException("Enter an app ID."))));
-        panel.Children.Add(ExternalButton("Install through Steam", () =>
+        steamActions.Children.Add(ExternalButton("Install through Steam", () =>
             SteamActions.OpenClient("install", SteamActions.ParseAppId(input.Text) ?? throw new ArgumentException("Enter an app ID."))));
-        panel.Children.Add(ActionButton("Manage imported Lua", () => ShowBuilds()));
+        steamActions.Children.Add(ActionButton("Manage imported Lua", () => ShowBuilds()));
     }
 
     private void ShowLibrary() => ShowGames(false);
