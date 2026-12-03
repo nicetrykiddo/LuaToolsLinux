@@ -25,6 +25,10 @@ internal sealed class ArtifactImporter(string steamRoot, bool autoUpdate, BuildS
     private static readonly Regex PinLine = new(
         @"^(\s*)(setManifestid\s*\()", RegexOptions.IgnoreCase | RegexOptions.Multiline);
 
+    private static readonly Regex ActiveApp = new(
+        @"^\s*addappid\s*\(\s*(?<id>[0-9]+)(?=\s*[,\)])",
+        RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant);
+
     private const long MaxLua = 16L * 1024 * 1024;
     private const long MaxManifest = 512L * 1024 * 1024;
 
@@ -89,14 +93,16 @@ internal sealed class ArtifactImporter(string steamRoot, bool autoUpdate, BuildS
 
     private void InstallLua(string file, string id, string? buildId, bool forceLocked)
     {
+        if (new FileInfo(file).Length > MaxLua) throw new InvalidDataException("Lua exceeds size limit.");
+        var text = File.ReadAllText(file);
+        if (!ActiveApp.Matches(text).Any(m => m.Groups["id"].Value == id))
+            throw new InvalidDataException("Lua does not declare the requested app ID.");
         var live = LuaDest(id);
         if (File.Exists(live)) builds.Save(id, live, null, "Previous live build");
         if (!autoUpdate || forceLocked || buildId is not null)
             SafeFiles.CopyReplace(file, live, MaxLua);
         else
         {
-            var text = File.ReadAllText(file);
-            if (text.Length > MaxLua) throw new InvalidDataException("Lua exceeds size limit.");
             string updated = PinLine.Replace(text, m => m.Groups[1].Value + "-- " + m.Groups[2].Value);
             using var data = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(updated));
             SafeFiles.WriteReplace(data, live, MaxLua);

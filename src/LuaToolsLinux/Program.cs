@@ -39,9 +39,12 @@ public sealed class App : Application
             desktop.MainWindow = window;
             if (desktop.Args?.Contains("--smoke-test", StringComparer.Ordinal) == true)
             {
+                var appIdIndex = Array.IndexOf(desktop.Args, "--app-id");
+                var appId = appIdIndex >= 0 && appIdIndex + 1 < desktop.Args.Length
+                    ? desktop.Args[appIdIndex + 1] : null;
                 window.Opened += (_, _) => Dispatcher.UIThread.Post(() =>
                 {
-                    try { window.SmokeTest(); desktop.Shutdown(0); }
+                    try { window.SmokeTest(appId); desktop.Shutdown(0); }
                     catch (Exception ex) { AppPaths.Log(ex); desktop.Shutdown(1); }
                 });
             }

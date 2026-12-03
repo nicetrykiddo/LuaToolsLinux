@@ -24,9 +24,15 @@ internal static class AppPaths
             lock (LogLock)
             {
                 Directory.CreateDirectory(StateRoot);
+                File.SetUnixFileMode(StateRoot, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                if (File.Exists(LogFile))
+                    File.SetUnixFileMode(LogFile, UnixFileMode.UserRead | UnixFileMode.UserWrite);
                 if (File.Exists(LogFile) && new FileInfo(LogFile).Length > 1024 * 1024)
                     File.Move(LogFile, LogFile + ".previous", overwrite: true);
-                File.AppendAllText(LogFile, $"{DateTimeOffset.UtcNow:O} {ex}{Environment.NewLine}");
+                using var stream = new FileStream(LogFile, FileMode.Append, FileAccess.Write, FileShare.Read);
+                File.SetUnixFileMode(LogFile, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                using var writer = new StreamWriter(stream);
+                writer.WriteLine($"{DateTimeOffset.UtcNow:O} {ex}");
             }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)

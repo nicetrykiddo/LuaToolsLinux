@@ -968,7 +968,7 @@ internal sealed class MainWindow : Window
         advanced.Children.Add(Muted("Diagnostic log: " + AppPaths.LogFile));
     }
 
-    internal void SmokeTest()
+    internal void SmokeTest(string? appId = null)
     {
         var pages = new Dictionary<string, string>
         {
@@ -984,6 +984,22 @@ internal sealed class MainWindow : Window
                 !string.IsNullOrEmpty(_status.Text))
                 throw new InvalidOperationException($"Navigation smoke test failed: {name}: {_status.Text}");
             Console.WriteLine($"PASS: {name} navigation");
+        }
+        if (appId is not null)
+        {
+            var id = SteamActions.ParseAppId(appId) ?? throw new ArgumentException("Invalid smoke-test app ID.");
+            if (!SteamLibrary.IsSteamRoot(_steamRoot))
+                throw new InvalidOperationException("Steam installation not found for app smoke test.");
+            ShowBuilds(id);
+            if (_page.Content is not ScrollViewer { Content: StackPanel buildsPage } ||
+                buildsPage.Children.FirstOrDefault() is not TextBlock { Text: "Builds" } ||
+                new BuildStore(_steamRoot!).ActiveHash(id) is null)
+                throw new InvalidOperationException("Imported Lua is not visible for Steam app " + id);
+            Console.WriteLine($"PASS: app {id} imported Lua visible in Builds");
+            var game = SteamLibrary.ReadInstalled(_steamRoot!).Games.FirstOrDefault(g => g.AppId == id);
+            Console.WriteLine(game is { IsInstalled: true }
+                ? $"INFO: app {id} has an installed Steam game folder"
+                : $"INFO: app {id} has no installed Steam game folder");
         }
         ShowHome();
     }

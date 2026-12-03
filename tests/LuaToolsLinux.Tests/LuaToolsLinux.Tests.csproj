@@ -6,6 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../src/LuaToolsLinux/LinuxOnly.cs" Link="LinuxOnly.cs" />
     <Compile Include="../../src/LuaToolsLinux/AppPaths.cs" Link="AppPaths.cs" />
     <Compile Include="../../src/LuaToolsLinux/LocalSettings.cs" Link="LocalSettings.cs" />
     <Compile Include="../../src/LuaToolsLinux/Vdf.cs" Link="Vdf.cs" />
@@ -21,5 +22,6 @@
     <Compile Include="../../src/LuaToolsLinux/GameFixInstaller.cs" Link="GameFixInstaller.cs" />
     <Compile Include="../../src/LuaToolsLinux/SessionStore.cs" Link="SessionStore.cs" />
     <Compile Include="../../src/LuaToolsLinux/AuthSession.cs" Link="AuthSession.cs" />
+    <Compile Include="../../src/LuaToolsLinux/ManifestSourceClient.cs" Link="ManifestSourceClient.cs" />
   </ItemGroup>
 </Project>

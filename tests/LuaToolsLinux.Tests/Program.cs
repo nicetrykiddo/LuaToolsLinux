@@ -1,5 +1,46 @@
 using LuaToolsLinux;
 
+if (args is [var liveCommand, var requestedApp] && liveCommand is "--live-source" or "--live-import")
+{
+    var id = SteamActions.ParseAppId(requestedApp) ?? throw new ArgumentException("Invalid app ID.");
+    using var account = new AuthSession();
+    if (!account.SignedIn) throw new InvalidOperationException("Sign in from the Linux app first.");
+    _ = await account.ValidTokenAsync();
+    using var sources = new ManifestSourceClient(account);
+    var available = await sources.CheckSourcesAsync(id);
+    foreach (var (name, status) in available)
+        Console.WriteLine($"{name}: {status}");
+    Console.WriteLine($"PASS: authenticated session and source lookup for app {id}");
+    if (liveCommand == "--live-import")
+    {
+        var source = available.FirstOrDefault(s => s.Value.Equals("available", StringComparison.OrdinalIgnoreCase)).Key
+            ?? throw new InvalidOperationException("No available source to import.");
+        var fixture = Path.Combine(Path.GetTempPath(), "opal-tangerine-" + Guid.NewGuid().ToString("N"));
+        var steam = Path.Combine(fixture, "Steam");
+        string? staged = null;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(steam, "steamapps"));
+            File.WriteAllText(Path.Combine(steam, "steam.sh"), "");
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            staged = await sources.DownloadAsync(id, source, timeout.Token);
+            var report = new ArtifactImporter(steam, true, new BuildStore(steam, Path.Combine(fixture, "builds")))
+                .Import(staged, id);
+            if (!report.Success || !report.LuaInstalled || report.AppId != id ||
+                !File.Exists(Path.Combine(steam, "config", "stplug-in", id + ".lua")))
+                throw new InvalidDataException("Downloaded package did not import for app " + id + ". " +
+                    string.Join("; ", report.Errors));
+            Console.WriteLine($"PASS: downloaded {source} and imported app {id} into an isolated Steam fixture");
+        }
+        finally
+        {
+            if (staged is not null) File.Delete(staged);
+            if (Directory.Exists(fixture)) Directory.Delete(fixture, true);
+        }
+    }
+    return;
+}
+
 static void Check(bool condition, string message)
 {
     if (!condition) throw new Exception("FAIL: " + message);
@@ -81,6 +122,11 @@ try
     Check(Directory.GetFiles(AppPaths.ConfigRoot, "settings.json.invalid-*").Length == 1, "corrupt settings backed up");
     LocalSettings.SaveSteamPath(null);
     Check(LocalSettings.ReadSteamPath(out warning) is null && warning is null, "automatic detection setting");
+    AppPaths.Log(new IOException("log permissions check"));
+    Check(File.GetUnixFileMode(AppPaths.StateRoot) ==
+        (UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute) &&
+        File.GetUnixFileMode(AppPaths.LogFile) ==
+        (UnixFileMode.UserRead | UnixFileMode.UserWrite), "diagnostic logs stay private");
 }
 finally
 {
@@ -148,6 +194,19 @@ try
     var result = automatic.Import(zipPath);
     Check(result.Success && result.LuaInstalled && result.Manifests == 1, "zip Lua and depot manifest import");
     Check(store.List("123").Any(v => v.BuildId == "789"), "zip entry build ID preserved");
+    string badResponse = Path.Combine(artifacts, "error.zip");
+    File.WriteAllText(badResponse, "upstream error: source unavailable");
+    var beforeError = BuildStore.Hash(live);
+    Check(!automatic.Import(badResponse, "123").Success && BuildStore.Hash(live) == beforeError,
+        "successful HTTP error body cannot replace a live Lua");
+    File.WriteAllText(badResponse, "-- addappid(123)\naddappid(456)\n");
+    Check(!automatic.Import(badResponse, "123").Success && BuildStore.Hash(live) == beforeError,
+        "commented or mismatched app IDs cannot replace a live Lua");
+    string bareResponse = Path.Combine(artifacts, "2406770.zip");
+    File.WriteAllText(bareResponse, "-- generated source\naddappid(2406770)\n");
+    Check(automatic.Import(bareResponse, "2406770").Success &&
+        File.Exists(Path.Combine(steam, "config", "stplug-in", "2406770.lua")),
+        "app 2406770 bare Lua response imports into Steam fixture");
     store.RemoveLive("123");
     Check(!File.Exists(live) && store.List("123").Count >= 3, "remove live with recovery backup");
     Check(!automatic.Import(Path.Combine(artifacts, "missing.zip")).Success, "missing file handled");
