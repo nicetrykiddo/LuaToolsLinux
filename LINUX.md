@@ -1,5 +1,17 @@
 # LuaTools on Linux
 
+## Arch Linux
+
+The source package draft is in `packaging/aur`. It builds the app and pinned depot helper, installs the required runtime and Podman, and adds a `luatools-linux` desktop launcher. To build and install it locally on Arch:
+
+```sh
+cd packaging/aur
+makepkg -si
+luatools-linux
+```
+
+Once the recipe is submitted to AUR, the equivalent command will be `yay -S luatools-linux-git`. The AUR entry has not been published yet. Steam itself is optional at package-install time because users may have native Steam or Flatpak Steam. On first launch, choose the recommended SteamFlipper and plugin setup in the app. SteamFlipper's installer detects the Steam location and can build inside Podman when the host lacks a 32-bit toolchain. The package installer does not edit Steam as root.
+
 The full Avalonia client is in `src/LuaToolsGui`. It keeps the Windows client's pages for Home, Add, Manage, Builds, Depots, Mode, Fixes, Downloads, Plugin and Settings, including the download queue, build switching, fixes catalog, and translations. `src/LuaToolsLinux` remains a smaller native client and test harness.
 
 ## Build and run
