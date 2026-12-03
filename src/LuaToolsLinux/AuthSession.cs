@@ -192,7 +192,7 @@ internal sealed class AuthSession : IDisposable
 
     public void Dispose()
     {
-        SignOut();
+        accessToken = refreshToken = Email = null;
         http.Dispose();
         refreshGate.Dispose();
     }

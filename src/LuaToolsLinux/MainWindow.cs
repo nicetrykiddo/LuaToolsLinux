@@ -18,11 +18,13 @@ internal sealed class MainWindow : Window
     private string? _configuredSteamRoot;
     private string? _steamRoot;
     private string? _startupWarning;
+    private TextBlock? _currentAccountLabel;
 
     public MainWindow()
     {
         _sources = new ManifestSourceClient(_account);
         _fixes = new FixesClient(_account);
+        _account.StateChanged += UpdateAccountDisplay;
         Closed += (_, _) => { ClearPendingFixFile(); _fixes.Dispose(); _sources.Dispose(); _account.Dispose(); };
         Title = "LuaTools Linux";
         Width = 1100; Height = 720; MinWidth = 720; MinHeight = 420;
@@ -52,6 +54,12 @@ internal sealed class MainWindow : Window
         ShowHome();
     }
 
+    private void UpdateAccountDisplay()
+    {
+        if (_currentAccountLabel is not null)
+            _currentAccountLabel.Text = _account.SignedIn ? "Signed in as " + (_account.Email ?? "LuaTools user") : "Not signed in.";
+    }
+
     private Button ActionButton(string label, Action action)
     {
         var button = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -78,6 +86,7 @@ internal sealed class MainWindow : Window
     private StackPanel CreatePage(string title, string? subtitle = null)
     {
         ClearPendingFixFile();
+        _currentAccountLabel = null;
         _status.Text = "";
         var panel = new StackPanel { Margin = new Thickness(24), Spacing = 12 };
         panel.Children.Add(new TextBlock { Text = title, FontSize = 28, FontWeight = FontWeight.Bold });
@@ -766,6 +775,8 @@ internal sealed class MainWindow : Window
         var accountStatus = Text(_account.SignedIn ? "Signed in as " + (_account.Email ?? "LuaTools user") :
             "Not signed in. Sign-in is held in memory for this session.");
         panel.Children.Add(accountStatus);
+        _currentAccountLabel = accountStatus;
+        if (_account.PersistenceWarning is not null) panel.Children.Add(Text(_account.PersistenceWarning));
         var botCode = new TextBox { Watermark = "Discord /login code" };
         panel.Children.Add(botCode);
         var codeButton = new Button { Content = "Sign in with code" };
