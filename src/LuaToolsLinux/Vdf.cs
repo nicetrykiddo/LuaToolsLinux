@@ -1,6 +1,5 @@
 namespace LuaToolsLinux;
 
-// Text KeyValues parser. Preserves duplicate keys and nested objects, and never executes input.
 internal sealed class Vdf
 {
     public string? Value { get; }

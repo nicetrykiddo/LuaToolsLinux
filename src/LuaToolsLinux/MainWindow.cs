@@ -10,6 +10,8 @@ internal sealed class MainWindow : Window
 {
     private readonly ContentControl _page = new();
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 6) };
+    private readonly Dictionary<string, Button> _navigation = new(StringComparer.Ordinal);
+    private string? _configuredSteamRoot;
     private string? _steamRoot;
     private string? _startupWarning;
 
@@ -17,9 +19,8 @@ internal sealed class MainWindow : Window
     {
         Title = "LuaTools Linux";
         Width = 1100; Height = 720; MinWidth = 720; MinHeight = 420;
-        try { _steamRoot = LocalSettings.ReadSteamPath(); }
-        catch (Exception ex) { _startupWarning = $"Settings could not be read: {ex.Message}"; }
-        _steamRoot ??= SteamLibrary.Discover();
+        _configuredSteamRoot = LocalSettings.ReadSteamPath(out _startupWarning);
+        ResolveSteamRoot();
 
         var shell = new Grid { ColumnDefinitions = new ColumnDefinitions("190,*"), RowDefinitions = new RowDefinitions("*,Auto") };
         var menu = new StackPanel { Spacing = 6, Margin = new Thickness(16) };
@@ -29,8 +30,12 @@ internal sealed class MainWindow : Window
             ("Home", ShowHome), ("Add", ShowAdd), ("Manage", ShowLibrary), ("Depots", ShowDepots),
             ("Mode", ShowMode), ("Fixes", ShowFixes), ("Downloads", ShowDownloads),
             ("Plugin", ShowPlugin), ("Settings", ShowSettings)
-        }) menu.Children.Add(ActionButton(name, action));
-        menu.Children.Add(new TextBlock { Text = "Native rewrite · preview", FontSize = 12, Opacity = 0.7 });
+        })
+        {
+            var button = ActionButton(name, action);
+            _navigation.Add(name, button);
+            menu.Children.Add(button);
+        }
         Grid.SetColumn(_page, 1);
         Grid.SetRow(_status, 1);
         Grid.SetColumnSpan(_status, 2);
@@ -43,7 +48,15 @@ internal sealed class MainWindow : Window
     private Button ActionButton(string label, Action action)
     {
         var button = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Stretch };
-        button.Click += (_, _) => { try { action(); } catch (Exception ex) { _status.Text = ex.Message; } };
+        button.Click += (_, _) =>
+        {
+            try { action(); }
+            catch (Exception ex)
+            {
+                AppPaths.Log(ex);
+                _status.Text = $"Could not complete {label}: {ex.Message}";
+            }
+        };
         return button;
     }
 
@@ -65,8 +78,16 @@ internal sealed class MainWindow : Window
         return panel;
     }
 
+    private void ResolveSteamRoot()
+    {
+        _steamRoot = SteamLibrary.ResolveRoot(_configuredSteamRoot);
+    }
+
     private LibrarySnapshot? Snapshot(StackPanel panel)
     {
+        ResolveSteamRoot();
+        if (_configuredSteamRoot is not null && _configuredSteamRoot != _steamRoot)
+            panel.Children.Add(Text("Configured Steam folder is unavailable. Using automatic detection until it returns."));
         if (!SteamLibrary.IsSteamRoot(_steamRoot))
         {
             panel.Children.Add(Text("Steam installation not found. Configure it in Settings."));
@@ -80,12 +101,18 @@ internal sealed class MainWindow : Window
 
     private void ShowHome()
     {
+        ResolveSteamRoot();
         var panel = CreatePage("Welcome to LuaTools Linux");
         panel.Children.Add(Text(SteamLibrary.IsSteamRoot(_steamRoot) ? $"Steam detected: {_steamRoot}" : "Steam not detected."));
         if (_startupWarning is not null) panel.Children.Add(Text(_startupWarning));
         var snapshot = Snapshot(panel);
         if (snapshot is not null)
-            panel.Children.Add(Text($"{snapshot.Games.Count(g => g.IsInstalled)} entries with local game folders · {snapshot.Games.Count(g => g.HasPendingDownload)} with outstanding download bytes"));
+        {
+            panel.Children.Add(Text($"{snapshot.Games.Count(g => g.IsInstalled)} installed games · {snapshot.Games.Count(g => g.HasPendingDownload)} with outstanding download bytes"));
+            if (snapshot.Games.Count == 0)
+                panel.Children.Add(Text("No local app manifests found. Games owned but not installed are listed in Steam."));
+        }
+        panel.Children.Add(ActionButton("Refresh", ShowHome));
         panel.Children.Add(ActionButton("Manage library", ShowLibrary));
         panel.Children.Add(ActionButton("Add through Steam", ShowAdd));
         panel.Children.Add(ActionButton("Settings", ShowSettings));
@@ -202,9 +229,10 @@ internal sealed class MainWindow : Window
 
     private void ShowSettings()
     {
+        ResolveSteamRoot();
         var panel = CreatePage("Settings");
         panel.Children.Add(Text("Steam installation directory"));
-        var input = new TextBox { Text = _steamRoot ?? "", Watermark = "/home/user/.local/share/Steam" };
+        var input = new TextBox { Text = _configuredSteamRoot ?? _steamRoot ?? "", Watermark = "/home/user/.local/share/Steam" };
         var status = Text("");
         panel.Children.Add(input);
         var browse = new Button { Content = "Browse…" };
@@ -215,7 +243,11 @@ internal sealed class MainWindow : Window
                 var items = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Select Steam installation", AllowMultiple = false });
                 if (items.Count > 0 && items[0].TryGetLocalPath() is { } path) input.Text = path;
             }
-            catch (Exception ex) { status.Text = $"Could not open folder picker: {ex.Message}"; }
+            catch (Exception ex)
+            {
+                AppPaths.Log(ex);
+                status.Text = $"Folder picker unavailable: {ex.Message}. Enter the directory manually.";
+            }
         };
         panel.Children.Add(browse);
         panel.Children.Add(ActionButton("Save", () =>
@@ -224,17 +256,38 @@ internal sealed class MainWindow : Window
             if (!SteamLibrary.IsSteamRoot(path)) { status.Text = "Invalid root: steam.sh and steamapps must exist."; return; }
             var absolutePath = Path.GetFullPath(path!);
             LocalSettings.SaveSteamPath(absolutePath);
-            _steamRoot = absolutePath; _startupWarning = null; input.Text = absolutePath; status.Text = "Saved.";
+            _configuredSteamRoot = absolutePath; _steamRoot = absolutePath; _startupWarning = null; input.Text = absolutePath; status.Text = "Saved.";
         }));
         panel.Children.Add(ActionButton("Auto-detect", () =>
         {
             var detected = SteamLibrary.Discover();
             if (detected is null) { status.Text = "Steam not detected."; return; }
             LocalSettings.SaveSteamPath(null);
-            _steamRoot = detected; _startupWarning = null; input.Text = detected; status.Text = "Automatic Steam detection enabled.";
+            _configuredSteamRoot = null; _steamRoot = detected; _startupWarning = null; input.Text = detected; status.Text = "Automatic Steam detection enabled.";
         }));
         panel.Children.Add(status);
         panel.Children.Add(ExternalButton("Open Steam folder", () => SteamActions.OpenFolder(_steamRoot ?? "")));
         panel.Children.Add(ExternalButton("Check project releases", SteamActions.OpenReleases));
+        panel.Children.Add(Text($"Diagnostic log: {AppPaths.LogFile}"));
+    }
+
+    internal void SmokeTest()
+    {
+        var pages = new Dictionary<string, string>
+        {
+            ["Home"] = "Welcome to LuaTools Linux", ["Add"] = "Add a game", ["Manage"] = "Manage",
+            ["Depots"] = "Depots", ["Mode"] = "Mode", ["Fixes"] = "Fixes",
+            ["Downloads"] = "Downloads", ["Plugin"] = "Plugin", ["Settings"] = "Settings"
+        };
+        foreach (var (name, expected) in pages)
+        {
+            _navigation[name].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            if (_page.Content is not ScrollViewer { Content: StackPanel panel } ||
+                panel.Children.FirstOrDefault() is not TextBlock title || title.Text != expected ||
+                !string.IsNullOrEmpty(_status.Text))
+                throw new InvalidOperationException($"Navigation smoke test failed: {name}: {_status.Text}");
+            Console.WriteLine($"PASS: {name} navigation");
+        }
+        ShowHome();
     }
 }

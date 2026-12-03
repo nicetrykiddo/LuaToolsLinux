@@ -21,8 +21,7 @@ internal static class SteamLibrary
 
     public static string? Discover()
     {
-        var data = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
-        if (string.IsNullOrWhiteSpace(data)) data = Path.Combine(Home, ".local", "share");
+        var data = AppPaths.DataRoot;
         string[] candidates =
         {
             Path.Combine(data, "Steam"), Path.Combine(Home, ".steam", "root"),
@@ -37,9 +36,24 @@ internal static class SteamLibrary
     private static ulong Number(string? value) => ulong.TryParse(value, out var n) ? n : 0;
     private static Vdf Read(string path)
     {
-        if (new FileInfo(path).Length > 32 * 1024 * 1024) throw new FormatException("Metadata file exceeds 32 MiB.");
-        return Vdf.Parse(File.ReadAllText(path));
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                if (stream.Length > 32 * 1024 * 1024) throw new FormatException("Metadata file exceeds 32 MiB.");
+                using var reader = new StreamReader(stream);
+                return Vdf.Parse(reader.ReadToEnd());
+            }
+            catch (Exception ex) when (attempt < 2 && (ex is IOException or FormatException))
+            {
+                Thread.Sleep(40 * (attempt + 1));
+            }
+        }
     }
+
+    public static string? ResolveRoot(string? configured) =>
+        IsSteamRoot(configured) ? configured : Discover();
 
     public static bool IsAppId(string? value) =>
         !string.IsNullOrEmpty(value) && value.All(char.IsAsciiDigit) && uint.TryParse(value, out uint id) && id > 0;

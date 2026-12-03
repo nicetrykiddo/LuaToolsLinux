@@ -26,7 +26,11 @@ internal static class SteamActions
             "install" or "run" or "validate" or "uninstall" when SteamLibrary.IsAppId(appId) => $"steam://{action}/{appId}",
             _ => throw new ArgumentException("Unsupported Steam action or invalid app ID.")
         };
-        Open(uri);
+        try { Open(uri); }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            Start("steam", uri);
+        }
     }
 
     public static void OpenStore(string id)
@@ -45,9 +49,14 @@ internal static class SteamActions
 
     private static void Open(string target)
     {
-        var start = new ProcessStartInfo("xdg-open") { UseShellExecute = false };
-        start.ArgumentList.Add(target);
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not launch xdg-open.");
+        Start("xdg-open", target);
+    }
+
+    private static void Start(string executable, string argument)
+    {
+        var start = new ProcessStartInfo(executable) { UseShellExecute = false };
+        start.ArgumentList.Add(argument);
+        using var process = Process.Start(start) ?? throw new InvalidOperationException($"Could not launch {executable}.");
     }
 
     public static string FormatSize(ulong bytes)

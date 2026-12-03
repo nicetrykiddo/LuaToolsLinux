@@ -6,6 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../src/LuaToolsLinux/AppPaths.cs" Link="AppPaths.cs" />
+    <Compile Include="../../src/LuaToolsLinux/LocalSettings.cs" Link="LocalSettings.cs" />
     <Compile Include="../../src/LuaToolsLinux/Vdf.cs" Link="Vdf.cs" />
     <Compile Include="../../src/LuaToolsLinux/SteamLibrary.cs" Link="SteamLibrary.cs" />
     <Compile Include="../../src/LuaToolsLinux/SteamActions.cs" Link="SteamActions.cs" />

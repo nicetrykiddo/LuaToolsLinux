@@ -5,7 +5,7 @@
 
 # LuaTools
 
-> **Native Linux rewrite:** see [LINUX.md](LINUX.md) for the separate Linux project and build instructions. The original Windows application is retained below.
+> **LuaTools Linux:** [Installation, features and testing](LINUX.md). Windows upstream documentation follows.
 <p>
   <img align="right" height="250" src="https://github.com/user-attachments/assets/df083fb0-9be7-4690-9f0f-c8b0a73da881" />
 

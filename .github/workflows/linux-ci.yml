@@ -14,3 +14,13 @@ jobs:
           dotnet-version: '8.0.x'
       - run: dotnet build src/LuaToolsLinux/LuaToolsLinux.csproj --configuration Release
       - run: dotnet run --project tests/LuaToolsLinux.Tests --configuration Release
+      - name: Test GUI navigation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libice6 libsm6 libx11-6 libfontconfig1
+          export XDG_DATA_HOME="$RUNNER_TEMP/luatools-data"
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/luatools-config"
+          export XDG_STATE_HOME="$RUNNER_TEMP/luatools-state"
+          mkdir -p "$XDG_DATA_HOME/Steam/steamapps"
+          touch "$XDG_DATA_HOME/Steam/steam.sh"
+          timeout 60s xvfb-run -a dotnet run --no-build --project src/LuaToolsLinux -c Release -- --smoke-test

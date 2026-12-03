@@ -67,4 +67,26 @@ try
 }
 finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
 
+string settingsRoot = Path.Combine(Path.GetTempPath(), "luatools-settings-" + Guid.NewGuid().ToString("N"));
+var oldConfig = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+var oldState = Environment.GetEnvironmentVariable("XDG_STATE_HOME");
+try
+{
+    Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", settingsRoot);
+    Environment.SetEnvironmentVariable("XDG_STATE_HOME", settingsRoot);
+    LocalSettings.SaveSteamPath("/tmp/Steam");
+    Check(LocalSettings.ReadSteamPath(out var warning) == "/tmp/Steam" && warning is null, "settings round trip");
+    File.WriteAllText(Path.Combine(AppPaths.ConfigRoot, "settings.json"), "{ broken");
+    Check(LocalSettings.ReadSteamPath(out warning) is null && warning is not null, "corrupt settings recovery");
+    Check(Directory.GetFiles(AppPaths.ConfigRoot, "settings.json.invalid-*").Length == 1, "corrupt settings backed up");
+    LocalSettings.SaveSteamPath(null);
+    Check(LocalSettings.ReadSteamPath(out warning) is null && warning is null, "automatic detection setting");
+}
+finally
+{
+    Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", oldConfig);
+    Environment.SetEnvironmentVariable("XDG_STATE_HOME", oldState);
+    if (Directory.Exists(settingsRoot)) Directory.Delete(settingsRoot, true);
+}
+
 Console.WriteLine("All Linux core smoke tests passed.");

@@ -2,14 +2,25 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
+using Avalonia.Threading;
 
 namespace LuaToolsLinux;
 
 internal static class Program
 {
     [STAThread]
-    public static void Main(string[] args) =>
-        AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
+    public static int Main(string[] args)
+    {
+        try
+        {
+            return AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
+        }
+        catch (Exception ex)
+        {
+            AppPaths.Log(ex);
+            return 1;
+        }
+    }
 }
 
 public sealed class App : Application
@@ -23,7 +34,18 @@ public sealed class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            desktop.MainWindow = new MainWindow();
+        {
+            var window = new MainWindow();
+            desktop.MainWindow = window;
+            if (desktop.Args?.Contains("--smoke-test", StringComparer.Ordinal) == true)
+            {
+                window.Opened += (_, _) => Dispatcher.UIThread.Post(() =>
+                {
+                    try { window.SmokeTest(); desktop.Shutdown(0); }
+                    catch (Exception ex) { AppPaths.Log(ex); desktop.Shutdown(1); }
+                });
+            }
+        }
         base.OnFrameworkInitializationCompleted();
     }
 }
