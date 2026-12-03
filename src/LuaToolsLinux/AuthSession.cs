@@ -172,11 +172,13 @@ internal sealed class AuthSession : IDisposable
             string code = Read(value, "error_code");
             if (code.Length == 0) code = Read(value, "code");
             if (code.Length > 60) code = code[..60];
+            string fields = string.Join(", ", value.EnumerateObject()
+                .Select(p => p.Name).Where(name => name.Length < 40).Take(16));
             var message = "Authentication endpoint did not return a usable session. " +
                 $"Access token: {(access.Length > 0 ? "present" : "missing")}; " +
                 $"refresh token: {(refresh.Length > 0 ? "present" : "missing")}; " +
                 (code.Length == 0 ? "" : "error code: " + code + "; ") +
-                "check the account and Supabase backend. No token contents were logged.";
+                "response fields: " + fields + ". No token values were logged.";
             throw new InvalidDataException(message);
         }
         int expires = value.TryGetProperty("expires_in", out var seconds) &&

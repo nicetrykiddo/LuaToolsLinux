@@ -27,6 +27,7 @@ internal sealed class MainWindow : Window
     private string? _steamRoot;
     private string? _startupWarning;
     private TextBlock? _currentAccountLabel;
+    private Button? _signOutButton;
 
     public MainWindow()
     {
@@ -96,6 +97,7 @@ internal sealed class MainWindow : Window
     {
         if (_currentAccountLabel is not null)
             _currentAccountLabel.Text = _account.SignedIn ? "Signed in as " + (_account.Email ?? "LuaTools user") : "Not signed in.";
+        if (_signOutButton is not null) _signOutButton.IsVisible = _account.SignedIn;
     }
 
     private Button ActionButton(string label, Action action)
@@ -145,6 +147,7 @@ internal sealed class MainWindow : Window
     {
         ClearPendingFixFile();
         _currentAccountLabel = null;
+        _signOutButton = null;
         _status.Text = "";
         var panel = new StackPanel { Margin = new Thickness(32, 28, 32, 42), Spacing = 18,
             MaxWidth = 940, HorizontalAlignment = HorizontalAlignment.Left };
@@ -884,7 +887,10 @@ internal sealed class MainWindow : Window
         };
         loginButtons.Children.Add(discordButton);
         account.Children.Add(loginButtons);
-        account.Children.Add(ActionButton("Sign out", () => { _account.SignOut(); accountStatus.Text = "Signed out."; }));
+        var signOut = ActionButton("Sign out", () => { _account.SignOut(); accountStatus.Text = "Signed out."; });
+        signOut.IsVisible = _account.SignedIn;
+        _signOutButton = signOut;
+        account.Children.Add(signOut);
 
         var imports = Section(panel, "Import preferences", "Configure how game manifests and Lua files are handled.");
         var autoUpdate = new CheckBox { Content = "Auto-update default Lua files",
