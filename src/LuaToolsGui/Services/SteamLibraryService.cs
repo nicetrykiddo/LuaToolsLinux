@@ -49,8 +49,8 @@ public partial class SteamLibraryService(SteamService steam)
                 if (!m.Success) continue;
 
                 string installDir = Unescape(m.Groups[1].Value);
-                string full = Path.Combine(library, "steamapps", "common", installDir);
-                if (Directory.Exists(full)) return full;
+                string? full = ResolveGameFolder(library, installDir);
+                if (full is not null && Directory.Exists(full)) return full;
             }
         }
         catch { /* unreadable VDF/ACF or odd path. Treat as not found */ }
@@ -94,8 +94,8 @@ public partial class SteamLibraryService(SteamService steam)
                     if (!idm.Success || !dirm.Success) continue;
                     if (!long.TryParse(idm.Groups[1].Value, out long appId)) continue;
 
-                    string full = Path.Combine(steamapps, "common", Unescape(dirm.Groups[1].Value));
-                    if (!Directory.Exists(full)) continue;
+                    string? full = ResolveGameFolder(library, Unescape(dirm.Groups[1].Value));
+                    if (full is null || !Directory.Exists(full)) continue;
 
                     var nm = NameRegex().Match(text);
                     game = new InstalledGame(appId, nm.Success ? nm.Groups[1].Value : appId.ToString(), full);
@@ -130,4 +130,19 @@ public partial class SteamLibraryService(SteamService steam)
 
     /// <summary>VDF strings escape backslashes as "\\"; collapse to a real path.</summary>
     private static string Unescape(string s) => s.Replace(@"\\", @"\");
+
+    /// <summary>Keep a malformed appmanifest from pointing fix operations outside this library.</summary>
+    internal static string? ResolveGameFolder(string library, string installDir)
+    {
+        try
+        {
+            string common = Path.GetFullPath(Path.Combine(library, "steamapps", "common"));
+            string candidate = Path.GetFullPath(Path.Combine(common, installDir));
+            var comparison = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            return candidate.StartsWith(Path.TrimEndingDirectorySeparator(common) +
+                Path.DirectorySeparatorChar, comparison) ? candidate : null;
+        }
+        catch { return null; }
+    }
 }

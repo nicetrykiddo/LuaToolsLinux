@@ -2,6 +2,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using LuaToolsGui.Platform;
+using LuaToolsGui.Services.Downloads;
 
 namespace LuaToolsGui.Services;
 
@@ -9,6 +10,56 @@ namespace LuaToolsGui.Services;
 internal static class StandaloneOverlay
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(2) };
+
+    internal sealed record GameState(long AppId, string Name, bool SteamFilesPresent,
+        bool LuaImported, int PinnedManifests, int ValidPinnedManifests, int FixRecords);
+
+    /// <summary>Read the local Steam and LuaTools state without starting the desktop app.</summary>
+    internal static GameState[] ReadGames(SteamService steam, SteamLibraryService library)
+    {
+        var installed = library.EnumerateInstalled().DistinctBy(g => g.AppId)
+            .ToDictionary(g => g.AppId);
+        var managed = new Dictionary<long, string>();
+        if (steam.StPlugInDir is { } luaDir)
+        {
+            try
+            {
+                foreach (var (appId, path) in LuaInstaller.EnumerateInstalled(luaDir))
+                    managed[appId] = path;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        return installed.Keys.Union(managed.Keys).Select(appId =>
+        {
+            installed.TryGetValue(appId, out var game);
+            int pins = 0, validPins = 0, fixRecords = 0;
+            if (managed.TryGetValue(appId, out var luaPath) &&
+                LuaFileParser.Parse(luaPath, appId) is { } lua)
+            {
+                pins = lua.ActivePins.Count;
+                if (steam.DepotCacheDir is { } cache)
+                    validPins = lua.ActivePins.Count(pin => ManifestFile.Matches(
+                        Path.Combine(cache, $"{pin.Key}_{pin.Value}.manifest"), pin.Key, pin.Value));
+            }
+            if (game is not null)
+            {
+                string dir = Path.Combine(game.InstallDir, ManifestJobFactory.FixRecordDir);
+                try
+                {
+                    if (Directory.Exists(dir))
+                        fixRecords = Directory.EnumerateFiles(dir, "*.json").Count(path =>
+                            ManifestJobFactory.ReadFixRecord(path) is { } record &&
+                            record.AppId == appId && record.Files.Count > 0);
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            return new GameState(appId, game?.Name ?? appId.ToString(), game is not null,
+                managed.ContainsKey(appId), pins, validPins, fixRecords);
+        }).OrderByDescending(g => g.LuaImported).ThenBy(g => g.Name).ToArray();
+    }
 
     internal static async Task RunAsync()
     {
@@ -34,9 +85,7 @@ internal static class StandaloneOverlay
                 {
                     using var tabs = JsonDocument.Parse(await Http.GetStringAsync(
                         $"http://127.0.0.1:{port}/json/list", stop.Token));
-                    var games = library.EnumerateInstalled()
-                        .GroupBy(g => g.AppId).Select(g => g.First())
-                        .OrderBy(g => g.Name).ToArray();
+                    var games = ReadGames(steam, library);
                     string expression = script.Replace("__LUATOOLS_GAMES_JSON__",
                         JsonSerializer.Serialize(games), StringComparison.Ordinal);
                     foreach (var tab in tabs.RootElement.EnumerateArray())

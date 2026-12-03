@@ -2,9 +2,11 @@
   const games = __LUATOOLS_GAMES_JSON__;
   const key = 'luatools-local-overlay';
   let root = document.getElementById(key);
+  if (root && root.dataset.luatoolsVersion !== '2') { root.remove(); root = null; }
   if (!root) {
     root = document.createElement('div');
     root.id = key;
+    root.dataset.luatoolsVersion = '2';
     root.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;font:14px system-ui,sans-serif;color:#eee;';
     const shadow = root.attachShadow({mode:'open'});
     const style = document.createElement('style');
@@ -17,10 +19,11 @@
       .title{font-size:16px;font-weight:650}.close{color:#c5ced7;background:none;border:0;padding:4px 8px;border-radius:4px}.close:hover{background:#354454}
       .intro{color:#aebdcc;font-size:12px;line-height:1.45;padding:12px 16px}.list{overflow:auto;padding:0 10px 12px}
       .game{padding:10px 6px;border-top:1px solid #2b3540}.name{font-weight:550}.id{color:#94a6b5;font-size:11px;margin-top:3px}.empty{color:#aebdcc;padding:18px 8px}
+      .flags{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}.flag{font-size:11px;color:#c9d6e2;background:#293747;border-radius:4px;padding:3px 6px}.flag.warn{color:#f4c78d;background:#463626}
     `;
     const panel = document.createElement('section');
     panel.className = 'panel';
-    panel.setAttribute('aria-label', 'LuaTools local Steam games');
+    panel.setAttribute('aria-label', 'LuaTools local game status');
     const top = document.createElement('div');
     top.className = 'top';
     const title = document.createElement('span');
@@ -34,7 +37,7 @@
     top.append(title, close);
     const intro = document.createElement('div');
     intro.className = 'intro';
-    intro.textContent = 'Games with files in your Steam libraries. This list does not confirm account access or a completed install.';
+    intro.textContent = 'Local Steam and LuaTools files. Steam files and an imported Lua do not confirm account access or a completed install.';
     const list = document.createElement('div');
     list.className = 'list';
     panel.append(top, intro, list);
@@ -52,7 +55,7 @@
   if (!games.length) {
     const empty = document.createElement('div');
     empty.className = 'empty';
-    empty.textContent = 'No local Steam games found.';
+    empty.textContent = 'No local Steam games or imported Lua files found.';
     list.append(empty);
   } else {
     for (const game of games) {
@@ -64,7 +67,21 @@
       const id = document.createElement('div');
       id.className = 'id';
       id.textContent = 'App ID ' + game.AppId;
-      row.append(name, id);
+      const flags = document.createElement('div');
+      flags.className = 'flags';
+      const flag = (label, warn = false) => {
+        const el = document.createElement('span');
+        el.className = 'flag' + (warn ? ' warn' : '');
+        el.textContent = label;
+        flags.append(el);
+      };
+      flag(game.LuaImported ? 'Lua imported' : 'No Lua imported', !game.LuaImported);
+      flag(game.SteamFilesPresent ? 'Steam files found' : 'No Steam install', !game.SteamFilesPresent);
+      if (game.PinnedManifests)
+        flag(`${game.ValidPinnedManifests}/${game.PinnedManifests} valid pinned manifests`,
+          game.ValidPinnedManifests !== game.PinnedManifests);
+      if (game.FixRecords) flag(`${game.FixRecords} local fix record${game.FixRecords === 1 ? '' : 's'}`);
+      row.append(name, id, flags);
       list.append(row);
     }
   }
