@@ -1,0 +1,12 @@
+[Unit]
+Description=LuaTools Steam overlay
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/luatools-linux --overlay-service
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

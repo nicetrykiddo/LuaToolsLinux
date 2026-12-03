@@ -26,10 +26,12 @@ fi
 source=("${_luatools_source}::${_luatools_url}"
         'git+https://github.com/SteamAutoCracks/DepotDownloaderMod.git#commit=906a40987751e0c3425b27f5fadf049acdb89e0e'
         'luatools-linux.desktop'
-        'luatools-linux')
+        'luatools-linux'
+        'luatools-overlay.service')
 sha256sums=('SKIP' 'SKIP'
             'bebf0545ee4798dd1a98156e97842d8606e64e138ed8120d5d3ee2d37cf2fcbd'
-            '04ed216dd004b09216c80cb664fb060325813c9eba97e7cf5e2dadb014123e09')
+            '04ed216dd004b09216c80cb664fb060325813c9eba97e7cf5e2dadb014123e09'
+            'd8c8b3136ea0ca94e9242ed84253f8f7eb964248c2301fc1c914a776bd074ad2')
 
 pkgver() {
   cd "$srcdir/$_luatools_source"
@@ -50,10 +52,11 @@ build() {
 package() {
   install -d "$pkgdir/usr/lib/luatools-linux" "$pkgdir/usr/bin" \
     "$pkgdir/usr/share/applications" "$pkgdir/usr/share/pixmaps" \
-    "$pkgdir/usr/share/licenses/$pkgname"
+    "$pkgdir/usr/share/licenses/$pkgname" "$pkgdir/usr/lib/systemd/user"
   cp -a "$srcdir/luatools-publish/." "$pkgdir/usr/lib/luatools-linux/"
   install -m755 "$srcdir/luatools-linux" "$pkgdir/usr/bin/luatools-linux"
   install -m644 "$srcdir/luatools-linux.desktop" "$pkgdir/usr/share/applications/luatools-linux.desktop"
+  install -m644 "$srcdir/luatools-overlay.service" "$pkgdir/usr/lib/systemd/user/luatools-overlay.service"
   install -m644 "$srcdir/$_luatools_source/src/LuaToolsGui/Assets/icon.png" "$pkgdir/usr/share/pixmaps/luatools-linux.png"
   install -m644 "$srcdir/$_luatools_source/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

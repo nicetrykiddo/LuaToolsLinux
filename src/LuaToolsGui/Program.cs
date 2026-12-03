@@ -12,6 +12,11 @@ public static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args.Contains("--overlay-service", StringComparer.Ordinal))
+        {
+            Services.StandaloneOverlay.RunAsync().GetAwaiter().GetResult();
+            return;
+        }
         if (args.Contains("--doctor", StringComparer.Ordinal))
         {
             Services.LinuxDoctor.Print(Console.Out);

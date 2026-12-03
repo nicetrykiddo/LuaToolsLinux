@@ -25,6 +25,16 @@ The development build requires the .NET 8 SDK. To build the depot helper as well
 
 ## First run
 
+### Steam overlay preview
+
+The repo now includes a standalone overlay process. It runs without opening the Avalonia app:
+
+```sh
+luatools-linux --overlay-service
+```
+
+On Arch, the package installs a user service. After installing the updated package, start it at login with `systemctl --user enable --now luatools-overlay.service`. The current preview lists local Steam game files in the Steam Store. It is read-only; Add, manifest downloads, cloud saves, and fixes are not implemented in this standalone overlay yet. It needs native Steam with browser debugging enabled. The desktop app remains available separately.
+
 1. Start Steam and sign in with the account you intend to use.
 2. Start `luatools-linux` from the application menu or terminal. Use **Settings** to confirm the detected Steam directory.
 3. Use **Add** to search for an app or import a supported local file. The result banner tells you whether the file download and import succeeded. **Manage** shows files managed by LuaTools; an entry there alone does not prove a Steam install will work.
