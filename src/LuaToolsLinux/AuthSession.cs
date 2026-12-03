@@ -130,7 +130,7 @@ internal sealed class AuthSession : IDisposable
         refreshToken = refresh;
         expiresAt = DateTimeOffset.UtcNow.AddSeconds(value.TryGetProperty("expires_in", out var seconds) &&
             seconds.TryGetInt32(out var amount) ? Math.Max(0, amount) : 0);
-        Email = value.TryGetProperty("user", out var user) ? Read(user, "email") : null;
+        Email = value.TryGetProperty("user", out var user) && user.ValueKind == JsonValueKind.Object ? Read(user, "email") : null;
     }
 
     public void SignOut()

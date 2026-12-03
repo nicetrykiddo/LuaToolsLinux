@@ -46,6 +46,7 @@ internal static class SteamActions
     }
 
     public static void OpenReleases() => Open("https://github.com/nicetrykiddo/LuaToolsLinux/releases");
+    public static void OpenWeb(string url) => Open(url);
 
     private static void Open(string target)
     {

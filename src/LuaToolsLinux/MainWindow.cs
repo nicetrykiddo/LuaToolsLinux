@@ -9,6 +9,8 @@ namespace LuaToolsLinux;
 internal sealed class MainWindow : Window
 {
     private readonly ContentControl _page = new();
+    private readonly AuthSession _account = new();
+    private readonly ManifestSourceClient _sources;
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 6) };
     private readonly Dictionary<string, Button> _navigation = new(StringComparer.Ordinal);
     private string? _configuredSteamRoot;
@@ -17,6 +19,8 @@ internal sealed class MainWindow : Window
 
     public MainWindow()
     {
+        _sources = new ManifestSourceClient(_account);
+        Closed += (_, _) => { _sources.Dispose(); _account.Dispose(); };
         Title = "LuaTools Linux";
         Width = 1100; Height = 720; MinWidth = 720; MinHeight = 420;
         _configuredSteamRoot = LocalSettings.ReadSteamPath(out _startupWarning);
@@ -172,6 +176,80 @@ internal sealed class MainWindow : Window
         };
         panel.Children.Add(import);
         panel.Children.Add(feedback);
+
+        panel.Children.Add(new TextBlock { Text = "Manifest sources", FontSize = 20, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 14, 0, 0) });
+        panel.Children.Add(Text("Check providers for a game, then download and import the selected manifest package."));
+        var sourceList = new StackPanel { Spacing = 8 };
+        var sourceStatus = Text("");
+        var checkButton = new Button { Content = "Check available sources" };
+        panel.Children.Add(checkButton);
+        panel.Children.Add(sourceList);
+        panel.Children.Add(sourceStatus);
+        checkButton.Click += async (_, _) =>
+        {
+            checkButton.IsEnabled = false;
+            sourceList.Children.Clear();
+            try
+            {
+                var id = SteamActions.ParseAppId(input.Text) ?? throw new ArgumentException("Enter a valid app ID or Steam URL.");
+                sourceStatus.Text = "Checking manifest sources...";
+                var sources = await _sources.CheckSourcesAsync(id);
+                sourceStatus.Text = sources.Count == 0 ? "No providers reported availability." :
+                    $"Found {sources.Count} source status entries.";
+                foreach (var (name, state) in sources.OrderBy(p => p.Key))
+                {
+                    var row = new StackPanel { Spacing = 4 };
+                    row.Children.Add(Text($"{name}: {state}"));
+                    if (state.Equals("available", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var fetch = new Button { Content = "Download and import from " + name };
+                        fetch.Click += async (_, _) =>
+                        {
+                            fetch.IsEnabled = false;
+                            string? staged = null;
+                            try
+                            {
+                                if (!_account.SignedIn)
+                                    throw new InvalidOperationException("Sign in under Settings to download manifest sources.");
+                                ResolveSteamRoot();
+                                if (!SteamLibrary.IsSteamRoot(_steamRoot))
+                                    throw new InvalidOperationException("Steam installation not found.");
+                                sourceStatus.Text = "Downloading from " + name + "...";
+                                staged = await _sources.DownloadAsync(id, name);
+                                var importer = new ArtifactImporter(_steamRoot!, autoUpdate.IsChecked == true,
+                                    new BuildStore(_steamRoot!));
+                                var report = await Task.Run(() => importer.Import(staged, id));
+                                if (report.Errors.Count > 0)
+                                    throw new InvalidDataException(string.Join("; ", report.Errors));
+                                sourceStatus.Text = $"Imported from {name}: Lua {report.LuaInstalled}, manifests {report.Manifests}. Activation depends on Linux Steam integration.";
+                            }
+                            catch (Exception ex)
+                            {
+                                AppPaths.Log(ex);
+                                sourceStatus.Text = "Manifest download/import failed: " + ex.Message;
+                            }
+                            finally
+                            {
+                                if (staged is not null)
+                                {
+                                    try { File.Delete(staged); }
+                                    catch (IOException ex) { AppPaths.Log(ex); }
+                                }
+                                fetch.IsEnabled = true;
+                            }
+                        };
+                        row.Children.Add(fetch);
+                    }
+                    sourceList.Children.Add(row);
+                }
+            }
+            catch (Exception ex)
+            {
+                AppPaths.Log(ex);
+                sourceStatus.Text = "Could not check sources: " + ex.Message;
+            }
+            finally { checkButton.IsEnabled = true; }
+        };
         panel.Children.Add(ExternalButton("View official store page", () =>
             SteamActions.OpenStore(SteamActions.ParseAppId(input.Text) ?? throw new ArgumentException("Enter an app ID."))));
         panel.Children.Add(ExternalButton("Install through Steam", () =>
@@ -351,6 +429,54 @@ internal sealed class MainWindow : Window
     {
         ResolveSteamRoot();
         var panel = CreatePage("Settings");
+        panel.Children.Add(new TextBlock { Text = "LuaTools account", FontSize = 20, FontWeight = FontWeight.Bold });
+        var accountStatus = Text(_account.SignedIn ? "Signed in as " + (_account.Email ?? "LuaTools user") :
+            "Not signed in. Sign-in is held in memory for this session.");
+        panel.Children.Add(accountStatus);
+        var botCode = new TextBox { Watermark = "Discord /login code" };
+        panel.Children.Add(botCode);
+        var codeButton = new Button { Content = "Sign in with code" };
+        codeButton.Click += async (_, _) =>
+        {
+            codeButton.IsEnabled = false;
+            try
+            {
+                accountStatus.Text = "Signing in...";
+                await _account.SignInWithCodeAsync(botCode.Text ?? "");
+                botCode.Text = "";
+                accountStatus.Text = "Signed in as " + (_account.Email ?? "LuaTools user");
+            }
+            catch (Exception ex)
+            {
+                AppPaths.Log(ex);
+                accountStatus.Text = "Sign-in failed: " + ex.Message;
+            }
+            finally { codeButton.IsEnabled = true; }
+        };
+        panel.Children.Add(codeButton);
+        var discordButton = new Button { Content = "Sign in with Discord" };
+        discordButton.Click += async (_, _) =>
+        {
+            discordButton.IsEnabled = false;
+            try
+            {
+                accountStatus.Text = "Finish sign-in in your browser...";
+                await _account.SignInWithDiscordAsync();
+                accountStatus.Text = "Signed in as " + (_account.Email ?? "LuaTools user");
+            }
+            catch (Exception ex)
+            {
+                AppPaths.Log(ex);
+                accountStatus.Text = "Discord sign-in failed: " + ex.Message;
+            }
+            finally { discordButton.IsEnabled = true; }
+        };
+        panel.Children.Add(discordButton);
+        panel.Children.Add(ActionButton("Sign out", () =>
+        {
+            _account.SignOut();
+            accountStatus.Text = "Signed out.";
+        }));
         panel.Children.Add(Text("LuaTools import preferences"));
         var autoUpdate = new CheckBox { Content = "Auto-update default Lua files", IsChecked = ImportPreferences.ReadAutoUpdate() };
         autoUpdate.IsCheckedChanged += (_, _) =>
