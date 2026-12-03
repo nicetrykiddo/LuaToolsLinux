@@ -14,10 +14,39 @@
         WindowStartupLocation="CenterScreen"
         mc:Ignorable="d">
 
-    <Grid RowDefinitions="Auto,*" Background="Transparent">
+    <Window.Styles>
+        <Style Selector="Button.navItem">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="#D9D7E5" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,9" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.navItem:pointerover">
+            <Setter Property="Background" Value="#292634" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+        </Style>
+        <Style Selector="Button.navItem.selected">
+            <Setter Property="Background" Value="#393044" />
+            <Setter Property="Foreground" Value="#F4D9FF" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button.navAction">
+            <Setter Property="Background" Value="#24202F" />
+            <Setter Property="Foreground" Value="#E5D6F4" />
+            <Setter Property="BorderBrush" Value="#473A56" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,9" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+    </Window.Styles>
+
+    <Grid RowDefinitions="Auto,*" Background="#0F1016">
         <!-- Title bar spacer -->
         <TextBlock Grid.Row="0"
-                   Height="32"
+                   Height="40"
                    Text="LuaTools"
                    FontWeight="Bold"
                    Margin="12,0,0,0"
@@ -27,42 +56,43 @@
         <Grid Grid.Row="1" ColumnDefinitions="Auto,*">
             <!-- Nav rail -->
             <Border Grid.Column="0"
-                    Background="{DynamicResource LayerFillColorDefaultBrush}"
-                    MinWidth="180"
-                    Padding="4">
+                    Background="#181821"
+                    BorderBrush="#34313D" BorderThickness="0,0,1,0"
+                    MinWidth="190"
+                    Padding="10,12">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top" Spacing="2">
-                        <Button Content="{x:Static res:Strings.Nav_Home}"
+                        <Button x:Name="NavHome" Classes="navItem" Content="{x:Static res:Strings.Nav_Home}"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Left"
                                 Margin="0,0,0,2"
                                 Command="{Binding NavigateHomeCommand}" />
-                        <Button x:Name="NavAdd" Content="{x:Static res:Strings.Nav_Add}"
+                        <Button x:Name="NavAdd" Classes="navItem" Content="{x:Static res:Strings.Nav_Add}"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Left"
                                 Margin="0,0,0,2"
                                 Command="{Binding NavigateDownloadViewCommand}" />
-                        <Button x:Name="NavManage" Content="{x:Static res:Strings.Nav_Manage}"
+                        <Button x:Name="NavManage" Classes="navItem" Content="{x:Static res:Strings.Nav_Manage}"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Left"
                                 Margin="0,0,0,2"
                                 Command="{Binding NavigateManagePageCommand}" />
-                        <Button x:Name="NavBuilds" Content="{x:Static res:Strings.Nav_Builds}"
+                        <Button x:Name="NavBuilds" Classes="navItem" Content="{x:Static res:Strings.Nav_Builds}"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Left"
                                 Margin="0,0,0,2"
                                 Command="{Binding NavigateBuildsPageCommand}" />
-                        <Button x:Name="NavMode" Content="{x:Static res:Strings.Nav_Mode}"
+                        <Button x:Name="NavMode" Classes="navItem" Content="{x:Static res:Strings.Nav_Mode}"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Left"
                                 Margin="0,0,0,2"
                                 Command="{Binding NavigateModePageCommand}" />
-                        <Button x:Name="NavFixes" Content="{x:Static res:Strings.Nav_Fixes}"
+                        <Button x:Name="NavFixes" Classes="navItem" Content="{x:Static res:Strings.Nav_Fixes}"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Left"
                                 Margin="0,0,0,2"
                                 Command="{Binding NavigateFixesPageCommand}" />
-                        <Button x:Name="NavPlugin" Content="Plugin"
+                        <Button x:Name="NavPlugin" Classes="navItem" Content="Plugin"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Left"
                                 Margin="0,0,0,2"
@@ -70,15 +100,15 @@
                     </StackPanel>
 
                     <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="0,8,0,0">
-                        <Button Content="{x:Static res:Strings.Nav_RestartSteam}"
+                        <Button Classes="navAction" Content="{x:Static res:Strings.Nav_RestartSteam}"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Left"
                                 Click="RestartSteam_Click" />
-                        <Button x:Name="NavDownloads" Content="{x:Static res:Strings.Nav_Downloads}"
+                        <Button x:Name="NavDownloads" Classes="navItem" Content="{x:Static res:Strings.Nav_Downloads}"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Left"
                                 Command="{Binding NavigateDownloadsPageCommand}" />
-                        <Button x:Name="NavSettings" Content="{x:Static res:Strings.Nav_Settings}"
+                        <Button x:Name="NavSettings" Classes="navItem" Content="{x:Static res:Strings.Nav_Settings}"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Left"
                                 Command="{Binding NavigateSettingsPageCommand}" />

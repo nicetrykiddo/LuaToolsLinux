@@ -39,6 +39,6 @@ package() {
   cp -a "$srcdir/luatools-publish/." "$pkgdir/usr/lib/luatools-linux/"
   install -m755 "$srcdir/luatools-linux" "$pkgdir/usr/bin/luatools-linux"
   install -m644 "$srcdir/luatools-linux.desktop" "$pkgdir/usr/share/applications/luatools-linux.desktop"
-  install -m644 "$srcdir/LuaToolsLinux/src/LuaToolsGui/icon.ico" "$pkgdir/usr/share/pixmaps/luatools-linux.ico"
+  install -m644 "$srcdir/LuaToolsLinux/src/LuaToolsGui/Assets/icon.png" "$pkgdir/usr/share/pixmaps/luatools-linux.png"
   install -m644 "$srcdir/LuaToolsLinux/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

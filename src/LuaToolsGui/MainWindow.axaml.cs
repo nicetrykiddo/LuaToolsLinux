@@ -72,6 +72,8 @@ public partial class MainWindow : Window
     {
         try
         {
+            if (Environment.GetEnvironmentVariable("LUATOOLS_UI_CAPTURE") == "1")
+                await Task.Delay(5000);
             UpdateLayout();
             foreach (string name in new[] { "NavAdd", "NavManage", "NavBuilds", "NavMode",
                          "NavFixes", "NavPlugin", "NavDownloads", "NavSettings" })
@@ -216,6 +218,15 @@ public partial class MainWindow : Window
         if (host is null) return;
         var page = _services?.GetService(pageType) ?? (Control)Activator.CreateInstance(pageType)!;
         host.Content = page;
+        foreach (var (name, type) in new (string, Type)[]
+        {
+            ("NavHome", typeof(HomeView)), ("NavAdd", typeof(DownloadView)),
+            ("NavManage", typeof(ManageView)), ("NavBuilds", typeof(BuildsView)),
+            ("NavMode", typeof(ModeView)), ("NavFixes", typeof(FixesView)),
+            ("NavPlugin", typeof(PluginView)), ("NavDownloads", typeof(DownloadsView)),
+            ("NavSettings", typeof(SettingsView)),
+        })
+            this.FindControl<Button>(name)?.Classes.Set("selected", pageType == type);
     }
 
     public void NavigateToAdd() => Navigate(typeof(DownloadView));

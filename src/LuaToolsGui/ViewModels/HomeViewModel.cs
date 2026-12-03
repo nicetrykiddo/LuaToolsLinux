@@ -57,6 +57,7 @@ public partial class HomeViewModel : ObservableObject
 
     // ── Steam + account status ──────────────────────────────────────
     [ObservableProperty] private bool _steamFound;
+    [ObservableProperty] private string _steamStatusColor = "#f87171";
     [ObservableProperty] private string _steamStatus = Resources.Strings.Home_CheckingSteam;
 
     [ObservableProperty]
@@ -161,6 +162,7 @@ public partial class HomeViewModel : ObservableObject
     private void RefreshSteam()
     {
         SteamFound = _steam.IsValid;
+        SteamStatusColor = SteamFound ? "#54D49A" : "#f87171";
         SteamStatus = SteamFound
             ? string.Format(Resources.Strings.Home_SteamDetected, _steam.EffectivePath)
             : Resources.Strings.Home_SteamNotFound;
