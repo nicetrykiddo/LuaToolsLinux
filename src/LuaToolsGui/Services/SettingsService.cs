@@ -61,13 +61,19 @@ public class AppSettings
 
 public class SettingsService
 {
-    private static readonly string Dir =
-        Path.Combine(global::LuaToolsGui.Services.AppPaths.ConfigRoot, "LuaToolsGui");
-    private static readonly string FilePath = Path.Combine(Dir, "settings.json");
+    private readonly string _dir;
+    private readonly string _filePath;
 
     private AppSettings _settings = new();
 
-    public SettingsService() => Load();
+    public SettingsService() : this(AppPaths.ConfigRoot) { }
+
+    internal SettingsService(string configRoot)
+    {
+        _dir = Path.Combine(configRoot, "LuaToolsGui");
+        _filePath = Path.Combine(_dir, "settings.json");
+        Load();
+    }
 
     /// <summary>User-chosen Steam folder. Null = auto-detect from registry. Persisted only when set.</summary>
     public string? SteamPathOverride
@@ -173,16 +179,16 @@ public class SettingsService
         set { _settings.DnsMode = value; Save(); }
     }
 
-    private static readonly string TmpPath = FilePath + ".tmp";
-    private static readonly string BakPath = FilePath + ".bak";
+    private string TmpPath => _filePath + ".tmp";
+    private string BakPath => _filePath + ".bak";
 
     private void Load()
     {
         // Prefer the primary file; fall back to the last-good .bak. Crucially, NEVER silently reset a
         // corrupt-but-present file to defaults (a later Save would then overwrite it and lose real data).
         // Move it aside to .corrupt so it's preserved and can't be clobbered.
-        if (TryLoad(FilePath)) return;
-        PreserveCorrupt(FilePath);
+        if (TryLoad(_filePath)) return;
+        PreserveCorrupt(_filePath);
         if (TryLoad(BakPath)) return;
         _settings = new AppSettings();
     }
@@ -231,15 +237,16 @@ public class SettingsService
             && _settings.HubcapApiKey is null
             && _settings.StartWithWindows is null
             && _settings.MinimizeToTray is null
-            && _settings.FastFetch is null;
+            && _settings.FastFetch is null
+            && _settings.DnsMode is null;
         if (empty)
         {
-            foreach (var p in new[] { FilePath, BakPath, TmpPath })
+            foreach (var p in new[] { _filePath, BakPath, TmpPath })
                 try { if (File.Exists(p)) File.Delete(p); } catch { /* best effort */ }
             return;
         }
 
-        Directory.CreateDirectory(Dir);
+        Directory.CreateDirectory(_dir);
         string json = JsonSerializer.Serialize(_settings, new JsonSerializerOptions { WriteIndented = true });
 
         // Atomic write: fill a temp file, then rename it over the target. A crash/kill mid-write can only
@@ -247,7 +254,7 @@ public class SettingsService
         // and is therefore never left half-written. (This class of loss is exactly what a forced kill during
         // a plain WriteAllText caused.) A .bak of the last good file is kept as a second recovery source.
         File.WriteAllText(TmpPath, json);
-        try { if (File.Exists(FilePath)) File.Copy(FilePath, BakPath, overwrite: true); } catch { /* best effort */ }
-        File.Move(TmpPath, FilePath, overwrite: true);
+        try { if (File.Exists(_filePath)) File.Copy(_filePath, BakPath, overwrite: true); } catch { /* best effort */ }
+        File.Move(TmpPath, _filePath, overwrite: true);
     }
 }

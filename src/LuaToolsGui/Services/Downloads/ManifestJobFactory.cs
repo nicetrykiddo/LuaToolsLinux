@@ -542,14 +542,17 @@ public class ManifestJobFactory(
     {
         try
         {
-            bool isZip = file.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
-            var result = isZip
+            // Some providers label a ZIP as .lua (or return a bare Lua under a .zip name).
+            // The base-game path already checks the bytes; fixes need the same rule.
+            var result = IsZip(file.FilePath)
                 ? installer.InstallZip(file.FilePath, appId, forceLocked: true)
                 : installer.InstallLuaFile(file.FilePath, appId, forceLocked: true);
 
-            if (result.AnyFailed)
+            if (result.AnyFailed || (!result.LuaInstalled && result.ManifestCount == 0))
             {
-                string err = result.Error ?? Resources.Strings.Fixes_Toast_InstallFailed_Body;
+                string err = result.Error ?? (!result.LuaInstalled && result.ManifestCount == 0
+                    ? "The fix did not contain a Lua file or depot manifest for this game."
+                    : Resources.Strings.Fixes_Toast_InstallFailed_Body);
                 toast.Show(Resources.Strings.Fixes_Toast_InstallFailed, err, error: true);
                 return new JobResult(false, err);
             }
