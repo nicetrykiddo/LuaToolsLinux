@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=LuaTools
+Comment=Manage Linux Steam Lua configurations
+Exec=luatools-linux %u
+Icon=luatools-linux
+Terminal=false
+Categories=Game;Utility;
+MimeType=x-scheme-handler/luatools;
+StartupNotify=true
