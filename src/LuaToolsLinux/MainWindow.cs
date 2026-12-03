@@ -27,7 +27,7 @@ internal sealed class MainWindow : Window
         menu.Children.Add(new TextBlock { Text = "LuaTools Linux", FontSize = 20, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 0, 0, 16) });
         foreach (var (name, action) in new (string, Action)[]
         {
-            ("Home", ShowHome), ("Add", ShowAdd), ("Manage", ShowLibrary), ("Builds", ShowBuilds), ("Depots", ShowDepots),
+            ("Home", ShowHome), ("Add", ShowAdd), ("Manage", ShowLibrary), ("Builds", () => ShowBuilds()), ("Depots", ShowDepots),
             ("Mode", ShowMode), ("Fixes", ShowFixes), ("Downloads", ShowDownloads),
             ("Plugin", ShowPlugin), ("Settings", ShowSettings)
         })
@@ -114,7 +114,7 @@ internal sealed class MainWindow : Window
         }
         panel.Children.Add(ActionButton("Refresh", ShowHome));
         panel.Children.Add(ActionButton("Manage library", ShowLibrary));
-        panel.Children.Add(ActionButton("Imported Lua builds", ShowBuilds));
+        panel.Children.Add(ActionButton("Imported Lua builds", () => ShowBuilds()));
         panel.Children.Add(ActionButton("Add through Steam", ShowAdd));
         panel.Children.Add(ActionButton("Settings", ShowSettings));
         panel.Children.Add(ExternalButton("Open Steam library", () => SteamActions.OpenClient("library")));
@@ -176,7 +176,7 @@ internal sealed class MainWindow : Window
             SteamActions.OpenStore(SteamActions.ParseAppId(input.Text) ?? throw new ArgumentException("Enter an app ID."))));
         panel.Children.Add(ExternalButton("Install through Steam", () =>
             SteamActions.OpenClient("install", SteamActions.ParseAppId(input.Text) ?? throw new ArgumentException("Enter an app ID."))));
-        panel.Children.Add(ActionButton("Manage imported Lua", ShowBuilds));
+        panel.Children.Add(ActionButton("Manage imported Lua", () => ShowBuilds()));
     }
 
     private void ShowLibrary() => ShowGames(false);
