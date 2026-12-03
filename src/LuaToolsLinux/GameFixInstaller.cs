@@ -145,6 +145,7 @@ internal sealed class GameFixInstaller(string steamRoot)
         string? backupRoot = null;
         string? stageRoot = null;
         bool journalCommitted = false;
+        bool createdBackups = false;
         try
         {
             var game = GameFolder(appId);
@@ -160,6 +161,7 @@ internal sealed class GameFixInstaller(string steamRoot)
             stageRoot = Path.Combine(fixRoot, ".staging-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(stageRoot);
             Directory.CreateDirectory(backupRoot);
+            createdBackups = true;
             var record = new FixRecord
             {
                 AppId = long.Parse(appId),
@@ -221,7 +223,7 @@ internal sealed class GameFixInstaller(string steamRoot)
                 try { if (Directory.Exists(stageRoot)) Directory.Delete(stageRoot, recursive: true); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppPaths.Log(ex); }
             }
-            if (!journalCommitted && backupRoot is not null)
+            if (!journalCommitted && createdBackups && backupRoot is not null)
             {
                 try { if (Directory.Exists(backupRoot)) Directory.Delete(backupRoot, recursive: true); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppPaths.Log(ex); }
@@ -260,11 +262,9 @@ internal sealed class GameFixInstaller(string steamRoot)
                     if (!backupRel.Equals(key + "/" + item.RelativePath + ".bak", StringComparison.Ordinal))
                         throw new InvalidDataException("Fix backup path does not match the game file.");
                     backup = Path.GetFullPath(Path.Combine(root, backupRel.Replace('/', Path.DirectorySeparatorChar)));
-                    bool backupContained = backup.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal);
-                    bool backupLinked = IsLink(backup);
-                    bool backupExists = File.Exists(backup);
-                    if (!backupContained || backupLinked || !backupExists)
-                        throw new InvalidDataException($"A backup is missing or unsafe: {backupRel}; contained={backupContained}, linked={backupLinked}, exists={backupExists}, location={backup}");
+                    if (!backup.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
+                        IsLink(backup) || !File.Exists(backup))
+                        throw new InvalidDataException("A backup is missing or unsafe: " + backupRel);
                     if (item.HashBefore is not null && BuildStore.Hash(backup) != item.HashBefore)
                         throw new InvalidDataException("A fix backup failed its hash check.");
                     if (!File.Exists(target) ||
