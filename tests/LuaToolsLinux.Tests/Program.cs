@@ -193,4 +193,117 @@ finally
     if (Directory.Exists(integrationRoot)) Directory.Delete(integrationRoot, true);
 }
 
+
+string fixesRoot = Path.Combine(Path.GetTempPath(), "luatools-fixes-test-" + Guid.NewGuid().ToString("N"));
+try
+{
+    var steam = Path.Combine(fixesRoot, "Steam");
+    var game = Path.Combine(steam, "steamapps", "common", "Test Game");
+    var input = Path.Combine(fixesRoot, "files");
+    Directory.CreateDirectory(game);
+    Directory.CreateDirectory(input);
+    File.WriteAllText(Path.Combine(steam, "steam.sh"), "");
+    File.WriteAllText(Path.Combine(steam, "steamapps", "appmanifest_123.acf"), """
+        "AppState" { "appid" "123" "name" "Test Game" "installdir" "Test Game"
+          "buildid" "8" "StateFlags" "4" }
+        """);
+    var target = Path.Combine(game, "bin", "steam_api64.dll");
+    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+    File.WriteAllText(target, "original");
+    var archive = Path.Combine(input, "game-fix.zip");
+    using (var zip = System.IO.Compression.ZipFile.Open(archive, System.IO.Compression.ZipArchiveMode.Create))
+    {
+        var existing = zip.CreateEntry("bin/steam_api64.dll");
+        using (var writer = new StreamWriter(existing.Open())) writer.Write("replacement");
+        var added = zip.CreateEntry("new.txt");
+        using (var writer = new StreamWriter(added.Open())) writer.Write("added");
+    }
+    var fixes = new GameFixInstaller(steam);
+    var preview = fixes.Preview("123", "fix:1", archive);
+    Check(preview.Added == 1 && preview.Modified == 1 &&
+        preview.GamePath == Path.GetFullPath(game), "fix preview identifies correct Steam game folder");
+    Check(File.ReadAllText(target) == "original", "fix preview never changes game files");
+    var applied = fixes.Apply("123", "fix:1", archive);
+    Check(applied.Success && File.ReadAllText(target) == "replacement" &&
+        File.ReadAllText(Path.Combine(game, "new.txt")) == "added", "fix copies files to Steam game");
+    Check(fixes.IsApplied("123", "fix:1"), "fix journal identifies applied fix");
+    Check(File.ReadAllText(Path.Combine(game, ".luatools-fix", "fix_1", "bin", "steam_api64.dll.bak")) == "original",
+        "modified game binaries have per-path backups");
+    var rejectedRepeat = fixes.Apply("123", "fix:1", archive);
+    Check(!rejectedRepeat.Success && File.ReadAllText(target) == "replacement", "fix reapply blocked");
+    File.WriteAllText(target, "user-change");
+    Check(!fixes.Revert("123", "fix:1").Success &&
+        File.ReadAllText(target) == "user-change" && fixes.IsApplied("123", "fix:1"),
+        "fix revert refuses modified game files and retains journal");
+    File.WriteAllText(target, "replacement");
+    var reverted = fixes.Revert("123", "fix:1");
+    Check(reverted.Success && File.ReadAllText(target) == "original" &&
+        !File.Exists(Path.Combine(game, "new.txt")) && !fixes.IsApplied("123", "fix:1"),
+        "fix revert restores originals and removes added files");
+
+    var slip = Path.Combine(input, "slip.zip");
+    using (var zip = System.IO.Compression.ZipFile.Open(slip, System.IO.Compression.ZipArchiveMode.Create))
+    {
+        var entry = zip.CreateEntry("../escape.txt");
+        using var writer = new StreamWriter(entry.Open());
+        writer.Write("escape");
+    }
+    Check(!fixes.Apply("123", "traversal", slip).Success &&
+        !File.Exists(Path.Combine(steam, "steamapps", "escape.txt")),
+        "fix archive path traversal rejected");
+
+    var reserved = Path.Combine(input, "journal.zip");
+    using (var zip = System.IO.Compression.ZipFile.Open(reserved, System.IO.Compression.ZipArchiveMode.Create))
+    {
+        var entry = zip.CreateEntry(".luatools-fix/fake.json");
+        using var writer = new StreamWriter(entry.Open());
+        writer.Write("fake");
+    }
+    Check(!fixes.Apply("123", "reserved", reserved).Success &&
+        !File.Exists(Path.Combine(game, ".luatools-fix", "fake.json")), "fix archive cannot overwrite fix records");
+
+    var duplicate = Path.Combine(input, "duplicate.zip");
+    using (var zip = System.IO.Compression.ZipFile.Open(duplicate, System.IO.Compression.ZipArchiveMode.Create))
+    {
+        foreach (string path in new[] { "DATA/Config.ini", "data/config.INI" })
+        {
+            var entry = zip.CreateEntry(path);
+            using var writer = new StreamWriter(entry.Open());
+            writer.Write("duplicate");
+        }
+    }
+    Check(!fixes.Apply("123", "duplicate", duplicate).Success, "duplicate archive entries rejected");
+
+    var outside = Path.Combine(fixesRoot, "outside.txt");
+    File.WriteAllText(outside, "untouched");
+    var linkPath = Path.Combine(game, "linked");
+    File.CreateSymbolicLink(linkPath, outside);
+    var linkZip = Path.Combine(input, "symlink.zip");
+    using (var zip = System.IO.Compression.ZipFile.Open(linkZip, System.IO.Compression.ZipArchiveMode.Create))
+    {
+        var entry = zip.CreateEntry("linked");
+        using var writer = new StreamWriter(entry.Open());
+        writer.Write("evil");
+    }
+    Check(!fixes.Apply("123", "symlink", linkZip).Success &&
+        File.ReadAllText(outside) == "untouched", "symlink in game folder rejected");
+
+    var pinned = Path.Combine(input, "123.lua");
+    File.WriteAllText(pinned, "addappid(123)\nsetManifestid(321, \"987\")");
+    var importer = new ArtifactImporter(steam, true, new BuildStore(steam, Path.Combine(fixesRoot, "vault")));
+    Check(importer.Import(pinned, "123", forceLocked: true).Success &&
+        File.ReadAllText(Path.Combine(steam, "config", "stplug-in", "123.lua")).Contains("\nsetManifestid(321"),
+        "Fixes manifest pins preserved despite auto-update setting");
+
+    var mismatch = Path.Combine(input, "456.lua");
+    File.WriteAllText(mismatch, "addappid(456)");
+    Check(!importer.Import(mismatch, "123").Success &&
+        !File.ReadAllText(Path.Combine(steam, "config", "stplug-in", "123.lua")).Contains("addappid(456)"),
+        "mismatched app ID cannot overwrite another game's Lua");
+}
+finally
+{
+    if (Directory.Exists(fixesRoot)) Directory.Delete(fixesRoot, true);
+}
+
 Console.WriteLine("All Linux core smoke tests passed.");
