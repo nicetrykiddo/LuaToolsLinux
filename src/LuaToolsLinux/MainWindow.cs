@@ -27,7 +27,7 @@ internal sealed class MainWindow : Window
         menu.Children.Add(new TextBlock { Text = "LuaTools Linux", FontSize = 20, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 0, 0, 16) });
         foreach (var (name, action) in new (string, Action)[]
         {
-            ("Home", ShowHome), ("Add", ShowAdd), ("Manage", ShowLibrary), ("Depots", ShowDepots),
+            ("Home", ShowHome), ("Add", ShowAdd), ("Manage", ShowLibrary), ("Builds", ShowBuilds), ("Depots", ShowDepots),
             ("Mode", ShowMode), ("Fixes", ShowFixes), ("Downloads", ShowDownloads),
             ("Plugin", ShowPlugin), ("Settings", ShowSettings)
         })
@@ -114,6 +114,7 @@ internal sealed class MainWindow : Window
         }
         panel.Children.Add(ActionButton("Refresh", ShowHome));
         panel.Children.Add(ActionButton("Manage library", ShowLibrary));
+        panel.Children.Add(ActionButton("Imported Lua builds", ShowBuilds));
         panel.Children.Add(ActionButton("Add through Steam", ShowAdd));
         panel.Children.Add(ActionButton("Settings", ShowSettings));
         panel.Children.Add(ExternalButton("Open Steam library", () => SteamActions.OpenClient("library")));
@@ -121,12 +122,61 @@ internal sealed class MainWindow : Window
 
     private void ShowAdd()
     {
-        var panel = CreatePage("Add a game", "Enter an app ID, Steam store URL or SteamDB app URL. Steam handles ownership and installation.");
-        var input = new TextBox { Watermark = "App ID or app URL" };
+        ResolveSteamRoot();
+        var panel = CreatePage("Add", "Import Lua scripts, depot manifests or archive packages into the detected Steam directory.");
+        var input = new TextBox { Watermark = "App ID or Steam store link (optional for named imports)" };
+        var autoUpdate = new CheckBox { Content = "Auto-update apps (disable manifest pinning for default Lua files)", IsChecked = ImportPreferences.ReadAutoUpdate() };
+        var feedback = Text("");
         panel.Children.Add(input);
-        string GetId() => SteamActions.ParseAppId(input.Text) ?? throw new ArgumentException("Enter a valid Steam app ID or app URL.");
-        panel.Children.Add(ExternalButton("View official store page", () => SteamActions.OpenStore(GetId())));
-        panel.Children.Add(ExternalButton("Request installation in Steam", () => SteamActions.OpenClient("install", GetId())));
+        panel.Children.Add(autoUpdate);
+        var import = new Button { Content = "Import .lua / .manifest / .zip files", HorizontalAlignment = HorizontalAlignment.Stretch };
+        import.Click += async (_, _) =>
+        {
+            import.IsEnabled = false;
+            try
+            {
+                ResolveSteamRoot();
+                if (!SteamLibrary.IsSteamRoot(_steamRoot))
+                    throw new InvalidOperationException("Set a valid Steam installation directory first.");
+                var rawId = input.Text?.Trim();
+                var appId = string.IsNullOrEmpty(rawId) ? null : SteamActions.ParseAppId(rawId);
+                if (!string.IsNullOrEmpty(rawId) && appId is null)
+                    throw new ArgumentException("Enter a valid app ID or Steam link.");
+                var picked = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+                {
+                    AllowMultiple = true,
+                    Title = "Import LuaTools files",
+                    FileTypeFilter =
+                    [
+                        new FilePickerFileType("LuaTools artifacts") { Patterns = ["*.lua", "*.manifest", "*.zip"] }
+                    ]
+                });
+                var files = picked.Select(f => f.TryGetLocalPath()).Where(s => s is not null).Select(s => s!).ToArray();
+                if (files.Length == 0) return;
+                var automatic = autoUpdate.IsChecked == true;
+                var importer = new ArtifactImporter(_steamRoot!, automatic, new BuildStore(_steamRoot!));
+                var reports = await Task.Run(() => files.Select(f => importer.Import(f, appId)).ToArray());
+                feedback.Text = string.Join("\n", reports.Select(report =>
+                    $"{Path.GetFileName(report.Source)}: {(report.Success ? "Imported" : "Incomplete")}, " +
+                    $"Lua: {report.LuaInstalled}, manifests: {report.Manifests}" +
+                    (report.Errors.Count == 0 ? "" : "\n" + string.Join("\n", report.Errors))));
+                if (reports.Any(r => r.LuaInstalled))
+                    feedback.Text += "\nFiles were written to Steam. Activation depends on a compatible Linux integration.";
+            }
+            catch (Exception ex)
+            {
+                AppPaths.Log(ex);
+                feedback.Text = "Import failed: " + ex.Message;
+            }
+            finally { import.IsEnabled = true; }
+        };
+        panel.Children.Add(import);
+        panel.Children.Add(feedback);
+        panel.Children.Add(ExternalButton("View official store page", () =>
+            SteamActions.OpenStore(SteamActions.ParseAppId(input.Text) ?? throw new ArgumentException("Enter an app ID."))));
+        panel.Children.Add(ExternalButton("Install through Steam", () =>
+            SteamActions.OpenClient("install", SteamActions.ParseAppId(input.Text) ?? throw new ArgumentException("Enter an app ID."))));
+        panel.Children.Add(ActionButton("Manage imported Lua", ShowBuilds));
     }
 
     private void ShowLibrary() => ShowGames(false);
@@ -161,6 +211,14 @@ internal sealed class MainWindow : Window
         }
         search.TextChanged += (_, _) => Render();
         panel.Children.Add(search); panel.Children.Add(results); Render();
+        if (!repairs)
+        {
+            var store = new BuildStore(_steamRoot!);
+            var installed = store.LiveApps().Distinct().OrderBy(x => x).ToArray();
+            panel.Children.Add(new TextBlock { Text = $"Imported Lua files ({installed.Length})", FontSize = 20, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 14, 0, 0) });
+            foreach (var id in installed)
+                panel.Children.Add(ActionButton("App " + id + " · manage Lua", () => ShowBuilds(id)));
+        }
     }
 
     private void ShowDetails(InstalledGame game)
@@ -176,7 +234,69 @@ internal sealed class MainWindow : Window
             panel.Children.Add(ActionButton("Installed depot details", () => ShowDepotDetails(game)));
         }
         else panel.Children.Add(ExternalButton("Install via Steam", () => SteamActions.OpenClient("install", game.AppId)));
+        panel.Children.Add(ActionButton("Saved Lua builds", () => ShowBuilds(game.AppId)));
         panel.Children.Add(ActionButton("Back to Manage", ShowLibrary));
+    }
+
+    private void ShowBuilds(string? selectedAppId = null)
+    {
+        ResolveSteamRoot();
+        var panel = CreatePage("Builds", "Inspect imported Lua builds and restore a saved version.");
+        if (!SteamLibrary.IsSteamRoot(_steamRoot))
+        {
+            panel.Children.Add(ActionButton("Configure Steam", ShowSettings));
+            return;
+        }
+        var store = new BuildStore(_steamRoot!);
+        var input = new TextBox { Watermark = "App ID", Text = selectedAppId ?? "" };
+        panel.Children.Add(input);
+        panel.Children.Add(ActionButton("Load builds", () =>
+        {
+            if (!SteamLibrary.IsAppId(input.Text?.Trim()))
+                throw new ArgumentException("Enter a valid app ID.");
+            ShowBuilds(input.Text!.Trim());
+        }));
+        var apps = store.LiveApps().Concat(store.Apps()).Distinct().OrderBy(x => x).ToArray();
+        if (selectedAppId is null)
+        {
+            foreach (var app in apps)
+                panel.Children.Add(ActionButton("App " + app, () => ShowBuilds(app)));
+            if (apps.Length == 0) panel.Children.Add(Text("No imported Lua builds found."));
+            return;
+        }
+
+        string? active = store.ActiveHash(selectedAppId);
+        panel.Children.Add(Text(active is null ? "No active Lua file." : "Active hash: " + active[..16]));
+        var livePath = Path.Combine(_steamRoot!, "config", "stplug-in", selectedAppId + ".lua");
+        if (File.Exists(livePath))
+        {
+            panel.Children.Add(ExternalButton("Open installed Lua folder", () =>
+                SteamActions.OpenFolder(Path.GetDirectoryName(livePath)!)));
+            panel.Children.Add(ActionButton("Remove live Lua (keeps backup)", () =>
+            {
+                var confirmation = CreatePage("Remove imported Lua?");
+                confirmation.Children.Add(Text("App " + selectedAppId + " will be backed up before its live Lua is removed."));
+                confirmation.Children.Add(ActionButton("Confirm removal", () =>
+                {
+                    store.RemoveLive(selectedAppId);
+                    ShowBuilds(selectedAppId);
+                }));
+                confirmation.Children.Add(ActionButton("Cancel", () => ShowBuilds(selectedAppId)));
+            }));
+        }
+        foreach (var variant in store.List(selectedAppId))
+        {
+            var row = new StackPanel { Spacing = 4 };
+            row.Children.Add(Text($"{(variant.Hash == active ? "Active · " : "")}{(variant.BuildId is null ? "Default / saved" : "Build " + variant.BuildId)} · {variant.SavedAt.LocalDateTime:g} · {variant.Hash[..12]}"));
+            if (variant.Hash != active)
+                row.Children.Add(ActionButton("Activate saved build", () =>
+                {
+                    store.Activate(selectedAppId, variant.Hash);
+                    ShowBuilds(selectedAppId);
+                }));
+            panel.Children.Add(new Border { Padding = new Thickness(12), BorderBrush = Brushes.DimGray, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Child = row });
+        }
+        panel.Children.Add(ActionButton("Back to all builds", () => ShowBuilds()));
     }
 
     private void ShowDepots()
@@ -231,6 +351,14 @@ internal sealed class MainWindow : Window
     {
         ResolveSteamRoot();
         var panel = CreatePage("Settings");
+        panel.Children.Add(Text("LuaTools import preferences"));
+        var autoUpdate = new CheckBox { Content = "Auto-update default Lua files", IsChecked = ImportPreferences.ReadAutoUpdate() };
+        autoUpdate.IsCheckedChanged += (_, _) =>
+        {
+            try { ImportPreferences.SaveAutoUpdate(autoUpdate.IsChecked == true); }
+            catch (Exception ex) { AppPaths.Log(ex); _status.Text = ex.Message; }
+        };
+        panel.Children.Add(autoUpdate);
         panel.Children.Add(Text("Steam installation directory"));
         var input = new TextBox { Text = _configuredSteamRoot ?? _steamRoot ?? "", Watermark = "/home/user/.local/share/Steam" };
         var status = Text("");
@@ -275,7 +403,7 @@ internal sealed class MainWindow : Window
     {
         var pages = new Dictionary<string, string>
         {
-            ["Home"] = "Welcome to LuaTools Linux", ["Add"] = "Add a game", ["Manage"] = "Manage",
+            ["Home"] = "Welcome to LuaTools Linux", ["Add"] = "Add", ["Manage"] = "Manage", ["Builds"] = "Builds",
             ["Depots"] = "Depots", ["Mode"] = "Mode", ["Fixes"] = "Fixes",
             ["Downloads"] = "Downloads", ["Plugin"] = "Plugin", ["Settings"] = "Settings"
         };
