@@ -1,4 +1,4 @@
-<Application xmlns="https://github.com/avaloniaui"
+﻿<Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:LuaToolsGui"
              x:Class="LuaToolsGui.App"
@@ -36,6 +36,7 @@
             <local:MinHeightToVisibilityConverter x:Key="MinHeightToVis" />
             <local:FilterOptionDisplayConverter x:Key="FilterOptionDisplay" />
             <local:BoolToVisConverter x:Key="BoolToVis" />
+            <local:PageGapConverter x:Key="PageGap" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

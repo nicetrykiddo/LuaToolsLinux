@@ -8,6 +8,15 @@
     xmlns:res="clr-namespace:LuaToolsGui.Resources"
     xmlns:vm="clr-namespace:LuaToolsGui.ViewModels">
 
+    <UserControl.Styles>
+        <Style Selector="Button.queueAction">
+            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Medium" />
+        </Style>
+    </UserControl.Styles>
+
     <UserControl.Resources>
         <!--  One live queue row: cover, title/source, progress + metrics, action buttons.  -->
         <DataTemplate x:Key="QueueItemTemplate">
@@ -37,11 +46,10 @@
                     </ContextMenu>
                 </Border.ContextMenu>
 
-                <Grid>
+                <Grid RowDefinitions="Auto,Auto">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
                     <!--  Cover  -->
@@ -142,63 +150,60 @@
                     </StackPanel>
 
                     <!--  Actions. Each button shows only in the states where it means something.  -->
-                    <StackPanel
-                        Grid.Column="2"
-                        VerticalAlignment="Center"
-                        Orientation="Horizontal">
-                        <Button
+                    <WrapPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal">
+                        <Button Classes="queueAction"
+                            Margin="0,8,6,0"
                             Command="{Binding DataContext.ReviewCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                             CommandParameter="{Binding}"
                             Content="{x:Static res:Strings.Downloads_Action_Review}"
                             IsVisible="{Binding NeedsAction, Converter={StaticResource BoolToVis}}" />
-                        <Button
-                            Margin="4,0,0,0"
+                        <Button Classes="queueAction"
+                            Margin="0,8,6,0"
                             Command="{Binding DataContext.PauseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                             CommandParameter="{Binding}"
                             Content="{x:Static res:Strings.Downloads_Action_Pause}"
                             ToolTip.Tip="{x:Static res:Strings.Downloads_Action_Pause}"
                             IsVisible="{Binding CanPause, Converter={StaticResource BoolToVis}}" />
-                        <Button
-                            Margin="4,0,0,0"
-                            Classes="accent"
+                        <Button Classes="queueAction accent"
+                            Margin="0,8,6,0"
                             Command="{Binding DataContext.ResumeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                             CommandParameter="{Binding}"
                             Content="{x:Static res:Strings.Downloads_Action_Resume}"
                             IsVisible="{Binding CanResume, Converter={StaticResource BoolToVis}}" />
-                        <Button
-                            Margin="4,0,0,0"
+                        <Button Classes="queueAction"
+                            Margin="0,8,6,0"
                             Command="{Binding DataContext.MoveUpCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                             CommandParameter="{Binding}"
                             Content="{x:Static res:Strings.Downloads_Action_MoveUp}"
                             ToolTip.Tip="{x:Static res:Strings.Downloads_Action_MoveUp}"
                             IsVisible="{Binding CanReorder, Converter={StaticResource BoolToVis}}" />
-                        <Button
-                            Margin="4,0,0,0"
+                        <Button Classes="queueAction"
+                            Margin="0,8,6,0"
                             Command="{Binding DataContext.MoveDownCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                             CommandParameter="{Binding}"
                             Content="{x:Static res:Strings.Downloads_Action_MoveDown}"
                             ToolTip.Tip="{x:Static res:Strings.Downloads_Action_MoveDown}"
                             IsVisible="{Binding CanReorder, Converter={StaticResource BoolToVis}}" />
-                        <Button
-                            Margin="4,0,0,0"
+                        <Button Classes="queueAction"
+                            Margin="0,8,6,0"
                             Command="{Binding DataContext.CancelCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                             CommandParameter="{Binding}"
                             Content="{x:Static res:Strings.Downloads_Action_Cancel}"
                             IsVisible="{Binding CanCancel, Converter={StaticResource BoolToVis}}" />
-                        <Button
-                            Margin="4,0,0,0"
+                        <Button Classes="queueAction"
+                            Margin="0,8,6,0"
                             Command="{Binding DataContext.RetryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                             CommandParameter="{Binding}"
                             Content="{x:Static res:Strings.Downloads_Action_Retry}"
                             IsVisible="{Binding CanRetry, Converter={StaticResource BoolToVis}}" />
-                        <Button
-                            Margin="4,0,0,0"
+                        <Button Classes="queueAction"
+                            Margin="0,8,6,0"
                             Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                             CommandParameter="{Binding}"
                             Content="{x:Static res:Strings.Downloads_Action_Remove}"
                             ToolTip.Tip="{x:Static res:Strings.Downloads_Action_Remove}"
                             IsVisible="{Binding CanRemove, Converter={StaticResource BoolToVis}}" />
-                    </StackPanel>
+                    </WrapPanel>
                 </Grid>
             </Border>
         </DataTemplate>
@@ -207,7 +212,8 @@
         <DataTemplate x:Key="HistoryItemTemplate">
             <!--  Transparent, not unset: a null Background isn't hit-tested, so the right-click would
                   only register over the text rather than anywhere on the row.  -->
-            <Border Padding="10,7" Background="Transparent">
+            <Border Padding="12,8" Background="Transparent" BorderThickness="0,0,0,1"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
                 <Border.Tag>
                     <Binding Path="DataContext" RelativeSource="{RelativeSource AncestorType=UserControl}" />
                 </Border.Tag>
@@ -265,10 +271,11 @@
                     <Button
                         Grid.Column="2"
                         Margin="10,0,0,0"
-                        Padding="6,3"
+                        Classes="queueAction"
                         VerticalAlignment="Center"
                         Command="{Binding DataContext.RemoveHistoryEntryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                         CommandParameter="{Binding}"
+                        Content="{x:Static res:Strings.Downloads_Action_Remove}"
                         ToolTip.Tip="{x:Static res:Strings.Downloads_Action_Remove}" />
                 </Grid>
             </Border>
@@ -308,15 +315,12 @@
             <StackPanel Margin="0,0,12,0">
                 <!--  Empty state  -->
                 <Border
-                    Padding="20"
-                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                    CornerRadius="8"
+                    Padding="0,10,0,14"
                     IsVisible="{Binding IsEmpty, Converter={StaticResource BoolToVis}}">
                     <TextBlock
-                        HorizontalAlignment="Center"
+                        HorizontalAlignment="Left"
                         Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                         Text="{x:Static res:Strings.Downloads_Empty}"
-                        TextAlignment="Center"
                         TextWrapping="Wrap" />
                 </Border>
 

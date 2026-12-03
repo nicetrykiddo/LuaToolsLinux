@@ -358,25 +358,15 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Grid>
-                                <!-- Ellipsis gap (sentinel 0): non-clickable "..." -->
-                                <!-- TODO(port): Original used DataTrigger Binding="{Binding}" Value="0" to toggle
-                                     Visibility. WPF DataTrigger removed; text is always visible (harmless; the
-                                     matching page-number button is hidden for sentinel 0). -->
-                                <TextBlock
-                                    Margin="6,0"
-                                    VerticalAlignment="Center"
-                                    Foreground="#6b7280"
-                                    Text="&#x2026;" />
-                                <!-- Page-number button: hidden for ellipsis sentinel (0) -->
-                                <!-- TODO(port): Original used DataTrigger to hide button for sentinel 0 and to set
-                                     Appearance="Primary" for the current page. WPF DataTrigger removed; button is
-                                     always visible. Add class-based active-page styling if needed. -->
+                                <TextBlock Margin="6,0" VerticalAlignment="Center" Text="…"
+                                           IsVisible="{Binding Converter={StaticResource PageGap}}" />
                                 <Button
                                     Margin="2,0"
                                     Padding="8,4"
-                                    Command="{Binding DataContext.GoToPageCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    Command="{Binding DataContext.GoToPageCommand, ElementName=Root}"
                                     CommandParameter="{Binding}"
                                     Content="{Binding}"
+                                    IsVisible="{Binding Converter={StaticResource PageGap}, ConverterParameter=Number}"
                                     FontSize="13" />
                             </Grid>
                         </DataTemplate>

@@ -1,4 +1,4 @@
-<UserControl
+﻿<UserControl
     x:Class="LuaToolsGui.Views.HomeView"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -9,30 +9,18 @@
     xmlns:vm="clr-namespace:LuaToolsGui.ViewModels">
 
     <UserControl.Styles>
-        <!-- Clickable stat tile: the card look, with a hover brighten (same idiom as the recent cards). -->
         <Style Selector="Button.cardTile">
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="VerticalContentAlignment" Value="Stretch" />
-            <Setter Property="Template">
-                <ControlTemplate>
-                    <Border Padding="18,16" Background="#1D1E29" BorderBrush="#393747" BorderThickness="1" CornerRadius="12">
-                        <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
-                    </Border>
-                </ControlTemplate>
-            </Setter>
+            <Setter Property="Padding" Value="14,12" />
+            <Setter Property="CornerRadius" Value="6" />
         </Style>
-        <!-- Clickable status row: transparent, hover brighten. -->
         <Style Selector="Button.statusRow">
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Template">
-                <ControlTemplate>
-                    <Border Padding="8,7" Background="Transparent" CornerRadius="6">
-                        <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
-                    </Border>
-                </ControlTemplate>
-            </Setter>
+            <Setter Property="Padding" Value="8,7" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
         </Style>
     </UserControl.Styles>
 
@@ -49,12 +37,12 @@
             <!-- Stat tiles (clickable) -->
             <UniformGrid Margin="0,18,0,0" Columns="2" Rows="1">
                 <!-- Luas on board → Manage -->
-                <Button Margin="0,0,6,0" HorizontalAlignment="Stretch" MinHeight="96" Command="{Binding OpenManageCommand}" Classes="cardTile">
+                <Button Margin="0,0,6,0" HorizontalAlignment="Stretch" MinHeight="82" Command="{Binding OpenManageCommand}" Classes="cardTile">
                     <StackPanel>
                         <TextBlock
-                            FontSize="28"
+                            FontSize="22"
                             FontWeight="Bold"
-                            Foreground="#a78bfa"
+                            Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                             Text="{Binding GameCount}" />
                         <TextBlock
                             Margin="0,2,0,0"
@@ -65,7 +53,7 @@
                 </Button>
                 <!-- Plugin status → Plugin page (+ inline Install when not installed) -->
                 <Grid Margin="6,0,0,0">
-                    <Button HorizontalAlignment="Stretch" MinHeight="96" Command="{Binding OpenPluginCommand}" Classes="cardTile">
+                    <Button HorizontalAlignment="Stretch" MinHeight="82" Command="{Binding OpenPluginCommand}" Classes="cardTile">
                     <StackPanel Margin="0,0,0,28">
                         <TextBlock
                             FontSize="12"
@@ -134,7 +122,7 @@
                                 Margin="0,1,0,0"
                                 VerticalAlignment="Center"
                                 FontSize="16"
-                                Foreground="#a78bfa"
+                                Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                                 Glyph="&#xE77B;" />
                             <TextBlock
                                 Grid.Column="1"
@@ -159,7 +147,7 @@
                                 Margin="0,1,0,0"
                                 VerticalAlignment="Center"
                                 FontSize="16"
-                                Foreground="#a78bfa"
+                                Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                                 Glyph="&#xE713;" />
                             <TextBlock
                                 Grid.Column="1"

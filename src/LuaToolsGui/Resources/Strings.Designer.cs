@@ -284,6 +284,7 @@ public static class Strings
     public static string Fixes_Manifest => Get(nameof(Fixes_Manifest));
     public static string Fixes_Fix => Get(nameof(Fixes_Fix));
     public static string Fixes_Count => Get(nameof(Fixes_Count));
+    public static string Common_Close => Get(nameof(Common_Close));
     public static string Fixes_Err_Load => Get(nameof(Fixes_Err_Load));
     public static string Fixes_Empty_None => Get(nameof(Fixes_Empty_None));
     public static string Fixes_SignIn => Get(nameof(Fixes_SignIn));
