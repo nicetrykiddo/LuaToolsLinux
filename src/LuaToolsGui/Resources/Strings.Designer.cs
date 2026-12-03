@@ -357,6 +357,12 @@ public static class Strings
     public static string Add_Status_InstallFailed => Get(nameof(Add_Status_InstallFailed));
     public static string Add_Status_AddedManifests => Get(nameof(Add_Status_AddedManifests));
     public static string Add_Status_AddedFetch => Get(nameof(Add_Status_AddedFetch));
+    public static string Add_Steam_NotInstalled => Get(nameof(Add_Steam_NotInstalled));
+    public static string Add_Steam_NotRunning => Get(nameof(Add_Steam_NotRunning));
+    public static string Add_Steam_ManifestPending => Get(nameof(Add_Steam_ManifestPending));
+    public static string Add_Steam_InjectionFailed => Get(nameof(Add_Steam_InjectionFailed));
+    public static string Add_Steam_RefreshUnavailable => Get(nameof(Add_Steam_RefreshUnavailable));
+    public static string Add_Steam_Ready => Get(nameof(Add_Steam_Ready));
     public static string Add_FastFetch => Get(nameof(Add_FastFetch));
     public static string Add_FastFetch_Hint => Get(nameof(Add_FastFetch_Hint));
     public static string Add_FastFetch_NoSource => Get(nameof(Add_FastFetch_NoSource));

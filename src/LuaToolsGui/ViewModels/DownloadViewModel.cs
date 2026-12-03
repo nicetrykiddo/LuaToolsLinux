@@ -80,6 +80,7 @@ public partial class DownloadViewModel : ObservableObject
 {
     private static readonly HttpClient SearchImageHttp = AppHttp.Create(TimeSpan.FromSeconds(15));
     private readonly LuaToolsApiClient _api;
+    private readonly SteamService _steam;
     private readonly HubcapService _hubcap;
     private readonly SettingsService _settings;
     private readonly AuthService _auth;
@@ -276,7 +277,24 @@ public partial class DownloadViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowFeatured))]
     private string? _installStatus;
 
-    [ObservableProperty] private bool _installFailed;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InstallBannerBackground))]
+    [NotifyPropertyChangedFor(nameof(InstallBannerBorder))]
+    [NotifyPropertyChangedFor(nameof(InstallBannerIcon))]
+    private bool _installFailed;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InstallBannerBackground))]
+    [NotifyPropertyChangedFor(nameof(InstallBannerBorder))]
+    [NotifyPropertyChangedFor(nameof(InstallBannerIcon))]
+    private bool _steamIntegrationWarning;
+    [ObservableProperty] private bool _canRestartSteamForInstall;
+    private bool HasInstallWarning => InstallFailed || SteamIntegrationWarning;
+    public Avalonia.Media.IBrush InstallBannerBackground => new Avalonia.Media.SolidColorBrush(
+        Avalonia.Media.Color.Parse(HasInstallWarning ? "#19f59e0b" : "#1422c55e"));
+    public Avalonia.Media.IBrush InstallBannerBorder => new Avalonia.Media.SolidColorBrush(
+        Avalonia.Media.Color.Parse(HasInstallWarning ? "#66f59e0b" : "#4022c55e"));
+    public Avalonia.Media.IBrush InstallBannerIcon => new Avalonia.Media.SolidColorBrush(
+        Avalonia.Media.Color.Parse(HasInstallWarning ? "#f59e0b" : "#22c55e"));
     public bool HasInstallResult => InstallStatus is not null;
 
     // The appid the banner's "Reveal" opens. Captured at install time so it survives the user clearing
@@ -322,13 +340,14 @@ public partial class DownloadViewModel : ObservableObject
     /// page exposes the same toggle, and both VMs are singletons that otherwise only read it at startup.</summary>
     public void SyncFastFetch() => FastFetch = _settings.FastFetch;
 
-    public DownloadViewModel(LuaToolsApiClient api, HubcapService hubcap, SettingsService settings,
+    public DownloadViewModel(LuaToolsApiClient api, SteamService steam, HubcapService hubcap, SettingsService settings,
         AuthService auth, ToastService toast, LuaInstaller installer,
         SteamAppListCache appList, SteamAppInfoCache appInfo, SteamDepotInfo depotInfo,
         HardwareAppIdService hardware, DropInstallViewModel drop,
         DownloadQueue queue, ManifestJobFactory jobs)
     {
         _api = api;
+        _steam = steam;
         _hubcap = hubcap;
         _settings = settings;
         _auth = auth;
@@ -748,12 +767,14 @@ public partial class DownloadViewModel : ObservableObject
     private void OnManifestFinished(DownloadItem item, JobResult? result, bool needsKey)
     {
         _installedAppId = item.AppId; // the banner's "Reveal" target, even after the search is cleared
+        SteamIntegrationWarning = false;
+        CanRestartSteamForInstall = false;
 
         if (result is null)
         {
             // Cancelled, or failed before the install phase. item.Message already holds the reason.
             if (item.Status == DownloadStatus.Failed) Error = item.Message;
-            else { InstallStatus = item.Message; InstallFailed = false; }
+            else { InstallStatus = item.Message; InstallFailed = true; }
         }
         else
         {
@@ -764,10 +785,61 @@ public partial class DownloadViewModel : ObservableObject
                 InstallStatus += " " + string.Format(Resources.Strings.Add_FastFetch_Via, _fastFetchSource);
                 _fastFetchSource = null;
             }
+            if (result.Ok && OperatingSystem.IsLinux())
+                _ = CheckSteamIntegrationAsync(item.AppId);
         }
 
         // Usage just changed: Hubcap against the key's own quota, everything else against the 25/day.
         _ = needsKey ? ApplyHubcapStateAsync() : RefreshStandardUsageAsync();
+    }
+
+    private async Task CheckSteamIntegrationAsync(long appId)
+    {
+        if (!_steam.HasSteamFlipper)
+        {
+            SetSteamIntegrationNote(appId, Resources.Strings.Add_Steam_NotInstalled, warning: true);
+            return;
+        }
+
+        // The file watcher may run a moment after LuaInstaller finishes writing the Lua.
+        SteamFlipperHealth state = SteamFlipperHealth.ManifestPending;
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            state = await SteamFlipperHealthProbe.CheckAsync(appId);
+            if (state != SteamFlipperHealth.ManifestPending) break;
+            await Task.Delay(400);
+        }
+        string note = state switch
+        {
+            SteamFlipperHealth.NotRunning => Resources.Strings.Add_Steam_NotRunning,
+            SteamFlipperHealth.ManifestPending => Resources.Strings.Add_Steam_ManifestPending,
+            SteamFlipperHealth.InjectionFailed => Resources.Strings.Add_Steam_InjectionFailed,
+            SteamFlipperHealth.LibraryRefreshUnavailable => Resources.Strings.Add_Steam_RefreshUnavailable,
+            _ => Resources.Strings.Add_Steam_Ready,
+        };
+        LuaToolsGui.Platform.UiThread.Post(() => SetSteamIntegrationNote(appId, note,
+            state != SteamFlipperHealth.Ready, state == SteamFlipperHealth.LibraryRefreshUnavailable ||
+                state == SteamFlipperHealth.ManifestPending));
+    }
+
+    private void SetSteamIntegrationNote(long appId, string note, bool warning, bool canRestart = false)
+    {
+        if (_installedAppId != appId || InstallStatus is null) return;
+        SteamIntegrationWarning = warning;
+        CanRestartSteamForInstall = canRestart;
+        InstallStatus += " " + note;
+    }
+
+    [RelayCommand]
+    private async Task RestartSteamForInstall()
+    {
+        CanRestartSteamForInstall = false;
+        try
+        {
+            bool started = await Task.Run(_steam.RestartSteam);
+            if (!started) Error = _steam.LastKeySyncError ?? "Steam could not be restarted.";
+        }
+        catch (Exception ex) { Error = ex.Message; }
     }
 
     // ── Install + overwrite confirm ─────────────────────────────────

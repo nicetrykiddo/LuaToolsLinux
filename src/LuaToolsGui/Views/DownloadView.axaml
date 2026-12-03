@@ -353,8 +353,8 @@
             <Border
                 Margin="0,12,0,0"
                 Padding="12,9"
-                Background="#1422c55e"
-                BorderBrush="#4022c55e"
+                Background="{Binding InstallBannerBackground}"
+                BorderBrush="{Binding InstallBannerBorder}"
                 BorderThickness="1"
                 CornerRadius="8"
                 IsVisible="{Binding HasInstallResult, Converter={StaticResource BoolToVis}}">
@@ -364,8 +364,7 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <!-- TODO(port): conditional icon+color (CheckmarkCircle24 green vs Warning24 amber) — needs converter -->
-                    <ctrls:SymbolIcon VerticalAlignment="Center" Glyph="&#xE73E;" Foreground="#22c55e" />
+                    <ctrls:SymbolIcon VerticalAlignment="Center" Glyph="&#xE73E;" Foreground="{Binding InstallBannerIcon}" />
                     <TextBlock
                         Grid.Column="1"
                         Margin="10,0"
@@ -374,11 +373,17 @@
                         Text="{Binding InstallStatus}"
                         TextWrapping="Wrap" />
                     <!-- Reveal only makes sense on a successful install. -->
-                    <Button
-                        Grid.Column="2"
-                        Command="{Binding RevealInstalledCommand}"
-                        Content="{x:Static res:Strings.Add_Reveal}"
-                        IsVisible="{Binding InstallFailed, Converter={StaticResource InverseBoolToVis}}" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal">
+                        <Button
+                            Command="{Binding RevealInstalledCommand}"
+                            Content="{x:Static res:Strings.Add_Reveal}"
+                            IsVisible="{Binding InstallFailed, Converter={StaticResource InverseBoolToVis}}" />
+                        <Button
+                            Margin="8,0,0,0"
+                            Command="{Binding RestartSteamForInstallCommand}"
+                            Content="{x:Static res:Strings.Nav_RestartSteam}"
+                            IsVisible="{Binding CanRestartSteamForInstall}" />
+                    </StackPanel>
                 </Grid>
             </Border>
 

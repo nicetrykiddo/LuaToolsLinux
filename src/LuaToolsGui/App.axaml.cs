@@ -106,6 +106,15 @@ public partial class App : Application
 
     private async Task StartBackgroundServicesAsync()
     {
+        // SteamFlipper's Linux build deliberately has no steamui pattern. Its default diagnostic
+        // dialog otherwise appears on every Steam launch, even with working ownership hooks.
+        try
+        {
+            var steam = _host.Services.GetRequiredService<SteamService>();
+            if (steam.HasSteamFlipper && steam.EffectivePath is { } root)
+                SteamFlipperConfig.DisableDiagnosticPopups(root);
+        }
+        catch { /* The Mode page still reports integration problems; startup must continue. */ }
         try { await _host.StartAsync(); }
         catch (Exception ex)
         {

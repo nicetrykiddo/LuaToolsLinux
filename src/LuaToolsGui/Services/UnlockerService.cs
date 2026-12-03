@@ -39,7 +39,10 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
         if (steam.EffectivePath is not { } root || !steam.IsValid)
             return ModeInstallResult.Fail(Resources.Strings.Err_SteamNotFound);
         if (SteamFlipperInstalled(root) && SteamFlipperPatternCurrent(root))
+        {
+            SteamFlipperConfig.DisableDiagnosticPopups(root);
             return ModeInstallResult.Ok();
+        }
         string work = Path.Combine(Path.GetTempPath(), "sf-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
         try
@@ -60,9 +63,10 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
             install.Environment["SF_STEAM_DIR"] = root;
             var (installCode, installError) = await RunLinuxInstallerStepAsync(install, ct);
             if (installCode != 0) return ModeInstallResult.Fail("SteamFlipper setup failed: " + installError);
-            return SteamFlipperInstalled(root) && SteamFlipperPatternCurrent(root)
-                ? ModeInstallResult.Ok()
-                : ModeInstallResult.Fail("Installer finished, but the Steam module or current hook pattern is missing.");
+            if (!SteamFlipperInstalled(root) || !SteamFlipperPatternCurrent(root))
+                return ModeInstallResult.Fail("Installer finished, but the Steam module or current hook pattern is missing.");
+            SteamFlipperConfig.DisableDiagnosticPopups(root);
+            return ModeInstallResult.Ok();
         }
         catch (OperationCanceledException) { return ModeInstallResult.Fail(Resources.Strings.Err_Cancelled); }
         catch (Exception ex) { return ModeInstallResult.Fail(ex.Message); }
