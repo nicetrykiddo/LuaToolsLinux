@@ -11,6 +11,8 @@ internal sealed class MainWindow : Window
     private readonly ContentControl _page = new();
     private readonly AuthSession _account = new();
     private readonly ManifestSourceClient _sources;
+    private readonly FixesClient _fixes;
+    private string? _pendingFixFile;
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 6) };
     private readonly Dictionary<string, Button> _navigation = new(StringComparer.Ordinal);
     private string? _configuredSteamRoot;
@@ -20,7 +22,8 @@ internal sealed class MainWindow : Window
     public MainWindow()
     {
         _sources = new ManifestSourceClient(_account);
-        Closed += (_, _) => { _sources.Dispose(); _account.Dispose(); };
+        _fixes = new FixesClient(_account);
+        Closed += (_, _) => { ClearPendingFixFile(); _fixes.Dispose(); _sources.Dispose(); _account.Dispose(); };
         Title = "LuaTools Linux";
         Width = 1100; Height = 720; MinWidth = 720; MinHeight = 420;
         _configuredSteamRoot = LocalSettings.ReadSteamPath(out _startupWarning);
@@ -74,6 +77,7 @@ internal sealed class MainWindow : Window
 
     private StackPanel CreatePage(string title, string? subtitle = null)
     {
+        ClearPendingFixFile();
         _status.Text = "";
         var panel = new StackPanel { Margin = new Thickness(24), Spacing = 12 };
         panel.Children.Add(new TextBlock { Text = title, FontSize = 28, FontWeight = FontWeight.Bold });
@@ -276,7 +280,279 @@ internal sealed class MainWindow : Window
     }
 
     private void ShowLibrary() => ShowGames(false);
-    private void ShowFixes() => ShowGames(true);
+
+    private void ClearPendingFixFile()
+    {
+        var path = _pendingFixFile;
+        _pendingFixFile = null;
+        if (path is null) return;
+        try { if (File.Exists(path)) File.Delete(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppPaths.Log(ex); }
+    }
+
+    private void ShowFixes()
+    {
+        ResolveSteamRoot();
+        var panel = CreatePage("Fixes", "Manage manifest packages and reversible fix archives for Steam games.");
+        if (!SteamLibrary.IsSteamRoot(_steamRoot))
+        {
+            panel.Children.Add(Text("Configure the Steam installation first."));
+            panel.Children.Add(ActionButton("Settings", ShowSettings));
+            return;
+        }
+        var app = new TextBox { Watermark = "Steam app ID", Width = 240 };
+        panel.Children.Add(app);
+        var info = Text("");
+        panel.Children.Add(info);
+        var fixId = new TextBox { Watermark = "Local fix identifier", Text = "local-fix", Width = 320 };
+        panel.Children.Add(fixId);
+
+        var importManifest = new Button { Content = "Import pinned Lua / manifest package (.lua, .manifest, .zip)" };
+        importManifest.Click += async (_, _) =>
+        {
+            importManifest.IsEnabled = false;
+            try
+            {
+                string id = SteamActions.ParseAppId(app.Text) ?? throw new ArgumentException("Enter an app ID.");
+                var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+                {
+                    Title = "Select pinned manifest package",
+                    AllowMultiple = false,
+                    FileTypeFilter = [new FilePickerFileType("Lua / depot manifest") { Patterns = ["*.lua", "*.manifest", "*.zip"] }]
+                });
+                string? path = files.FirstOrDefault()?.TryGetLocalPath();
+                if (path is null) return;
+                var importer = new ArtifactImporter(_steamRoot!, true, new BuildStore(_steamRoot!));
+                var report = await Task.Run(() => importer.Import(path, id, forceLocked: true));
+                info.Text = report.Success ?
+                    $"Pinned manifest imported: Lua {report.LuaInstalled}, depot manifests {report.Manifests}." :
+                    "Manifest import failed: " + string.Join("; ", report.Errors);
+            }
+            catch (Exception ex) { AppPaths.Log(ex); info.Text = ex.Message; }
+            finally { importManifest.IsEnabled = true; }
+        };
+        panel.Children.Add(importManifest);
+
+        var importFix = new Button { Content = "Select local game fix (.zip)" };
+        importFix.Click += async (_, _) =>
+        {
+            importFix.IsEnabled = false;
+            try
+            {
+                string id = SteamActions.ParseAppId(app.Text) ?? throw new ArgumentException("Enter an app ID.");
+                var label = fixId.Text?.Trim();
+                if (string.IsNullOrEmpty(label)) throw new ArgumentException("Enter the fix identifier.");
+                var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+                {
+                    Title = "Select game fix archive",
+                    AllowMultiple = false,
+                    FileTypeFilter = [new FilePickerFileType("Fix ZIP") { Patterns = ["*.zip"] }]
+                });
+                var path = files.FirstOrDefault()?.TryGetLocalPath();
+                if (path is null) return;
+                ShowFixConfirmation(id, label, path, false);
+            }
+            catch (Exception ex) { AppPaths.Log(ex); info.Text = "Could not open fix: " + ex.Message; }
+            finally { importFix.IsEnabled = true; }
+        };
+        panel.Children.Add(importFix);
+        panel.Children.Add(ActionButton("Revert local / downloaded fix", () =>
+        {
+            string id = SteamActions.ParseAppId(app.Text) ?? throw new ArgumentException("Enter an app ID.");
+            string label = fixId.Text?.Trim() ?? "";
+            ShowRevertConfirmation(id, label);
+        }));
+
+        panel.Children.Add(new TextBlock { Text = "Online fix catalog", FontSize = 20, FontWeight = FontWeight.Bold });
+        panel.Children.Add(ActionButton("Find fixes for app ID", () =>
+        {
+            string id = SteamActions.ParseAppId(app.Text) ?? throw new ArgumentException("Enter an app ID.");
+            _ = ShowFixDetailsAsync(id);
+        }));
+        var query = new TextBox { Watermark = "Filter game name or app ID" };
+        var rows = new StackPanel { Spacing = 4 };
+        var catalogStatus = Text("");
+        var catalogButton = new Button { Content = "Browse online fix catalog" };
+        panel.Children.Add(catalogButton);
+        panel.Children.Add(query);
+        panel.Children.Add(rows);
+        panel.Children.Add(catalogStatus);
+        IReadOnlyList<FixGame> games = [];
+        void RenderCatalog()
+        {
+            rows.Children.Clear();
+            string needle = query.Text?.Trim() ?? "";
+            var matches = games.Where(g => g.Name.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                g.AppId.Contains(needle, StringComparison.Ordinal)).ToArray();
+            foreach (var game in matches.Take(120))
+                rows.Children.Add(ActionButton($"{game.Name} ({game.AppId}) · {game.FixCount} fixes",
+                    () => _ = ShowFixDetailsAsync(game.AppId)));
+            catalogStatus.Text = $"Showing {Math.Min(120, matches.Length)} of {matches.Length} matching games.";
+        }
+        query.TextChanged += (_, _) => RenderCatalog();
+        catalogButton.Click += async (_, _) =>
+        {
+            catalogButton.IsEnabled = false;
+            try
+            {
+                catalogStatus.Text = "Loading fix catalog...";
+                games = await _fixes.GetCatalogAsync();
+                RenderCatalog();
+            }
+            catch (Exception ex) { AppPaths.Log(ex); catalogStatus.Text = "Catalog unavailable: " + ex.Message; }
+            finally { catalogButton.IsEnabled = true; }
+        };
+        var snapshot = Snapshot(panel);
+        if (snapshot is not null)
+        {
+            panel.Children.Add(new TextBlock { Text = "Installed games", FontSize = 20, FontWeight = FontWeight.Bold });
+            foreach (var game in snapshot.Games.Where(g => g.IsInstalled))
+                panel.Children.Add(ActionButton($"{game.Name} ({game.AppId})",
+                    () => _ = ShowFixDetailsAsync(game.AppId)));
+        }
+    }
+
+    private async Task ShowFixDetailsAsync(string appId)
+    {
+        var panel = CreatePage("Fixes", "Fetching catalog entries for app " + appId + "...");
+        var status = Text("");
+        panel.Children.Add(status);
+        try
+        {
+            var detail = await _fixes.GetFixesAsync(appId);
+            panel = CreatePage("Fixes", detail is null ? "No fixes listed for app " + appId :
+                $"{detail.Name} ({appId})");
+            if (detail is null || detail.Fixes.Count == 0)
+            {
+                panel.Children.Add(Text("No fixes available for this game."));
+                panel.Children.Add(ActionButton("Back to Fixes", ShowFixes));
+                return;
+            }
+            var installer = new GameFixInstaller(_steamRoot!);
+            foreach (var fix in detail.Fixes)
+            {
+                var row = new StackPanel { Spacing = 6 };
+                row.Children.Add(new TextBlock { Text = fix.Title, FontSize = 18, FontWeight = FontWeight.SemiBold });
+                if (!string.IsNullOrWhiteSpace(fix.Description)) row.Children.Add(Text(fix.Description));
+                var result = Text("");
+                row.Children.Add(result);
+                if (fix.HasManifest)
+                {
+                    var manifest = new Button { Content = "Download and install pinned manifest" };
+                    manifest.Click += async (_, _) =>
+                    {
+                        manifest.IsEnabled = false;
+                        string? staged = null;
+                        try
+                        {
+                            result.Text = "Downloading pinned manifest...";
+                            staged = await _fixes.DownloadAsync(fix.Id, "manifest");
+                            var importer = new ArtifactImporter(_steamRoot!, true, new BuildStore(_steamRoot!));
+                            var imported = await Task.Run(() => importer.Import(staged, appId, forceLocked: true));
+                            result.Text = imported.Success
+                                ? $"Pinned Lua installed: {imported.LuaInstalled}; depot manifests: {imported.Manifests}."
+                                : "Manifest import failed: " + string.Join("; ", imported.Errors);
+                        }
+                        catch (Exception ex) { AppPaths.Log(ex); result.Text = "Manifest error: " + ex.Message; }
+                        finally
+                        {
+                            if (staged is not null)
+                            {
+                                try { File.Delete(staged); }
+                                catch (IOException ex) { AppPaths.Log(ex); }
+                            }
+                            manifest.IsEnabled = true;
+                        }
+                    };
+                    row.Children.Add(manifest);
+                }
+                if (fix.HasFix)
+                {
+                    if (installer.IsApplied(appId, fix.Id))
+                        row.Children.Add(ActionButton("Revert applied fix", () => ShowRevertConfirmation(appId, fix.Id)));
+                    else
+                    {
+                        var apply = new Button { Content = "Download fix and review files" };
+                        apply.Click += async (_, _) =>
+                        {
+                            apply.IsEnabled = false;
+                            string? staged = null;
+                            try
+                            {
+                                if (!SteamLibrary.ReadInstalled(_steamRoot!).Games.Any(g => g.AppId == appId && g.IsInstalled))
+                                    throw new DirectoryNotFoundException("Install this game in Steam before downloading a fix.");
+                                result.Text = "Downloading fix archive...";
+                                staged = await _fixes.DownloadAsync(fix.Id, "fix");
+                                ShowFixConfirmation(appId, fix.Id, staged, true);
+                                staged = null;
+                            }
+                            catch (Exception ex) { AppPaths.Log(ex); result.Text = "Fix error: " + ex.Message; }
+                            finally
+                            {
+                                if (staged is not null)
+                                {
+                                    try { File.Delete(staged); }
+                                    catch (IOException ex) { AppPaths.Log(ex); }
+                                }
+                                apply.IsEnabled = true;
+                            }
+                        };
+                        row.Children.Add(apply);
+                    }
+                }
+                panel.Children.Add(new Border { Padding = new Thickness(12), BorderBrush = Brushes.DimGray,
+                    BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Child = row });
+            }
+            panel.Children.Add(ActionButton("Back to Fixes", ShowFixes));
+        }
+        catch (Exception ex)
+        {
+            AppPaths.Log(ex);
+            status.Text = "Could not load fixes: " + ex.Message;
+            panel.Children.Add(ActionButton("Back to Fixes", ShowFixes));
+        }
+    }
+
+    private void ShowFixConfirmation(string appId, string fixId, string file, bool temporary)
+    {
+        var installer = new GameFixInstaller(_steamRoot!);
+        var preview = installer.Preview(appId, fixId, file);
+        var panel = CreatePage("Confirm fix installation", $"Steam app {appId} · {fixId}");
+        if (temporary) _pendingFixFile = file;
+        panel.Children.Add(Text($"Target: {preview.GamePath}\nNew files: {preview.Added}\nFiles to overwrite: {preview.Modified}\nTotal archive data: {SteamActions.FormatSize((ulong)preview.TotalBytes)}"));
+        panel.Children.Add(Text("Existing files are backed up before being replaced. You can revert this fix from the Fixes page."));
+        var result = Text("");
+        var confirm = new Button { Content = "Apply fix to installed game", HorizontalAlignment = HorizontalAlignment.Stretch };
+        confirm.Click += async (_, _) =>
+        {
+            confirm.IsEnabled = false;
+            try
+            {
+                result.Text = "Applying fix and saving backups...";
+                var outcome = await Task.Run(() => installer.Apply(appId, fixId, file));
+                var page = CreatePage(outcome.Success ? "Fix installed" : "Fix failed", outcome.Message);
+                page.Children.Add(ActionButton("Back to Fixes", ShowFixes));
+            }
+            catch (Exception ex) { AppPaths.Log(ex); result.Text = "Fix failed: " + ex.Message; }
+            finally { confirm.IsEnabled = true; }
+        };
+        panel.Children.Add(confirm);
+        panel.Children.Add(ActionButton("Cancel", ShowFixes));
+        panel.Children.Add(result);
+    }
+
+    private void ShowRevertConfirmation(string appId, string fixId)
+    {
+        var panel = CreatePage("Confirm fix reversal", $"App {appId}, fix {fixId}");
+        panel.Children.Add(Text("Reverting restores original files from the recorded backups and deletes files created by this fix only if their hashes still match."));
+        panel.Children.Add(ActionButton("Revert fix", () =>
+        {
+            var result = new GameFixInstaller(_steamRoot!).Revert(appId, fixId);
+            var next = CreatePage(result.Success ? "Fix reverted" : "Revert failed", result.Message);
+            next.Children.Add(ActionButton("Back to Fixes", ShowFixes));
+        }));
+        panel.Children.Add(ActionButton("Cancel", ShowFixes));
+    }
 
     private void ShowGames(bool repairs)
     {
