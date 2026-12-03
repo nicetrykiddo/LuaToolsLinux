@@ -4,7 +4,7 @@ The full Avalonia client is in `src/LuaToolsGui`. It keeps the Windows client's 
 
 ## Build and run
 
-Install the .NET 8 SDK. The full client uses native Steam, `xdg-open`, and a clipboard provider (`wl-copy` or `xclip`). Wine is needed only for Windows helper programs such as Steamless and SteamAutoCrack. The depot download helper is built from source with the .NET 9 SDK:
+Install the .NET 8 SDK. The full client uses native Steam, `xdg-open`, `fontconfig` (`fc-cache`), and a clipboard provider (`wl-copy` or `xclip`). Wine is needed only for Windows helper programs such as Steamless and SteamAutoCrack. The depot download helper is built from source with the .NET 9 SDK:
 
 ```sh
 dotnet build src/LuaToolsGui -c Release
@@ -19,6 +19,8 @@ dotnet publish src/LuaToolsGui -c Release -r linux-x64 --self-contained true -o 
 ```
 
 The depot helper script pins the upstream DepotDownloaderMod commit and places its Linux executable in `src/LuaToolsGui/tools/depotdownloader`. This folder is copied into the published client. The script requires `git` and network access for its first build.
+
+On a new fontconfig cache, the client runs `fc-cache` before opening the UI. This avoids a first-launch native crash observed on Arch Linux when fontconfig builds its cache inside the Avalonia process.
 
 ## Linux integration
 

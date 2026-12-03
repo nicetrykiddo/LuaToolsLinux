@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Threading;
@@ -14,6 +15,7 @@ public static class Program
         // Set the UI culture before any Avalonia element is created, so resource lookups pick up
         // the right language from the first frame.
         ApplyUiCulture();
+        PrepareFontCache();
 
         // Register the luatools:// protocol handler so browser links can open the app.
         Services.ProtocolService.Register();
@@ -151,6 +153,31 @@ public static class Program
             Thread.CurrentThread.CurrentCulture = culture;
         }
         catch { }
+    }
+
+    private static void PrepareFontCache()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        string? cacheRoot = Environment.GetEnvironmentVariable("XDG_CACHE_HOME");
+        if (string.IsNullOrWhiteSpace(cacheRoot) || !Path.IsPathFullyQualified(cacheRoot))
+            cacheRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache");
+        string fontCache = Path.Combine(cacheRoot, "fontconfig");
+        try
+        {
+            if (Directory.Exists(fontCache) && Directory.EnumerateFiles(fontCache, "*.cache-*").Any()) return;
+            // Some Linux fontconfig builds corrupt the process heap when the first cache build
+            // happens concurrently with Avalonia's font initialization. Warm it in a child process.
+            using var process = Process.Start(new ProcessStartInfo("fc-cache")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                ArgumentList = { "-f" },
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            });
+            if (process is not null && !process.WaitForExit(10_000)) process.Kill(entireProcessTree: true);
+        }
+        catch { /* fontconfig tools are optional; let Avalonia report any remaining font failure */ }
     }
 
     private static string ResolveLanguageTag()

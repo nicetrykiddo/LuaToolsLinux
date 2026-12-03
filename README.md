@@ -53,7 +53,7 @@ dotnet build src/LuaToolsGui/LuaToolsGui.csproj
 dotnet run --project src/LuaToolsGui
 ```
 
-Linux runtime dependencies: `xdg-open`, `wl-copy`/`xclip` (clipboard), and optionally
+Linux runtime dependencies: `xdg-open`, `fontconfig`, `wl-copy`/`xclip` (clipboard), and optionally
 `wine`/`wine64` for Windows helper programs. Build the native depot helper with
 `bash scripts/build-linux-depot-helper.sh` (requires the .NET 9 SDK) before publishing.
 
