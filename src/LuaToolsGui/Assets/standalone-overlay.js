@@ -1,18 +1,24 @@
 (() => {
   const games = __LUATOOLS_GAMES_JSON__;
-  let nextAction = globalThis.luatoolsNextSteamAction ?? null;
-  if (globalThis.luatoolsSelectedFile) nextAction = { action: 'import-file' };
-  else globalThis.luatoolsNextSteamAction = null;
+  let nextAction = globalThis.luatoolsReviewChoice ?? null;
+  globalThis.luatoolsReviewChoice = null;
+  if (!nextAction) {
+    if (globalThis.luatoolsSelectedFile) nextAction = { action: 'import-file' };
+    else {
+      nextAction = globalThis.luatoolsNextSteamAction ?? null;
+      globalThis.luatoolsNextSteamAction = null;
+    }
+  }
   const key = 'luatools-local-overlay';
   let root = document.getElementById(key);
-  if (root && (root.dataset.luatoolsVersion !== '9' || root !== globalThis.luatoolsOverlayRoot)) {
+  if (root && (root.dataset.luatoolsVersion !== '10' || root !== globalThis.luatoolsOverlayRoot)) {
     root.remove();
     root = null;
   }
   if (!root) {
     root = document.createElement('div');
     root.id = key;
-    root.dataset.luatoolsVersion = '9';
+    root.dataset.luatoolsVersion = '10';
     root.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;font:14px system-ui,sans-serif;color:#eee;';
     const shadow = root.attachShadow({mode:'closed'});
     const style = document.createElement('style');
@@ -29,6 +35,9 @@
       .tools{display:flex;gap:8px;padding:0 16px 10px}
       .import{padding:6px 10px;color:#a8d8fa;background:#23374a;border:1px solid #43556b;border-radius:5px;white-space:nowrap}
       .import:hover{background:#354f66}.import:disabled{opacity:.7}
+      .review{margin:0 16px 10px;padding:10px;background:#202d3c;border:1px solid #43556b;border-radius:5px}
+      .review p{margin:0 0 6px;color:#c9d6e2}.review[hidden]{display:none}
+      .review .import{margin-right:8px}
       .search{min-width:0;flex:1;padding:8px 10px;color:#eee;background:#101720;border:1px solid #43556b;border-radius:5px;font:inherit}
       .search:focus-visible,.import:focus-visible,.actions a:focus-visible{outline:2px solid #66c0f4;outline-offset:2px}
       .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
@@ -82,16 +91,57 @@
       importButton.disabled = true;
       intro.textContent = 'Checking file…';
     });
-    globalThis.luatoolsShowImportStatus = message => {
+    const review = document.createElement('section');
+    review.className = 'review';
+    review.hidden = true;
+    review.setAttribute('aria-label', 'Review Lua replacement');
+    function sendReviewChoice(action, message) {
+      globalThis.luatoolsReviewChoice = { action };
+      review.hidden = true;
       intro.textContent = message;
-      importButton.disabled = false;
+    }
+    globalThis.luatoolsShowImportStatus = (message, preview) => {
+      intro.textContent = message;
+      importButton.disabled = Boolean(preview);
+      review.replaceChildren();
+      review.hidden = !preview;
+      if (!preview) return;
+
+      function describe(label, ids) {
+        if (!ids.length) return;
+        const line = document.createElement('p');
+        const extra = ids.length > 12 ? ` (+${ids.length - 12} more)` : '';
+        line.textContent = label + ': ' + ids.slice(0, 12).join(', ') + extra;
+        review.append(line);
+      }
+      describe('Added app or depot IDs', preview.Added);
+      describe('Removed app or depot IDs', preview.Removed);
+      describe('Changed manifest pins', preview.ChangedPins);
+      const note = document.createElement('p');
+      note.textContent = 'A copy of your current Lua file will be saved. Other changes may be present.';
+      const replace = document.createElement('button');
+      replace.type = 'button';
+      replace.className = 'import confirm-replace';
+      replace.textContent = 'Replace Lua';
+      replace.addEventListener('click', e => {
+        if (e.isTrusted) sendReviewChoice('replace-lua', 'Saving backup and replacing Lua…');
+      });
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'import cancel-import';
+      cancel.textContent = 'Cancel';
+      cancel.addEventListener('click', e => {
+        if (e.isTrusted) sendReviewChoice('cancel-import', 'Canceling import…');
+      });
+      review.append(note, replace, cancel);
+      if (panel.classList.contains('open')) cancel.focus();
     };
     const tools = document.createElement('div');
     tools.className = 'tools';
     tools.append(search, importButton, picker);
     const list = document.createElement('div');
     list.className = 'list';
-    panel.append(top, intro, tools, list);
+    panel.append(top, intro, tools, review, list);
     const trigger = document.createElement('button');
     trigger.className = 'trigger';
     trigger.type = 'button';

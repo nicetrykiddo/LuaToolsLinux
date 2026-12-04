@@ -176,12 +176,12 @@ internal static class StandaloneOverlay
                                 Console.Error.WriteLine("Overlay tab: " + ex.Message);
                                 continue;
                             }
-                            if (action?.ImportPath is { } path)
+                            if (action is { Action: "import-file", ImportPath: not null } or
+                                { Action: "replace-lua" or "cancel-import" })
                             {
-                                string status = ImportLocalFile(path, steam, settings);
-                                try { await connection.ShowImportStatusAsync(status, stop.Token); }
+                                try { await HandleImportAsync(action, connection, steam, settings, stop.Token); }
                                 catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
-                                catch (Exception ex) { Console.Error.WriteLine("Overlay import status: " + ex.Message); }
+                                catch (Exception ex) { Console.Error.WriteLine("Overlay import: " + ex.Message); }
                                 continue;
                             }
                             if (action is not { } request ||
@@ -236,6 +236,51 @@ internal static class StandaloneOverlay
         uri.Scheme == "ws" && uri.IsLoopback && uri.Port == port && uri.UserInfo.Length == 0 &&
         uri.AbsolutePath.StartsWith("/devtools/page/", StringComparison.Ordinal);
 
+    private static LuaInstaller CreateInstaller(SteamService steam, SettingsService settings) =>
+        new(steam, settings, new CacheService(), new LuaVault(steam));
+
+    private static async Task HandleImportAsync(OverlayRequest request, OverlayConnection connection,
+        SteamService steam, SettingsService settings, CancellationToken ct)
+    {
+        var pending = connection.PendingReplacement;
+        connection.PendingReplacement = null;
+        if (request.Action == "cancel-import")
+        {
+            await connection.ShowImportStatusAsync("Import canceled.", ct);
+            return;
+        }
+        if (request.Action == "replace-lua")
+        {
+            string status = pending is null ? "Select the Lua file again." :
+                OverlayLuaReplacement.Apply(pending, CreateInstaller(steam, settings),
+                    Path.Combine(AppPaths.DataDir, "lua-backups"));
+            await connection.ShowImportStatusAsync(status, ct);
+            return;
+        }
+        string path = request.ImportPath!;
+        if (string.Equals(Path.GetExtension(path), ".lua", StringComparison.OrdinalIgnoreCase) &&
+            LuaInstaller.AppIdFromFileName(path) is long appId && appId is > 0 and <= uint.MaxValue &&
+            steam.StPlugInDir is string plugDir)
+        {
+            string installed = Path.Combine(plugDir, $"{appId}.lua");
+            if (File.Exists(installed))
+            {
+                OverlayLuaReplacement.Pending? replacement;
+                try { replacement = OverlayLuaReplacement.Prepare(path, installed, appId, settings.AutoUpdateApps); }
+                catch (IOException) { replacement = null; }
+                catch (UnauthorizedAccessException) { replacement = null; }
+                connection.PendingReplacement = replacement;
+                await connection.ShowImportStatusAsync(
+                    replacement is null ? "Could not compare the Lua files. Check the App ID and file permissions." :
+                        $"Review the Lua changes for App ID {appId}.",
+                    ct, replacement?.Preview);
+                return;
+            }
+        }
+
+        await connection.ShowImportStatusAsync(ImportLocalFile(path, steam, settings), ct);
+    }
+
     internal static string ImportLocalFile(string path, SteamService steam, SettingsService settings)
     {
         if (string.Equals(Path.GetExtension(path), ".manifest", StringComparison.OrdinalIgnoreCase))
@@ -254,7 +299,7 @@ internal static class StandaloneOverlay
             return archive ? "The bundle needs an App ID in its ZIP or Lua filename."
                 : "Choose a .lua file named with its Steam App ID, a depot manifest, or a ZIP bundle.";
 
-        var installer = new LuaInstaller(steam, settings, new CacheService(), new LuaVault(steam));
+        var installer = CreateInstaller(steam, settings);
         if (!archive && installer.ReadInstalledLua(appId) is not null)
             return $"Lua already exists for App ID {appId}. Use the desktop app to review and replace it.";
 
@@ -326,6 +371,7 @@ internal static class StandaloneOverlay
         private int _requestId;
         private string? _frameId;
         private int _contextId;
+        internal OverlayLuaReplacement.Pending? PendingReplacement { get; set; }
 
         internal async Task<OverlayRequest?> UpdateAsync(Uri uri, string expression, CancellationToken ct)
         {
@@ -341,10 +387,12 @@ internal static class StandaloneOverlay
             if (id is null || !page.StartsWithStoreOrigin())
             {
                 _frameId = null;
+                PendingReplacement = null;
                 return null;
             }
             if (_frameId != id)
             {
+                PendingReplacement = null;
                 // Retain the context between polls so trusted clicks survive until the next update.
                 var world = await SendAsync(_socket, ++_requestId, "Page.createIsolatedWorld",
                     new { frameId = id, worldName = "luatools-standalone" }, timeout.Token);
@@ -377,6 +425,8 @@ internal static class StandaloneOverlay
                 }
                 return null;
             }
+            if (action.GetString() is "replace-lua" or "cancel-import")
+                return new OverlayRequest(action.GetString()!);
             return value.TryGetProperty("appId", out var appId) && appId.TryGetInt64(out long numericId)
                 ? new OverlayRequest(action.GetString()!, numericId)
                 : null;
@@ -407,7 +457,8 @@ internal static class StandaloneOverlay
             }
         }
 
-        internal async Task ShowImportStatusAsync(string status, CancellationToken ct)
+        internal async Task ShowImportStatusAsync(string status, CancellationToken ct,
+            OverlayLuaReplacement.Review? preview = null)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(2));
@@ -415,7 +466,7 @@ internal static class StandaloneOverlay
             {
                 contextId = _contextId,
                 expression = $"if (location.origin === '{StoreOrigin}') " +
-                    $"globalThis.luatoolsShowImportStatus?.({JsonSerializer.Serialize(status)})",
+                    $"globalThis.luatoolsShowImportStatus?.({JsonSerializer.Serialize(status)}, {JsonSerializer.Serialize(preview)})",
                 returnByValue = true,
             }, timeout.Token);
         }

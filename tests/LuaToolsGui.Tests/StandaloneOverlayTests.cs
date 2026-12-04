@@ -8,6 +8,29 @@ namespace LuaToolsGui.Tests;
 public sealed class StandaloneOverlayTests
 {
     [Fact]
+    public void LuaReplacementReviewShowsEffectivePinsWithoutExposingKeys()
+    {
+        string directory = Directory.CreateTempSubdirectory("luatools-lua-review-").FullName;
+        try
+        {
+            string live = Path.Combine(directory, "100.lua");
+            string source = Path.Combine(directory, "100 (1).lua");
+            File.WriteAllText(live, "addappid(100)\naddappid(101)\nsetManifestid(105, \"111\")\n");
+            File.WriteAllText(source,
+                "addappid(100)\naddappid(102)\naddappid(105, 1, \"private-key\")\nsetManifestid(105, \"111\")\n");
+
+            var review = Assert.IsType<OverlayLuaReplacement.Pending>(
+                OverlayLuaReplacement.Prepare(source, live, 100, autoUpdate: true)).Preview;
+            Assert.Equal(new long[] { 102, 105 }, review.Added);
+            Assert.Equal(new long[] { 101 }, review.Removed);
+            Assert.Equal(new long[] { 105 }, review.ChangedPins);
+            Assert.DoesNotContain("private-key", System.Text.Json.JsonSerializer.Serialize(review));
+            Assert.Null(OverlayLuaReplacement.Prepare(source, live, 999, autoUpdate: true));
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
     public void ManifestImportRejectsWrongIdentityAndAtomicallyRepairsInvalidCache()
     {
         string temp = Directory.CreateTempSubdirectory("luatools-manifest-").FullName;
