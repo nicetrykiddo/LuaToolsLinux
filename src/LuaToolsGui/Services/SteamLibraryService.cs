@@ -26,6 +26,15 @@ public partial class SteamLibraryService(SteamService steam)
     [GeneratedRegex(@"""name""\s*""([^""]*)""", RegexOptions.IgnoreCase)]
     private static partial Regex NameRegex();
 
+    [GeneratedRegex(@"""(StateFlags|BytesToDownload|BytesDownloaded|BytesToStage|BytesStaged|SizeOnDisk)""\s*""(\d+)""",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex InstallStateRegex();
+
+    internal enum InstallState { NotStarted, Incomplete, Downloading, Staging, Installed }
+
+    internal sealed record TrackedGame(long AppId, string Name, string InstallDir, bool FilesPresent,
+        InstallState State, long BytesDownloaded, long BytesToDownload);
+
     /// <summary>An installed game, as its appmanifest describes it.</summary>
     public record InstalledGame(long AppId, string Name, string InstallDir);
 
@@ -66,7 +75,11 @@ public partial class SteamLibraryService(SteamService steam)
     /// whatever the caller then does per game. Yields rather than returning a list so a caller looking
     /// for one thing can stop early.
     /// </remarks>
-    public IEnumerable<InstalledGame> EnumerateInstalled()
+    public IEnumerable<InstalledGame> EnumerateInstalled() => EnumerateTracked()
+        .Where(game => game.FilesPresent)
+        .Select(game => new InstalledGame(game.AppId, game.Name, game.InstallDir));
+
+    internal IEnumerable<TrackedGame> EnumerateTracked()
     {
         string? steamRoot = steam.EffectivePath;
         if (steamRoot is null) yield break;
@@ -84,7 +97,7 @@ public partial class SteamLibraryService(SteamService steam)
 
             foreach (string acf in acfs)
             {
-                InstalledGame? game = null;
+                TrackedGame? game = null;
                 try
                 {
                     string text = File.ReadAllText(acf);
@@ -95,10 +108,29 @@ public partial class SteamLibraryService(SteamService steam)
                     if (!long.TryParse(idm.Groups[1].Value, out long appId)) continue;
 
                     string? full = ResolveGameFolder(library, Unescape(dirm.Groups[1].Value));
-                    if (full is null || !Directory.Exists(full)) continue;
+                    if (full is null) continue;
 
                     var nm = NameRegex().Match(text);
-                    game = new InstalledGame(appId, nm.Success ? nm.Groups[1].Value : appId.ToString(), full);
+                    bool filesPresent = Directory.Exists(full);
+                    var fields = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+                    foreach (Match field in InstallStateRegex().Matches(text))
+                        if (long.TryParse(field.Groups[2].Value, out long value))
+                            fields.TryAdd(field.Groups[1].Value, value);
+
+                    long downloaded = fields.GetValueOrDefault("BytesDownloaded");
+                    long downloadTotal = fields.GetValueOrDefault("BytesToDownload");
+                    var state = InstallState.Incomplete;
+                    if (downloadTotal > downloaded)
+                        state = InstallState.Downloading;
+                    else if (fields.GetValueOrDefault("BytesToStage") > fields.GetValueOrDefault("BytesStaged"))
+                        state = InstallState.Staging;
+                    // Steam sets StateFlags to 4 for a fully installed app with no pending operation.
+                    else if (filesPresent && fields.GetValueOrDefault("StateFlags") == 4 &&
+                             fields.GetValueOrDefault("SizeOnDisk") > 0)
+                        state = InstallState.Installed;
+
+                    game = new TrackedGame(appId, nm.Success ? nm.Groups[1].Value : appId.ToString(),
+                        full, filesPresent, state, downloaded, downloadTotal);
                 }
                 catch { /* unreadable or malformed acf: skip this one, not the whole library */ }
 

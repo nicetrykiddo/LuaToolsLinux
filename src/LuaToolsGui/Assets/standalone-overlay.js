@@ -2,11 +2,11 @@
   const games = __LUATOOLS_GAMES_JSON__;
   const key = 'luatools-local-overlay';
   let root = document.getElementById(key);
-  if (root && root.dataset.luatoolsVersion !== '2') { root.remove(); root = null; }
+  if (root && root.dataset.luatoolsVersion !== '3') { root.remove(); root = null; }
   if (!root) {
     root = document.createElement('div');
     root.id = key;
-    root.dataset.luatoolsVersion = '2';
+    root.dataset.luatoolsVersion = '3';
     root.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;font:14px system-ui,sans-serif;color:#eee;';
     const shadow = root.attachShadow({mode:'open'});
     const style = document.createElement('style');
@@ -37,7 +37,7 @@
     top.append(title, close);
     const intro = document.createElement('div');
     intro.className = 'intro';
-    intro.textContent = 'Local Steam and LuaTools files. Steam files and an imported Lua do not confirm account access or a completed install.';
+    intro.textContent = 'Install status comes from Steam. An imported Lua file shows separately.';
     const list = document.createElement('div');
     list.className = 'list';
     panel.append(top, intro, list);
@@ -76,7 +76,19 @@
         flags.append(el);
       };
       flag(game.LuaImported ? 'Lua imported' : 'No Lua imported', !game.LuaImported);
-      flag(game.SteamFilesPresent ? 'Steam files found' : 'No Steam install', !game.SteamFilesPresent);
+      const install = game.SteamInstallState;
+      if (install === 'Downloading') {
+        const percent = Math.floor(100 * game.BytesDownloaded / game.BytesToDownload);
+        flag(`Download ${percent}%`, true);
+      } else if (install === 'Staging') {
+        flag('Steam is staging files', true);
+      } else if (install === 'Installed') {
+        flag('Steam reports installed');
+      } else if (install === 'Incomplete') {
+        flag('Install incomplete', true);
+      } else {
+        flag('No Steam install', true);
+      }
       if (game.PinnedManifests)
         flag(`${game.ValidPinnedManifests}/${game.PinnedManifests} valid pinned manifests`,
           game.ValidPinnedManifests !== game.PinnedManifests);

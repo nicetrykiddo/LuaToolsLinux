@@ -12,12 +12,15 @@ internal static class StandaloneOverlay
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(2) };
 
     internal sealed record GameState(long AppId, string Name, bool SteamFilesPresent,
-        bool LuaImported, int PinnedManifests, int ValidPinnedManifests, int FixRecords);
+        bool LuaImported, int PinnedManifests, int ValidPinnedManifests, int FixRecords,
+        string SteamInstallState, long BytesDownloaded, long BytesToDownload);
 
     /// <summary>Read the local Steam and LuaTools state without starting the desktop app.</summary>
     internal static GameState[] ReadGames(SteamService steam, SteamLibraryService library)
     {
-        var installed = library.EnumerateInstalled().DistinctBy(g => g.AppId)
+        var installed = library.EnumerateTracked()
+            .GroupBy(game => game.AppId)
+            .Select(group => group.OrderByDescending(game => game.State).First())
             .ToDictionary(g => g.AppId);
         var managed = new Dictionary<long, string>();
         if (steam.StPlugInDir is { } luaDir)
@@ -43,7 +46,7 @@ internal static class StandaloneOverlay
                     validPins = lua.ActivePins.Count(pin => ManifestFile.Matches(
                         Path.Combine(cache, $"{pin.Key}_{pin.Value}.manifest"), pin.Key, pin.Value));
             }
-            if (game is not null)
+            if (game is { FilesPresent: true })
             {
                 string dir = Path.Combine(game.InstallDir, ManifestJobFactory.FixRecordDir);
                 try
@@ -56,8 +59,10 @@ internal static class StandaloneOverlay
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
             }
-            return new GameState(appId, game?.Name ?? appId.ToString(), game is not null,
-                managed.ContainsKey(appId), pins, validPins, fixRecords);
+            return new GameState(appId, game?.Name ?? appId.ToString(), game?.FilesPresent == true,
+                managed.ContainsKey(appId), pins, validPins, fixRecords,
+                (game?.State ?? SteamLibraryService.InstallState.NotStarted).ToString(),
+                game?.BytesDownloaded ?? 0, game?.BytesToDownload ?? 0);
         }).OrderByDescending(g => g.LuaImported).ThenBy(g => g.Name).ToArray();
     }
 
