@@ -430,8 +430,10 @@ public class LuaVault
     public bool Apply(long appId, LuaVariant variant)
     {
         string? live = LivePath(appId);
+        if (live is null || variant.Hash is not { Length: 64 } || !variant.Hash.All(Uri.IsHexDigit)) return false;
         string source = VariantPath(appId, variant.Hash);
-        if (live is null || !File.Exists(source)) return false;
+        if (!FileHash.Matches(source, variant.Hash)) return false;
+        string? staged = null;
 
         try
         {
@@ -439,16 +441,32 @@ public class LuaVault
             // sitting there was an unsaved working copy this is its only chance to be kept. "the Builds
             // page probably refreshed and synced already" is not a guarantee to hang a destructive
             // overwrite on. Core variant so the whole swap raises one VaultChanged, not two.
-            SyncDefaultFromLiveCore(appId);
+            string? outgoing = GetActiveHash(appId);
+            // Syncing the default slot would delete the target when the user picked that slot
+            // while an untracked Lua was live. Capture the outgoing bytes as a separate preset.
+            if (variant.Kind != LuaVariantKind.Default) SyncDefaultFromLiveCore(appId);
+            if (outgoing is not null && !GetVariants(appId).Any(saved => saved.Hash == outgoing))
+            {
+                var captured = Capture(appId, live, LuaVariantKind.Preset, source: "Before switching builds");
+                if (captured?.Hash != outgoing) return false;
+            }
 
-            Directory.CreateDirectory(Path.GetDirectoryName(live)!);
-            File.Copy(source, live, overwrite: true);
-            StampNow(live);
+            string dir = Directory.CreateDirectory(Path.GetDirectoryName(live)!).FullName;
+            staged = Path.Combine(dir, $".{Guid.NewGuid():N}.tmp");
+            File.Copy(source, staged, overwrite: false);
+            if (!FileHash.Matches(staged, variant.Hash) || GetActiveHash(appId) != outgoing) return false;
+            StampNow(staged);
+            File.Move(staged, live, overwrite: outgoing is not null);
             SetEditBase(appId, null); // live matches a stored variant again, no pending edit
             VaultChanged?.Invoke(appId);
             return true;
         }
         catch { return false; }
+        finally
+        {
+            if (staged is not null)
+                try { File.Delete(staged); } catch { /* best effort */ }
+        }
     }
 
     /// <summary>Write text to Steam's live lua (the editor's Save). Does not touch the vault.</summary>

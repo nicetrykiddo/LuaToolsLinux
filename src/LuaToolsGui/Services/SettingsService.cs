@@ -79,46 +79,42 @@ public class SettingsService
     public string? SteamPathOverride
     {
         get => _settings.SteamPathOverride;
-        set
-        {
-            _settings.SteamPathOverride = string.IsNullOrWhiteSpace(value) ? null : value;
-            Save();
-        }
+        set => Update(settings => settings.SteamPathOverride = string.IsNullOrWhiteSpace(value) ? null : value);
     }
 
     /// <summary>Selected unlocker backend ("SteamTools" | "OpenSteamTools"), or null if never chosen.</summary>
     public string? SelectedMode
     {
         get => _settings.SelectedMode;
-        set { _settings.SelectedMode = string.IsNullOrWhiteSpace(value) ? null : value; Save(); }
+        set => Update(settings => settings.SelectedMode = string.IsNullOrWhiteSpace(value) ? null : value);
     }
 
     /// <summary>When true (default), installs don't lock manifests so apps keep auto-updating.</summary>
     public bool AutoUpdateApps
     {
-        get => _settings.AutoUpdateApps ?? true; // default ON
-        set { _settings.AutoUpdateApps = value; Save(); }
+        get => ReadSharedPreferences().AutoUpdateApps ?? true; // default ON
+        set => Update(settings => settings.AutoUpdateApps = value);
     }
 
     /// <summary>When true (default), donate spare Steam decryption keys to the community pool.</summary>
     public bool DonateKeys
     {
         get => _settings.DonateKeys ?? true; // default ON
-        set { _settings.DonateKeys = value; Save(); }
+        set => Update(settings => settings.DonateKeys = value);
     }
 
     /// <summary>Manage-page results-per-page (default 24). 0 = "All" (single infinite scroll).</summary>
     public int ManagePageSize
     {
         get => _settings.ManagePageSize ?? 24; // default 24
-        set { _settings.ManagePageSize = value; Save(); }
+        set => Update(settings => settings.ManagePageSize = value);
     }
 
     /// <summary>Fixes-page results-per-page (default 24). 0 = "All" (single infinite scroll).</summary>
     public int FixesPageSize
     {
         get => _settings.FixesPageSize ?? 24; // default 24
-        set { _settings.FixesPageSize = value; Save(); }
+        set => Update(settings => settings.FixesPageSize = value);
     }
 
     /// <summary>Builds-page game-list results-per-page (default 10). 0 = "All". Smaller than the other
@@ -126,42 +122,42 @@ public class SettingsService
     public int BuildsPageSize
     {
         get => _settings.BuildsPageSize ?? 10; // default 10
-        set { _settings.BuildsPageSize = value; Save(); }
+        set => Update(settings => settings.BuildsPageSize = value);
     }
 
     /// <summary>UI language tag ("en" | "zh-Hans"), or null to follow the Windows display language.</summary>
     public string? Language
     {
         get => _settings.Language;
-        set { _settings.Language = string.IsNullOrWhiteSpace(value) ? null : value; Save(); }
+        set => Update(settings => settings.Language = string.IsNullOrWhiteSpace(value) ? null : value);
     }
 
     /// <summary>The user's Hubcap API key ("smm_…"), or null if not configured.</summary>
     public string? HubcapApiKey
     {
         get => _settings.HubcapApiKey;
-        set { _settings.HubcapApiKey = string.IsNullOrWhiteSpace(value) ? null : value; Save(); }
+        set => Update(settings => settings.HubcapApiKey = string.IsNullOrWhiteSpace(value) ? null : value);
     }
 
     /// <summary>When true, the app is registered to launch on Windows sign-in (default OFF).</summary>
     public bool StartWithWindows
     {
         get => _settings.StartWithWindows ?? false; // default OFF
-        set { _settings.StartWithWindows = value; Save(); }
+        set => Update(settings => settings.StartWithWindows = value);
     }
 
     /// <summary>When true, minimizing hides the window to the system tray (default OFF).</summary>
     public bool MinimizeToTray
     {
         get => _settings.MinimizeToTray ?? false; // default OFF
-        set { _settings.MinimizeToTray = value; Save(); }
+        set => Update(settings => settings.MinimizeToTray = value);
     }
 
     /// <summary>When true, FastFetch auto-picks the first available source and downloads immediately (default OFF).</summary>
     public bool FastFetch
     {
         get => _settings.FastFetch ?? false; // default OFF
-        set { _settings.FastFetch = value; Save(); }
+        set => Update(settings => settings.FastFetch = value);
     }
 
     /// <summary>
@@ -175,8 +171,47 @@ public class SettingsService
     /// </remarks>
     public string DnsMode
     {
-        get => _settings.DnsMode is "Always" or "Never" ? _settings.DnsMode : "Auto";
-        set { _settings.DnsMode = value; Save(); }
+        get
+        {
+            string? mode = ReadSharedPreferences().DnsMode;
+            return mode is "Always" or "Never" ? mode : "Auto";
+        }
+        set => Update(settings => settings.DnsMode = value);
+    }
+
+    private AppSettings ReadSharedPreferences()
+    {
+        try
+        {
+            if (File.Exists(_filePath))
+                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(_filePath)) ?? _settings;
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        catch (JsonException) { }
+        return _settings;
+    }
+
+    internal void Reload() => Load();
+
+    private void Update(Action<AppSettings> change)
+    {
+        Directory.CreateDirectory(_dir);
+        using var gate = OpenWriteGate();
+        // Steam’s overlay and the desktop app write the same file. Merge the field being
+        // changed into the latest settings so an older in-memory copy cannot overwrite it.
+        Load();
+        change(_settings);
+        Save();
+    }
+
+    private FileStream OpenWriteGate()
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try { return new FileStream(_filePath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) when (attempt < 12) { Thread.Sleep(20); }
+        }
     }
 
     private string TmpPath => _filePath + ".tmp";

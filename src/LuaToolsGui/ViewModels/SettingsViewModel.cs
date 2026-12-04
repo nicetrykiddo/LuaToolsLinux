@@ -441,6 +441,10 @@ public partial class SettingsViewModel : ObservableObject
     /// <summary>Called by the View when loaded. Auto-refreshes stats if a key is saved.</summary>
     public void OnViewLoaded()
     {
+        _autoUpdateApps = _settings.AutoUpdateApps;
+        _selectedDnsMode = DnsModeOptions.FirstOrDefault(option => option.Tag == _settings.DnsMode) ?? DnsModeOptions[0];
+        OnPropertyChanged(nameof(AutoUpdateApps));
+        OnPropertyChanged(nameof(SelectedDnsMode));
         if (HubcapIsKeyConfigured)
             RefreshHubcapStatsCommand.Execute(null);
         // Re-sync FastFetch in case the Add screen's toggle changed it this session (both are singletons

@@ -17,11 +17,12 @@ internal static class StandaloneOverlay
     internal sealed record DepotState(long DepotId, string? InstalledManifest, string? LuaManifest,
         string LuaState, string? CacheManifest, string? CacheState, bool HasLegacyCopy = false);
     internal sealed record FixState(string Id, string AppliedAt, int FileCount);
+    internal sealed record BuildState(string Hash, string Label, string? BuildId, bool Active, bool Pinned);
 
     internal sealed record GameState(long AppId, string Name, bool SteamFilesPresent,
         string? LuaFile, bool LuaParsed, DepotState[] Depots, FixState[] Fixes,
         string SteamInstallState, long BytesDownloaded, long BytesToDownload,
-        string? ManifestFetchStatus = null, bool ManifestFetchRunning = false)
+        string? ManifestFetchStatus = null, bool ManifestFetchRunning = false, BuildState[]? SavedBuilds = null)
     {
         public bool CanFetchManifests => Depots.Any(depot => OverlayManifestFetch.NeedsFetch(this, depot));
         public bool LuaImported => LuaFile is not null;
@@ -31,7 +32,7 @@ internal static class StandaloneOverlay
     }
 
     /// <summary>Read the local Steam and LuaTools state without starting the desktop app.</summary>
-    internal static GameState[] ReadGames(SteamService steam, SteamLibraryService library)
+    internal static GameState[] ReadGames(SteamService steam, SteamLibraryService library, LuaVault? vault = null)
     {
         var installed = library.EnumerateTracked()
             .GroupBy(game => game.AppId)
@@ -49,7 +50,7 @@ internal static class StandaloneOverlay
             catch (UnauthorizedAccessException) { }
         }
 
-        return installed.Keys.Union(managed.Keys).Select(appId =>
+        return installed.Keys.Union(managed.Keys).Union(vault?.AppsWithVariants() ?? []).Select(appId =>
         {
             installed.TryGetValue(appId, out var game);
             managed.TryGetValue(appId, out string? luaPath);
@@ -58,8 +59,24 @@ internal static class StandaloneOverlay
                 Path.GetFileName(luaPath), lua is not null,
                 ReadDepots(game?.InstalledDepots, lua, steam.DepotCacheDir, steam.LegacyDepotCacheDir), ReadFixes(game),
                 (game?.State ?? SteamLibraryService.InstallState.NotStarted).ToString(),
-                game?.BytesDownloaded ?? 0, game?.BytesToDownload ?? 0);
+                game?.BytesDownloaded ?? 0, game?.BytesToDownload ?? 0,
+                SavedBuilds: ReadBuilds(vault, appId));
         }).OrderByDescending(g => g.LuaImported).ThenBy(g => g.Name).ToArray();
+    }
+
+    private static BuildState[] ReadBuilds(LuaVault? vault, long appId)
+    {
+        if (vault is null) return [];
+        try
+        {
+            var variants = vault.GetVariants(appId);
+            if (variants.Count == 0) return [];
+            string? active = vault.GetActiveHash(appId);
+            return variants.Select(variant => new BuildState(variant.Hash, variant.DisplayLabel, variant.BuildId,
+                variant.Hash == active, variant.IsPinned)).ToArray();
+        }
+        catch (IOException) { return []; }
+        catch (UnauthorizedAccessException) { return []; }
     }
 
     private static DepotState[] ReadDepots(IReadOnlyDictionary<long, string>? installed, LuaContents? lua,
@@ -144,6 +161,7 @@ internal static class StandaloneOverlay
         AppHttp.ModeProvider = () => settings.DnsMode;
         var steam = new SteamService(settings, new LinuxPlatformService());
         var library = new SteamLibraryService(steam);
+        var vault = new LuaVault(steam);
         using var stop = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
         Console.WriteLine("LuaTools Steam overlay service running. Press Ctrl+C to stop.");
@@ -168,7 +186,8 @@ internal static class StandaloneOverlay
                     {
                         using var tabs = JsonDocument.Parse(await Http.GetStringAsync(
                             $"http://127.0.0.1:{port}/json/list", stop.Token));
-                        var games = ReadGames(steam, library);
+                        settings.Reload();
+                        var games = ReadGames(steam, library, vault);
                         if (manifestJobs.Values.All(job => job.Work.IsCompleted))
                         {
                             var candidate = games.FirstOrDefault(game =>
@@ -188,8 +207,11 @@ internal static class StandaloneOverlay
                                         job.Work.IsCompleted ? "Could not fetch the manifests." : "Syncing manifests…",
                                 };
                         }
-                        string expression = script.Replace("__LUATOOLS_GAMES_JSON__",
-                            JsonSerializer.Serialize(games), StringComparison.Ordinal);
+                        string expression = script.Replace("__LUATOOLS_SETTINGS_JSON__",
+                            JsonSerializer.Serialize(new { settings.AutoUpdateApps, settings.DnsMode }),
+                            StringComparison.Ordinal)
+                            .Replace("__LUATOOLS_GAMES_JSON__", JsonSerializer.Serialize(games),
+                                StringComparison.Ordinal);
                         foreach (var tab in tabs.RootElement.EnumerateArray())
                         {
                             if (!tab.TryGetProperty("url", out var url) || !url.GetString().StartsWithStoreOrigin() ||
@@ -227,6 +249,26 @@ internal static class StandaloneOverlay
                                 if (game is { CanFetchManifests: true } &&
                                     (!manifestJobs.TryGetValue(game.AppId, out var active) || active.Work.IsCompleted))
                                     StartManifestFetch(game);
+                                continue;
+                            }
+                            if (action is { Action: "set-overlay-setting", Setting: { } option, SettingValue: { } value })
+                            {
+                                string status = SaveOverlaySetting(settings, option, value)
+                                    ? "Saved. Steam and the desktop app share these settings."
+                                    : "Could not save that setting.";
+                                await connection.ShowStatusAsync(status, stop.Token);
+                                continue;
+                            }
+                            if (action is { Action: "switch-build", BuildHash: { } buildHash } build)
+                            {
+                                var game = games.FirstOrDefault(candidate => candidate.AppId == build.AppId);
+                                var variant = game?.SavedBuilds?.Any(saved => saved.Hash == buildHash) == true
+                                    ? vault.GetVariants(build.AppId).FirstOrDefault(saved => saved.Hash == buildHash)
+                                    : null;
+                                string status = variant is not null && vault.Apply(build.AppId, variant)
+                                    ? "Build switched. Restart Steam if it still shows the old version."
+                                    : "Could not switch to that saved build. The Lua file or build may have changed.";
+                                await connection.ShowStatusAsync(status, stop.Token);
                                 continue;
                             }
                             if (action is { Action: "revert-fix", FixId: { } fixId } revert)
@@ -408,7 +450,27 @@ internal static class StandaloneOverlay
         return "Could not import. Make sure the Lua file declares its App ID and the Steam folder is writable.";
     }
 
-    private sealed record OverlayRequest(string Action, long AppId = 0, string? ImportPath = null, string? FixId = null);
+    internal static bool SaveOverlaySetting(SettingsService settings, string option, string value)
+    {
+        try
+        {
+            switch (option)
+            {
+                case "auto-update" when bool.TryParse(value, out bool update):
+                    settings.AutoUpdateApps = update;
+                    return true;
+                case "dns" when value is "Auto" or "Always" or "Never":
+                    settings.DnsMode = value;
+                    return true;
+                default:
+                    return false;
+            }
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    private sealed record OverlayRequest(string Action, long AppId = 0, string? ImportPath = null, string? FixId = null, string? BuildHash = null, string? Setting = null, string? SettingValue = null);
 
     internal static bool TryGetGameActionUri(string action, long id, IReadOnlyList<GameState> games, out string? uri)
     {
@@ -501,10 +563,19 @@ internal static class StandaloneOverlay
                 }
                 return null;
             }
+            if (action.GetString() == "set-overlay-setting" &&
+                value.TryGetProperty("setting", out var setting) && setting.ValueKind == JsonValueKind.String &&
+                value.TryGetProperty("value", out var settingValue) && settingValue.ValueKind == JsonValueKind.String)
+                return new OverlayRequest("set-overlay-setting", Setting: setting.GetString(),
+                    SettingValue: settingValue.GetString());
             if (action.GetString() is "replace-lua" or "cancel-import")
                 return new OverlayRequest(action.GetString()!);
             if (!value.TryGetProperty("appId", out var appId) || !appId.TryGetInt64(out long numericId))
                 return null;
+            if (action.GetString() == "switch-build" && value.TryGetProperty("buildHash", out var hash) &&
+                hash.ValueKind == JsonValueKind.String && hash.GetString() is { Length: 64 } buildHash &&
+                buildHash.All(Uri.IsHexDigit))
+                return new OverlayRequest("switch-build", numericId, BuildHash: buildHash);
             if (action.GetString() == "revert-fix" && value.TryGetProperty("fixId", out var fixId) &&
                 fixId.ValueKind == JsonValueKind.String && fixId.GetString() is { Length: > 0 and <= 256 } idText)
                 return new OverlayRequest("revert-fix", numericId, FixId: idText);

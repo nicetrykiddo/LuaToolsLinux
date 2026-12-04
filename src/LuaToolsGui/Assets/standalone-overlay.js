@@ -1,5 +1,7 @@
 (() => {
   const games = __LUATOOLS_GAMES_JSON__;
+  const overlaySettings = __LUATOOLS_SETTINGS_JSON__;
+  const settingChanges = globalThis.luatoolsSettingChanges ??= new Map();
   let nextAction = globalThis.luatoolsReviewChoice ?? null;
   globalThis.luatoolsReviewChoice = null;
   if (!nextAction && globalThis.luatoolsFixAction) {
@@ -12,6 +14,11 @@
       nextAction = globalThis.luatoolsNextSteamAction ?? null;
       globalThis.luatoolsNextSteamAction = null;
     }
+  }
+  if (!nextAction && settingChanges.size) {
+    const [setting, value] = settingChanges.entries().next().value;
+    settingChanges.delete(setting);
+    nextAction = { action: 'set-overlay-setting', setting, value };
   }
   const key = 'luatools-local-overlay';
   const openKey = 'luatools.overlay.open';
@@ -26,14 +33,14 @@
     } catch { /* Steam may block storage; the panel still works in this document. */ }
   }
   let root = document.getElementById(key);
-  if (root && (root.dataset.luatoolsVersion !== '17' || root !== globalThis.luatoolsOverlayRoot)) {
+  if (root && (root.dataset.luatoolsVersion !== '18' || root !== globalThis.luatoolsOverlayRoot)) {
     root.remove();
     root = null;
   }
   if (!root) {
     root = document.createElement('div');
     root.id = key;
-    root.dataset.luatoolsVersion = '17';
+    root.dataset.luatoolsVersion = '18';
     root.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;font:14px system-ui,sans-serif;color:#eee;';
     const shadow = root.attachShadow({mode:'closed'});
     const style = document.createElement('style');
@@ -46,7 +53,13 @@
       .trigger:hover,.trigger:focus-visible{background:#26425e;outline:2px solid #66c0f4;outline-offset:2px}
       .panel{display:none;width:min(460px,calc(100vw - 40px));max-height:min(600px,calc(100dvh - 90px));margin-bottom:10px;background:#171d25;border:1px solid #354454;border-radius:12px;overflow:hidden}
       .panel.open{display:flex;flex-direction:column}.top{display:flex;align-items:center;justify-content:space-between;padding:15px 16px;border-bottom:1px solid #354454}
-      .title{font-size:16px;font-weight:650}.close{color:#c5ced7;background:none;border:0;padding:4px 8px;border-radius:4px}.close:hover{background:#354454}
+      .title{font-size:16px;font-weight:650}.header-actions{display:flex;gap:8px}
+      .overlay-settings{margin:0 16px 12px;padding:8px 0;border-block:1px solid #2b3540;color:#d5e3f0}
+      .overlay-settings label{display:flex;align-items:center;gap:8px;margin:5px 0}
+      .overlay-settings .filter{margin-left:auto}.settings-note{margin:0 0 8px;color:#b7c7d7;font-size:12px}
+      .saved-builds{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+      .saved-builds .filter{max-width:100%}
+      .close{color:#c5ced7;background:none;border:0;padding:4px 8px;border-radius:4px}.close:hover{background:#354454}
       .intro,.help{color:#b7c7d7;font-size:12px;line-height:1.5;margin:0 16px 12px}
       .intro{background:#253548;color:#e1efff;border-radius:5px;padding:8px 10px}
       .help summary{cursor:pointer;color:#b9d9f3}.help p{margin:4px 0 0}
@@ -99,7 +112,15 @@
     close.type = 'button';
     close.textContent = 'Close';
     close.addEventListener('click', () => setOpen(false));
-    top.append(title, close);
+    const headerActions = document.createElement('div');
+    headerActions.className = 'header-actions';
+    const settingsButton = document.createElement('button');
+    settingsButton.type = 'button';
+    settingsButton.className = 'close';
+    settingsButton.textContent = 'Settings';
+    settingsButton.setAttribute('aria-expanded', 'false');
+    headerActions.append(settingsButton, close);
+    top.append(title, headerActions);
     const intro = document.createElement('div');
     intro.setAttribute('role', 'status');
     intro.className = 'intro';
@@ -109,6 +130,52 @@
       intro.hidden = !message;
     }
     globalThis.luatoolsShowStatus = showStatus;
+    const settingsPanel = document.createElement('section');
+    settingsPanel.className = 'overlay-settings';
+    settingsPanel.hidden = true;
+    settingsPanel.setAttribute('aria-label', 'LuaTools settings');
+    settingsButton.setAttribute('aria-controls', 'luatools-settings');
+    settingsPanel.id = 'luatools-settings';
+    settingsButton.addEventListener('click', () => {
+      settingsPanel.hidden = !settingsPanel.hidden;
+      settingsButton.setAttribute('aria-expanded', String(!settingsPanel.hidden));
+    });
+    const updateLabel = document.createElement('label');
+    const autoUpdate = document.createElement('input');
+    autoUpdate.type = 'checkbox';
+    updateLabel.append(autoUpdate, 'Use current Steam versions for new imports');
+    const updateHelp = document.createElement('p');
+    updateHelp.className = 'settings-note';
+    updateHelp.textContent = 'Build-specific files keep their version pins.';
+    const dnsLabel = document.createElement('label');
+    dnsLabel.textContent = 'DNS mode';
+    const dnsMode = document.createElement('select');
+    dnsMode.className = 'filter';
+    for (const [value, label] of [['Auto', 'Automatic'], ['Always', 'Always use secure DNS'], ['Never', 'Use system DNS']]) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      dnsMode.append(option);
+    }
+    dnsLabel.append(dnsMode);
+    settingsPanel.append(updateLabel, updateHelp, dnsLabel);
+    autoUpdate.addEventListener('change', event => {
+      if (!event.isTrusted) return;
+      settingChanges.set('auto-update', String(autoUpdate.checked));
+      showStatus('Saving setting…');
+    });
+    dnsMode.addEventListener('change', event => {
+      if (!event.isTrusted) return;
+      settingChanges.set('dns', dnsMode.value);
+      showStatus('Saving setting…');
+    });
+    globalThis.luatoolsSyncSettings = (values, inFlight) => {
+      if (inFlight !== 'auto-update' && !settingChanges.has('auto-update'))
+        autoUpdate.checked = values.AutoUpdateApps;
+      if (inFlight !== 'dns' && !settingChanges.has('dns'))
+        dnsMode.value = values.DnsMode;
+    };
+    globalThis.luatoolsBuildSelections = new Map();
     const search = document.createElement('input');
     search.type = 'search';
     search.className = 'search';
@@ -273,7 +340,7 @@
         link('Search in the Store', '/search/?term=' + encodeURIComponent(term));
       }
     }
-    panel.append(top, tools, help, intro, review, scroll);
+    panel.append(top, tools, settingsPanel, help, intro, review, scroll);
     const trigger = document.createElement('button');
     trigger.className = 'trigger';
     trigger.type = 'button';
@@ -297,6 +364,7 @@
     globalThis.luatoolsOverlayRoot = root;
     globalThis.luatoolsOverlayShadow = shadow;
   }
+  globalThis.luatoolsSyncSettings(overlaySettings, nextAction?.setting);
   const shadow = globalThis.luatoolsOverlayShadow;
   const list = shadow.querySelector('.list');
   const scroll = shadow.querySelector('.scroll');
@@ -444,6 +512,47 @@
     });
     actions.append(report);
     details.append(appId, actions);
+
+    if (game.SavedBuilds?.length) {
+      const label = document.createElement('h3');
+      label.textContent = 'Saved Lua builds';
+      const controls = document.createElement('div');
+      controls.className = 'saved-builds';
+      const picker = document.createElement('select');
+      picker.className = 'filter';
+      picker.dataset.overlayControl = 'build-select';
+      picker.setAttribute('aria-label', 'Saved build for ' + game.Name);
+      const active = game.SavedBuilds.find(build => build.Active);
+      for (const build of game.SavedBuilds) {
+        const option = document.createElement('option');
+        option.value = build.Hash;
+        option.textContent = build.Label + (build.Active ? ' (active)' : '') + (build.Pinned ? ' · pinned' : '');
+        picker.append(option);
+      }
+      const requested = globalThis.luatoolsBuildSelections.get(game.AppId);
+      picker.value = game.SavedBuilds.some(build => build.Hash === requested)
+        ? requested : active?.Hash ?? game.SavedBuilds[0].Hash;
+      const apply = document.createElement('button');
+      apply.type = 'button';
+      apply.className = 'import';
+      apply.dataset.overlayControl = 'switch-build';
+      apply.textContent = 'Switch build';
+      apply.disabled = picker.value === active?.Hash;
+      picker.addEventListener('change', () => {
+        globalThis.luatoolsBuildSelections.set(game.AppId, picker.value);
+        apply.disabled = picker.value === active?.Hash;
+      });
+      apply.addEventListener('click', event => {
+        if (!event.isTrusted || picker.value === active?.Hash) return;
+        globalThis.luatoolsNextSteamAction = { action: 'switch-build', appId: game.AppId, buildHash: picker.value };
+        globalThis.luatoolsShowStatus('Switching saved build…');
+      });
+      controls.append(picker, apply);
+      const help = document.createElement('p');
+      help.className = 'settings-note';
+      help.textContent = 'Switching keeps your current Lua in the vault.';
+      details.append(label, controls, help);
+    }
 
     addSection(details, 'Lua file', game.LuaFile ? [game.LuaFile] : [], (item, file) => {
       item.textContent = file;

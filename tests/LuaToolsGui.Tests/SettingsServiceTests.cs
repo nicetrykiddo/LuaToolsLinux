@@ -6,6 +6,28 @@ namespace LuaToolsGui.Tests;
 public sealed class SettingsServiceTests
 {
     [Fact]
+    public void OverlayAndDesktopWritesKeepEachOthersSettings()
+    {
+        string root = Directory.CreateTempSubdirectory("luatools-settings-").FullName;
+        try
+        {
+            var desktop = new SettingsService(root);
+            var overlay = new SettingsService(root);
+            desktop.HubcapApiKey = "test-value";
+            Assert.True(StandaloneOverlay.SaveOverlaySetting(overlay, "auto-update", "false"));
+            Assert.False(StandaloneOverlay.SaveOverlaySetting(overlay, "dns", "bad-value"));
+            desktop.FastFetch = true;
+            overlay.Reload();
+
+            Assert.Equal("test-value", overlay.HubcapApiKey);
+            Assert.False(overlay.AutoUpdateApps);
+            Assert.True(overlay.FastFetch);
+            Assert.Equal("Auto", overlay.DnsMode);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void DnsModeSurvivesAsOnlySavedPreference()
     {
         string root = Path.Combine(Path.GetTempPath(), "luatools-settings-" + Guid.NewGuid().ToString("N"));

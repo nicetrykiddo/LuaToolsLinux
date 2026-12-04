@@ -51,7 +51,9 @@ The Plugin page installs the store overlay into the user's Linux config director
 | Steam Library, Install and Play | Steam client actions | Steam client actions where offered |
 | Fixes catalog and patch application | Opens desktop Fixes | Available where supported |
 | Revert a locally recorded fix | Available | Available |
-| Download queue, build switching, integration setup and full Settings | Desktop required | Available |
+| Switch saved versions and presets | Available under Game details | Available |
+| Import version and DNS settings | Shared with the desktop app | Shared with the overlay |
+| Download queue, integration setup and remaining Settings | Desktop required | Available |
 | CloudRedirect on Linux | Unavailable | Hidden on Linux |
 
 ## Tested behavior
