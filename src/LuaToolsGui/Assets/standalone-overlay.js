@@ -2,11 +2,11 @@
   const games = __LUATOOLS_GAMES_JSON__;
   const key = 'luatools-local-overlay';
   let root = document.getElementById(key);
-  if (root && root.dataset.luatoolsVersion !== '4') { root.remove(); root = null; }
+  if (root && root.dataset.luatoolsVersion !== '5') { root.remove(); root = null; }
   if (!root) {
     root = document.createElement('div');
     root.id = key;
-    root.dataset.luatoolsVersion = '4';
+    root.dataset.luatoolsVersion = '5';
     root.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;font:14px system-ui,sans-serif;color:#eee;';
     const shadow = root.attachShadow({mode:'open'});
     const style = document.createElement('style');
@@ -20,6 +20,11 @@
       .intro{color:#aebdcc;font-size:12px;line-height:1.45;padding:12px 16px}.list{overflow:auto;padding:0 10px 12px}
       .game{padding:10px 6px;border-top:1px solid #2b3540}.name{font-weight:550}.id{color:#94a6b5;font-size:11px;margin-top:3px}.empty{color:#aebdcc;padding:18px 8px}
       .flags{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}.flag{font-size:11px;color:#c9d6e2;background:#293747;border-radius:4px;padding:3px 6px}.flag.warn{color:#f4c78d;background:#463626}
+      .search{margin:0 16px 10px;width:calc(100% - 32px);padding:8px 10px;color:#eee;background:#101720;border:1px solid #43556b;border-radius:5px;font:inherit}
+      .search:focus-visible,.actions a:focus-visible{outline:2px solid #66c0f4;outline-offset:2px}
+      .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+      .actions a{color:#a8d8fa;background:#23374a;border-radius:4px;padding:5px 9px;text-decoration:none}
+      .actions a:hover{background:#354f66}.empty[hidden],.game[hidden]{display:none}
       .details{margin-top:10px;color:#c9d6e2}.details summary{cursor:pointer;color:#9fd1f4;padding:3px 0}
       .details h3{font:inherit;font-weight:650;margin:10px 0 4px}.details ul{margin:0;padding-left:20px}
       .details li{margin:6px 0;overflow-wrap:anywhere}.details p{margin:4px 0}
@@ -37,20 +42,35 @@
     close.className = 'close';
     close.type = 'button';
     close.textContent = 'Close';
-    close.addEventListener('click', () => { panel.classList.remove('open'); trigger.setAttribute('aria-expanded','false'); });
+    close.addEventListener('click', () => setOpen(false));
     top.append(title, close);
     const intro = document.createElement('div');
     intro.className = 'intro';
     intro.textContent = 'Install status comes from Steam. An imported Lua file shows separately.';
+    const search = document.createElement('input');
+    search.type = 'search';
+    search.className = 'search';
+    search.placeholder = 'Search local games';
+    search.setAttribute('aria-label', 'Search local games by name or app ID');
+    search.addEventListener('input', () => filterRows(list, search.value));
     const list = document.createElement('div');
     list.className = 'list';
-    panel.append(top, intro, list);
+    panel.append(top, intro, search, list);
     const trigger = document.createElement('button');
     trigger.className = 'trigger';
     trigger.type = 'button';
     trigger.textContent = 'LuaTools';
     trigger.setAttribute('aria-expanded', 'false');
-    trigger.addEventListener('click', () => { const open = panel.classList.toggle('open'); trigger.setAttribute('aria-expanded', String(open)); });
+    function setOpen(open) {
+      panel.classList.toggle('open', open);
+      trigger.setAttribute('aria-expanded', String(open));
+      if (open) search.focus();
+      else trigger.focus();
+    }
+    trigger.addEventListener('click', () => setOpen(!panel.classList.contains('open')));
+    panel.addEventListener('keydown', event => {
+      if (event.key === 'Escape') { event.stopPropagation(); setOpen(false); }
+    });
     shadow.append(style, panel, trigger);
     document.body.append(root);
   }
@@ -61,6 +81,33 @@
   const openRows = new Set(Array.from(list.querySelectorAll('details[open]'), el => el.dataset.appId));
   const scrollTop = list.scrollTop;
   list.replaceChildren();
+
+  function filterRows(container, value) {
+    const query = value.trim().toLocaleLowerCase();
+    const rows = [...container.querySelectorAll('.game')];
+    for (const row of rows)
+      row.hidden = !row.dataset.search.includes(query);
+    const empty = container.querySelector('.no-matches');
+    if (empty) empty.hidden = rows.some(row => !row.hidden);
+  }
+
+  function gameActions(game) {
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    const id = String(game.AppId);
+    if (!/^[1-9][0-9]{0,9}$/.test(id) || Number(id) > 4294967295) return actions;
+    function add(label, href) {
+      const link = document.createElement('a');
+      link.textContent = label;
+      link.href = href;
+      actions.append(link);
+    }
+    if (game.SteamInstallState === 'Installed') add('Play in Steam', 'steam://rungameid/' + id);
+    else if (game.SteamInstallState === 'NotStarted') add('Install in Steam', 'steam://install/' + id);
+    add('Library', 'steam://nav/games/details/' + id);
+    add('Store', 'https://store.steampowered.com/app/' + id + '/');
+    return actions;
+  }
 
   function detailLine(container, message) {
     const line = document.createElement('span');
@@ -132,6 +179,7 @@
     for (const game of games) {
       const row = document.createElement('div');
       row.className = 'game';
+      row.dataset.search = (game.Name + ' ' + game.AppId).toLocaleLowerCase();
       const name = document.createElement('div');
       name.className = 'name';
       name.textContent = game.Name;
@@ -163,10 +211,18 @@
       if (game.PinnedManifests)
         flag(`${game.ValidPinnedManifests}/${game.PinnedManifests} valid pinned manifests`,
           game.ValidPinnedManifests !== game.PinnedManifests);
-      row.append(name, id, flags, gameFiles(game));
+      row.append(name, id, flags, gameActions(game), gameFiles(game));
       list.append(row);
     }
   }
+  if (games.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty no-matches';
+    empty.textContent = 'No games match your search.';
+    empty.setAttribute('role', 'status');
+    list.append(empty);
+  }
+  filterRows(list, root.shadowRoot.querySelector('.search').value);
   list.scrollTop = scrollTop;
   return 'ok';
 })()
