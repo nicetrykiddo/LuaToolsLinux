@@ -7,6 +7,32 @@ namespace LuaToolsGui.Tests;
 
 public sealed class StandaloneOverlayTests
 {
+    [Fact]
+    public void ManifestImportRejectsWrongIdentityAndAtomicallyRepairsInvalidCache()
+    {
+        string temp = Directory.CreateTempSubdirectory("luatools-manifest-").FullName;
+        try
+        {
+            string cache = Directory.CreateDirectory(Path.Combine(temp, "cache")).FullName;
+            string valid = Path.Combine(temp, "101_999.manifest");
+            string wrongName = Path.Combine(temp, "102_999.manifest");
+            byte[] manifest = [0xBE, 0x12, 0x48, 0x1F, 5, 0, 0, 0, 8, 101, 16, 0xE7, 0x07];
+            File.WriteAllBytes(valid, manifest);
+            File.WriteAllBytes(wrongName, manifest);
+
+            Assert.True(LuaInstaller.InstallManifestFile(wrongName, cache).AnyFailed);
+            Assert.Empty(Directory.EnumerateFiles(cache));
+
+            string destination = Path.Combine(cache, Path.GetFileName(valid));
+            File.WriteAllText(destination, "broken cache entry");
+            Assert.Equal(1, LuaInstaller.InstallManifestFile(valid, cache).ManifestCount);
+            Assert.True(ManifestFile.Matches(destination, 101, "999"));
+            Assert.Equal(destination, Assert.Single(Directory.EnumerateFiles(cache)));
+            Assert.Equal(1, LuaInstaller.InstallManifestFile(destination, cache).ManifestCount);
+        }
+        finally { Directory.Delete(temp, recursive: true); }
+    }
+
     [Theory]
     [InlineData("library", 2406770, "Installed", "steam://nav/games/details/2406770")]
     [InlineData("play", 2406770, "Installed", "steam://rungameid/2406770")]

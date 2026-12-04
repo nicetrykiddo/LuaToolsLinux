@@ -249,28 +249,43 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
         InstallLua(luaPath, appId, forceLocked, source);
 
     /// <summary>Copy a loose .manifest into depotcache, keeping its (depot_manifest).manifest name.</summary>
-    public InstallResult InstallManifestFile(string manifestPath)
+    public InstallResult InstallManifestFile(string manifestPath) =>
+        InstallManifestFile(manifestPath, steam.DepotCacheDir);
+
+    internal static InstallResult InstallManifestFile(string manifestPath, string? dir)
     {
-        string? dir = steam.DepotCacheDir;
         if (dir is null) return InstallResult.Fail(Resources.Strings.Err_SteamNotFound);
+        string name = Path.GetFileName(manifestPath);
+        string? staged = null;
         try
         {
-            if (!ValidManifestNameAndContent(manifestPath, Path.GetFileName(manifestPath)))
+            if (new FileInfo(manifestPath).Length > 512L * 1024 * 1024)
+                return InstallResult.Fail("Manifest exceeds the safe size limit.");
+            if (!ValidManifestNameAndContent(manifestPath, name))
                 return InstallResult.Fail("Manifest identity does not match its filename.");
+
             Directory.CreateDirectory(dir);
-            string dest = Path.Combine(dir, Path.GetFileName(manifestPath));
-            // Content-addressed name → identical bytes if it already exists. Skip (counts as installed)
-            // rather than overwrite, which would needlessly fail when Steam has the file open.
-            if (!File.Exists(dest))
+            string dest = Path.Combine(dir, name);
+            if (!ValidManifestNameAndContent(dest, name))
             {
-                File.Copy(manifestPath, dest, overwrite: false);
-                StampNow(dest);
+                // Verify the staged bytes, then replace an invalid cache entry in one rename.
+                staged = Path.Combine(dir, $".{Guid.NewGuid():N}.tmp");
+                File.Copy(manifestPath, staged, overwrite: false);
+                if (!ValidManifestNameAndContent(staged, name))
+                    return InstallResult.Fail("Manifest changed while it was being copied.");
+                StampNow(staged);
+                File.Move(staged, dest, overwrite: true);
             }
             return new InstallResult(LuaInstalled: false, ManifestCount: 1, Failed: [], Error: null);
         }
         catch (Exception ex)
         {
             return InstallResult.Fail(ex.Message);
+        }
+        finally
+        {
+            if (staged is not null)
+                try { File.Delete(staged); } catch { /* best effort */ }
         }
     }
 

@@ -165,7 +165,7 @@ internal static class StandaloneOverlay
                                 connections.Add(uri, connection);
                             }
 
-                            SteamAction? action;
+                            OverlayRequest? action;
                             try { action = await connection.UpdateAsync(uri, expression, stop.Token); }
                             catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
                             catch (Exception ex)
@@ -173,6 +173,17 @@ internal static class StandaloneOverlay
                                 connections.Remove(uri);
                                 connection.Dispose();
                                 Console.Error.WriteLine("Overlay tab: " + ex.Message);
+                                continue;
+                            }
+                            if (action?.ManifestPath is { } path)
+                            {
+                                var imported = LuaInstaller.InstallManifestFile(path, steam.DepotCacheDir);
+                                string status = imported.AnyFailed
+                                    ? "Could not import. Choose a readable depot_manifest.manifest with matching IDs."
+                                    : "Manifest imported into the Steam cache.";
+                                try { await connection.ShowImportStatusAsync(status, stop.Token); }
+                                catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
+                                catch (Exception ex) { Console.Error.WriteLine("Overlay import status: " + ex.Message); }
                                 continue;
                             }
                             if (action is not { } request ||
@@ -227,7 +238,7 @@ internal static class StandaloneOverlay
         uri.Scheme == "ws" && uri.IsLoopback && uri.Port == port && uri.UserInfo.Length == 0 &&
         uri.AbsolutePath.StartsWith("/devtools/page/", StringComparison.Ordinal);
 
-    private sealed record SteamAction(string Action, long AppId);
+    private sealed record OverlayRequest(string Action, long AppId = 0, string? ManifestPath = null);
 
     internal static bool TryGetSteamAction(string action, long id, IReadOnlyList<GameState> games, out string? uri)
     {
@@ -266,7 +277,7 @@ internal static class StandaloneOverlay
         private string? _frameId;
         private int _contextId;
 
-        internal async Task<SteamAction?> UpdateAsync(Uri uri, string expression, CancellationToken ct)
+        internal async Task<OverlayRequest?> UpdateAsync(Uri uri, string expression, CancellationToken ct)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(2));
@@ -299,10 +310,65 @@ internal static class StandaloneOverlay
             if (response.TryGetProperty("exceptionDetails", out _)) return null;
             if (!response.GetProperty("result").TryGetProperty("value", out var value) ||
                 value.ValueKind != JsonValueKind.Object ||
-                !value.TryGetProperty("action", out var action) || action.ValueKind != JsonValueKind.String ||
-                !value.TryGetProperty("appId", out var appId) || !appId.TryGetInt64(out long numericId))
+                !value.TryGetProperty("action", out var action) || action.ValueKind != JsonValueKind.String)
                 return null;
-            return new SteamAction(action.GetString()!, numericId);
+            if (action.GetString() == "import-manifest")
+            {
+                try
+                {
+                    string? path = await ReadSelectedManifestPathAsync(timeout.Token);
+                    if (path is not null) return new OverlayRequest("import-manifest", ManifestPath: path);
+                    await ShowImportStatusAsync("Could not read the selected manifest.", ct);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch (Exception)
+                {
+                    await ShowImportStatusAsync("Could not read the selected manifest.", ct);
+                }
+                return null;
+            }
+            return value.TryGetProperty("appId", out var appId) && appId.TryGetInt64(out long numericId)
+                ? new OverlayRequest(action.GetString()!, numericId)
+                : null;
+        }
+
+        private async Task<string?> ReadSelectedManifestPathAsync(CancellationToken ct)
+        {
+            var file = await SendAsync(_socket, ++_requestId, "Runtime.evaluate", new
+            {
+                contextId = _contextId,
+                expression = $"(() => {{ if (location.origin !== '{StoreOrigin}') return null; " +
+                    "const file = globalThis.luatoolsSelectedManifest; globalThis.luatoolsSelectedManifest = null; " +
+                    "return file ?? null; })()",
+            }, ct);
+            if (!file.GetProperty("result").TryGetProperty("objectId", out var reference)) return null;
+            string? objectId = reference.GetString();
+            if (objectId is null) return null;
+            try
+            {
+                var info = await SendAsync(_socket, ++_requestId, "DOM.getFileInfo", new { objectId }, ct);
+                string? path = info.GetProperty("path").GetString();
+                return Path.IsPathFullyQualified(path ?? "") &&
+                    string.Equals(Path.GetExtension(path), ".manifest", StringComparison.OrdinalIgnoreCase)
+                    ? path : null;
+            }
+            finally
+            {
+                await SendAsync(_socket, ++_requestId, "Runtime.releaseObject", new { objectId }, ct);
+            }
+        }
+
+        internal async Task ShowImportStatusAsync(string status, CancellationToken ct)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(2));
+            await SendAsync(_socket, ++_requestId, "Runtime.evaluate", new
+            {
+                contextId = _contextId,
+                expression = $"if (location.origin === '{StoreOrigin}') " +
+                    $"globalThis.luatoolsShowManifestStatus?.({JsonSerializer.Serialize(status)})",
+                returnByValue = true,
+            }, timeout.Token);
         }
 
         public void Dispose() => _socket.Dispose();

@@ -1,19 +1,20 @@
 (() => {
   const games = __LUATOOLS_GAMES_JSON__;
-  const nextAction = globalThis.luatoolsNextSteamAction ?? null;
-  globalThis.luatoolsNextSteamAction = null;
+  let nextAction = globalThis.luatoolsNextSteamAction ?? null;
+  if (globalThis.luatoolsSelectedManifest) nextAction = { action: 'import-manifest' };
+  else globalThis.luatoolsNextSteamAction = null;
   const key = 'luatools-local-overlay';
   let root = document.getElementById(key);
-  if (root && (root.dataset.luatoolsVersion !== '6' || root !== globalThis.luatoolsOverlayRoot)) {
+  if (root && (root.dataset.luatoolsVersion !== '7' || root !== globalThis.luatoolsOverlayRoot)) {
     root.remove();
     root = null;
   }
   if (!root) {
     root = document.createElement('div');
     root.id = key;
-    root.dataset.luatoolsVersion = '6';
+    root.dataset.luatoolsVersion = '7';
     root.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;font:14px system-ui,sans-serif;color:#eee;';
-    const shadow = root.attachShadow({mode:'open'});
+    const shadow = root.attachShadow({mode:'closed'});
     const style = document.createElement('style');
     style.textContent = `
       *{box-sizing:border-box}button{font:inherit;cursor:pointer}
@@ -25,8 +26,11 @@
       .intro{color:#aebdcc;font-size:12px;line-height:1.45;padding:12px 16px}.list{overflow:auto;padding:0 10px 12px}
       .game{padding:10px 6px;border-top:1px solid #2b3540}.name{font-weight:550}.id{color:#94a6b5;font-size:11px;margin-top:3px}.empty{color:#aebdcc;padding:18px 8px}
       .flags{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}.flag{font-size:11px;color:#c9d6e2;background:#293747;border-radius:4px;padding:3px 6px}.flag.warn{color:#f4c78d;background:#463626}
-      .search{margin:0 16px 10px;width:calc(100% - 32px);padding:8px 10px;color:#eee;background:#101720;border:1px solid #43556b;border-radius:5px;font:inherit}
-      .search:focus-visible,.actions a:focus-visible{outline:2px solid #66c0f4;outline-offset:2px}
+      .tools{display:flex;gap:8px;padding:0 16px 10px}
+      .import{padding:6px 10px;color:#a8d8fa;background:#23374a;border:1px solid #43556b;border-radius:5px;white-space:nowrap}
+      .import:hover{background:#354f66}.import:disabled{opacity:.7}
+      .search{min-width:0;flex:1;padding:8px 10px;color:#eee;background:#101720;border:1px solid #43556b;border-radius:5px;font:inherit}
+      .search:focus-visible,.import:focus-visible,.actions a:focus-visible{outline:2px solid #66c0f4;outline-offset:2px}
       .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
       .actions a{color:#a8d8fa;background:#23374a;border-radius:4px;padding:5px 9px;text-decoration:none}
       .actions a:hover{background:#354f66}.empty[hidden],.game[hidden]{display:none}
@@ -59,9 +63,34 @@
     search.placeholder = 'Search local games';
     search.setAttribute('aria-label', 'Search local games by name or app ID');
     search.addEventListener('input', () => filterRows(list, search.value));
+    const picker = document.createElement('input');
+    picker.type = 'file';
+    picker.accept = '.manifest';
+    picker.hidden = true;
+    const importButton = document.createElement('button');
+    importButton.type = 'button';
+    importButton.className = 'import';
+    importButton.textContent = 'Import manifest';
+    importButton.addEventListener('click', event => {
+      if (event.isTrusted) picker.click();
+    });
+    picker.addEventListener('change', event => {
+      if (!event.isTrusted || !picker.files?.length) return;
+      globalThis.luatoolsSelectedManifest = picker.files[0];
+      picker.value = '';
+      importButton.disabled = true;
+      intro.textContent = 'Checking manifest…';
+    });
+    globalThis.luatoolsShowManifestStatus = message => {
+      intro.textContent = message;
+      importButton.disabled = false;
+    };
+    const tools = document.createElement('div');
+    tools.className = 'tools';
+    tools.append(search, importButton, picker);
     const list = document.createElement('div');
     list.className = 'list';
-    panel.append(top, intro, search, list);
+    panel.append(top, intro, tools, list);
     const trigger = document.createElement('button');
     trigger.className = 'trigger';
     trigger.type = 'button';
@@ -80,8 +109,10 @@
     shadow.append(style, panel, trigger);
     document.body.append(root);
     globalThis.luatoolsOverlayRoot = root;
+    globalThis.luatoolsOverlayShadow = shadow;
   }
-  const list = root.shadowRoot.querySelector('.list');
+  const shadow = globalThis.luatoolsOverlayShadow;
+  const list = shadow.querySelector('.list');
   const snapshot = JSON.stringify(games);
   if (list.dataset.snapshot === snapshot) return nextAction;
   list.dataset.snapshot = snapshot;
@@ -111,7 +142,7 @@
         event.preventDefault();
         if (!event.isTrusted) return;
         globalThis.luatoolsNextSteamAction = { action, appId: Number(id) };
-        const status = root.shadowRoot.querySelector('.intro');
+        const status = shadow.querySelector('.intro');
         status.textContent = 'Opening Steam…';
         setTimeout(() => {
           if (status.textContent === 'Opening Steam…')
@@ -240,7 +271,7 @@
     empty.setAttribute('role', 'status');
     list.append(empty);
   }
-  filterRows(list, root.shadowRoot.querySelector('.search').value);
+  filterRows(list, shadow.querySelector('.search').value);
   list.scrollTop = scrollTop;
   return nextAction;
 })()
