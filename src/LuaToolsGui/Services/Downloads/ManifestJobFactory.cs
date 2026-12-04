@@ -20,6 +20,7 @@ public class ManifestJobFactory(
     SettingsService settings,
     LuaInstaller installer,
     SteamLibraryService library,
+    SteamService steam,
     CoverCache covers,
     ToastService toast,
     DepotDownloaderService depotTool,
@@ -421,69 +422,22 @@ public class ManifestJobFactory(
         // ResolveManifestPath only accepts a file that actually parses as this depot's manifest.
         if (depotTool.ResolveManifestPath(sel.DepotId, sel.ManifestId!) is { } have) return have;
 
-        // Nothing usable — but something may still be sitting there under the right name. It has to go
-        // before the fetch, or InstallManifestFile will skip the copy and hand the bad file straight back.
-        depotTool.DiscardCachedManifest(sel.DepotId, sel.ManifestId!);
-
         if (!depotTool.CanFetchManifests)
             throw new DownloadAbortedException(Resources.Strings.Depot_Err_SignIn);
 
         OnUi(() => item.Detail = $"{step} · {Resources.Strings.Downloads_Depot_FetchingManifest}");
-
-        DownloadedFile staged;
         try
         {
-            staged = await api.DownloadDepotManifestAsync(sel.DepotId, sel.ManifestId!, null, ct);
+            string cache = steam.DepotCacheDir ?? throw new DownloadAbortedException(Resources.Strings.Err_SteamNotFound);
+            return await DepotManifestCache.FetchAsync(sel.DepotId, sel.ManifestId!, cache,
+                (stage, cancellationToken) => api.DownloadDepotManifestAsync(sel.DepotId, sel.ManifestId!,
+                    stage, cancellationToken), ct);
         }
         catch (AuthException)
         {
-            // Signed out between opening the picker and the download starting.
             throw new DownloadAbortedException(Resources.Strings.Depot_Err_SignIn);
         }
-
-        // The API is expected to serve raw manifest bytes, but has been observed returning them inside
-        // a ZIP (a single entry named "z"). Sniff rather than assume, exactly as InstallManifest does for
-        // lua/zip: writing the wrapper into depotcache yields a file SteamKit rejects with
-        // "Unrecognized magic value 4034B50" (0x04034B50 being the PK header), and it is sticky
-        // once written because InstallManifestFile skips an existing destination.
-        string unzipDir = Path.Combine(Path.GetDirectoryName(staged.FilePath)!, "mf_" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            string manifestFile = staged.FilePath;
-            if (IsZip(staged.FilePath))
-            {
-                Directory.CreateDirectory(unzipDir);
-                using var archive = ZipFile.OpenRead(staged.FilePath);
-                var entry = archive.Entries.FirstOrDefault(e => !string.IsNullOrEmpty(e.Name))
-                    ?? throw new DownloadAbortedException(Resources.Strings.Depot_Err_NoManifest);
-
-                // InstallManifestFile names the destination after this file, so it must already carry
-                // the <depot>_<manifest>.manifest name; the entry inside the zip is just called "z".
-                manifestFile = Path.Combine(unzipDir, $"{sel.DepotId}_{sel.ManifestId}.manifest");
-                entry.ExtractToFile(manifestFile, overwrite: true);
-            }
-
-            // Check BEFORE writing. A bad file that reaches depotcache is sticky, so every later run
-            // resolves it locally and fails identically with no way back short of deleting it by hand.
-            if (!IsSteamManifest(manifestFile))
-                throw new DownloadAbortedException(Resources.Strings.Depot_Err_NoManifest);
-
-            // Reuse the same depotcache write that manifest installs already use: it keeps the
-            // <depot>_<manifest>.manifest name, skips an identical existing file and stamps the mtime.
-            var result = installer.InstallManifestFile(manifestFile);
-            if (result.AnyFailed)
-                throw new DownloadAbortedException(result.Error ?? Resources.Strings.Depot_Err_NoManifest);
-        }
-        finally
-        {
-            DeleteStaged(staged.FilePath);
-            try { if (Directory.Exists(unzipDir)) Directory.Delete(unzipDir, recursive: true); } catch { }
-        }
-
-        OnUi(() => item.Detail = step);
-
-        return depotTool.ResolveManifestPath(sel.DepotId, sel.ManifestId!)
-               ?? throw new DownloadAbortedException(Resources.Strings.Depot_Err_NoManifest);
+        finally { OnUi(() => item.Detail = step); }
     }
 
     /// <summary>Marshal an observable-property write onto the dispatcher (this runs on a worker).</summary>
@@ -948,22 +902,6 @@ public class ManifestJobFactory(
             using var fs = File.OpenRead(path);
             Span<byte> sig = stackalloc byte[4];
             return fs.Read(sig) == 4 && sig[0] == 0x50 && sig[1] == 0x4B && sig[2] == 0x03 && sig[3] == 0x04;
-        }
-        catch { return false; }
-    }
-
-    /// <summary>
-    /// True if the file starts with Steam's depot-manifest magic (0x71F617D0, little-endian on disk).
-    /// A cheap guard against storing something that merely arrived under a .manifest name.
-    /// </summary>
-    private static bool IsSteamManifest(string path)
-    {
-        try
-        {
-            using var fs = File.OpenRead(path);
-            Span<byte> sig = stackalloc byte[4];
-            return fs.Read(sig) == 4 &&
-                   sig[0] == 0xD0 && sig[1] == 0x17 && sig[2] == 0xF6 && sig[3] == 0x71;
         }
         catch { return false; }
     }

@@ -14,13 +14,15 @@ internal static class StandaloneOverlay
         { Timeout = TimeSpan.FromSeconds(2) };
 
     internal sealed record DepotState(long DepotId, string? InstalledManifest, string? LuaManifest,
-        string LuaState, string? CacheManifest, string? CacheState);
+        string LuaState, string? CacheManifest, string? CacheState, bool HasLegacyCopy = false);
     internal sealed record FixState(string Id, string AppliedAt, int FileCount);
 
     internal sealed record GameState(long AppId, string Name, bool SteamFilesPresent,
         string? LuaFile, bool LuaParsed, DepotState[] Depots, FixState[] Fixes,
-        string SteamInstallState, long BytesDownloaded, long BytesToDownload)
+        string SteamInstallState, long BytesDownloaded, long BytesToDownload,
+        string? ManifestFetchStatus = null, bool ManifestFetchRunning = false)
     {
+        public bool CanFetchManifests => Depots.Any(depot => OverlayManifestFetch.NeedsFetch(this, depot));
         public bool LuaImported => LuaFile is not null;
         public int PinnedManifests => Depots.Count(depot => depot.LuaState == "Pinned");
         public int ValidPinnedManifests => Depots.Count(depot =>
@@ -53,14 +55,14 @@ internal static class StandaloneOverlay
             var lua = luaPath is null ? null : LuaFileParser.Parse(luaPath, appId);
             return new GameState(appId, game?.Name ?? appId.ToString(), game?.FilesPresent == true,
                 Path.GetFileName(luaPath), lua is not null,
-                ReadDepots(game?.InstalledDepots, lua, steam.DepotCacheDir), ReadFixes(game),
+                ReadDepots(game?.InstalledDepots, lua, steam.DepotCacheDir, steam.LegacyDepotCacheDir), ReadFixes(game),
                 (game?.State ?? SteamLibraryService.InstallState.NotStarted).ToString(),
                 game?.BytesDownloaded ?? 0, game?.BytesToDownload ?? 0);
         }).OrderByDescending(g => g.LuaImported).ThenBy(g => g.Name).ToArray();
     }
 
     private static DepotState[] ReadDepots(IReadOnlyDictionary<long, string>? installed, LuaContents? lua,
-        string? cache)
+        string? cache, string? oldCache)
     {
         var declared = new HashSet<long>();
         var disabled = new HashSet<long>();
@@ -97,7 +99,9 @@ internal static class StandaloneOverlay
                         availability = ManifestFile.Matches(file, id, manifestToCheck) ? "Valid" : "Invalid";
                 }
             }
-            return new DepotState(id, installedManifest, pin ?? oldPin, state, manifestToCheck, availability);
+            bool hasLegacyCopy = (availability is "Missing" or "Invalid") && oldCache is not null &&
+                ManifestFile.Matches(Path.Combine(oldCache, $"{id}_{manifestToCheck}.manifest"), id, manifestToCheck!);
+            return new DepotState(id, installedManifest, pin ?? oldPin, state, manifestToCheck, availability, hasLegacyCopy);
         }).ToArray();
     }
 
@@ -138,6 +142,7 @@ internal static class StandaloneOverlay
         Console.WriteLine("LuaTools Steam overlay service running. Press Ctrl+C to stop.");
 
         var connections = new Dictionary<Uri, OverlayConnection>();
+        var manifestJobs = new Dictionary<long, Task<string>>();
         try
         {
             while (!stop.IsCancellationRequested && !OverlayAutoStart.IsDisabled())
@@ -151,6 +156,17 @@ internal static class StandaloneOverlay
                         using var tabs = JsonDocument.Parse(await Http.GetStringAsync(
                             $"http://127.0.0.1:{port}/json/list", stop.Token));
                         var games = ReadGames(steam, library);
+                        for (int index = 0; index < games.Length; index++)
+                        {
+                            var game = games[index];
+                            if (manifestJobs.TryGetValue(game.AppId, out var job))
+                                games[index] = game with
+                                {
+                                    ManifestFetchRunning = !job.IsCompleted,
+                                    ManifestFetchStatus = job.IsCompletedSuccessfully ? job.Result :
+                                        job.IsCompleted ? "Could not fetch the manifests." : "Fetching manifests…",
+                                };
+                        }
                         string expression = script.Replace("__LUATOOLS_GAMES_JSON__",
                             JsonSerializer.Serialize(games), StringComparison.Ordinal);
                         foreach (var tab in tabs.RootElement.EnumerateArray())
@@ -184,6 +200,15 @@ internal static class StandaloneOverlay
                                 catch (Exception ex) { Console.Error.WriteLine("Overlay import: " + ex.Message); }
                                 continue;
                             }
+                            if (action is { Action: "fetch-manifests" } fetch)
+                            {
+                                var game = games.FirstOrDefault(candidate => candidate.AppId == fetch.AppId);
+                                if (game is { CanFetchManifests: true } &&
+                                    (!manifestJobs.TryGetValue(game.AppId, out var active) || active.IsCompleted))
+                                    manifestJobs[game.AppId] = Task.Run(() =>
+                                        OverlayManifestFetch.RunAsync(game, steam, stop.Token), stop.Token);
+                                continue;
+                            }
                             if (action is not { } request ||
                                 !TryGetGameActionUri(request.Action, request.AppId, games, out string? steamUri))
                                 continue;
@@ -206,7 +231,9 @@ internal static class StandaloneOverlay
         }
         finally
         {
+            stop.Cancel();
             foreach (var connection in connections.Values) connection.Dispose();
+            try { await Task.WhenAll(manifestJobs.Values); } catch { /* failures appear in the overlay */ }
         }
     }
 

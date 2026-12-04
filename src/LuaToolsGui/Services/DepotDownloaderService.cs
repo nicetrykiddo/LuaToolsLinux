@@ -354,32 +354,6 @@ public partial class DepotDownloaderService(
         return path; // nothing on disk: name the real location, so callers report/fetch the right path
     }
 
-    /// <summary>
-    /// Delete a cached manifest that failed validation, so a re-fetch can actually replace it.
-    /// </summary>
-    /// <remarks>
-    /// Mandatory before re-fetching, not a tidy-up: <c>LuaInstaller.InstallManifestFile</c> SKIPS a
-    /// destination that already exists (deliberately, since the name is content-addressed and Steam may
-    /// hold the file open). So a corrupt entry would survive the fetch, be handed back, and fail again
-    /// on every attempt — the download could never recover on its own.
-    /// </remarks>
-    public bool DiscardCachedManifest(long depotId, string manifestId)
-    {
-        if (CachedManifestPath(depotId, manifestId) is not { } path) return false;
-        try
-        {
-            if (!File.Exists(path)) return false;
-            File.Delete(path);
-            log.LogDebug("Discarded unreadable cached manifest {Path}", path);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            log.LogDebug(ex, "Could not discard cached manifest {Path}", path);
-            return false; // Steam holding it open; the fetch below will fail loudly rather than silently
-        }
-    }
-
     /// <summary>Free bytes on the volume that will hold <paramref name="path"/>, or null if unknown.</summary>
     /// <remarks>
     /// Shared by the depot picker (which warns before you commit) and the job's own pre-check (which

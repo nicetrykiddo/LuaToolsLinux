@@ -11,14 +11,14 @@
   }
   const key = 'luatools-local-overlay';
   let root = document.getElementById(key);
-  if (root && (root.dataset.luatoolsVersion !== '11' || root !== globalThis.luatoolsOverlayRoot)) {
+  if (root && (root.dataset.luatoolsVersion !== '12' || root !== globalThis.luatoolsOverlayRoot)) {
     root.remove();
     root = null;
   }
   if (!root) {
     root = document.createElement('div');
     root.id = key;
-    root.dataset.luatoolsVersion = '11';
+    root.dataset.luatoolsVersion = '12';
     root.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;font:14px system-ui,sans-serif;color:#eee;';
     const shadow = root.attachShadow({mode:'closed'});
     const style = document.createElement('style');
@@ -310,10 +310,26 @@
       } else {
         flag('No Steam install', true);
       }
+      if (game.ManifestFetchStatus) flag(game.ManifestFetchStatus);
       if (game.PinnedManifests)
         flag(`${game.ValidPinnedManifests}/${game.PinnedManifests} valid pinned manifests`,
           game.ValidPinnedManifests !== game.PinnedManifests);
-      row.append(name, id, flags, gameActions(game), gameFiles(game));
+      const actions = gameActions(game);
+      if (game.CanFetchManifests || game.ManifestFetchRunning) {
+        const fetch = document.createElement('button');
+        fetch.className = 'import';
+        fetch.type = 'button';
+        fetch.disabled = game.ManifestFetchRunning;
+        fetch.textContent = game.ManifestFetchRunning ? 'Fetching…' : 'Fetch manifests';
+        fetch.addEventListener('click', event => {
+          if (!event.isTrusted) return;
+          globalThis.luatoolsNextSteamAction = { action: 'fetch-manifests', appId: game.AppId };
+          fetch.disabled = true;
+          fetch.textContent = 'Fetching…';
+        });
+        actions.append(fetch);
+      }
+      row.append(name, id, flags, actions, gameFiles(game));
       list.append(row);
     }
   }

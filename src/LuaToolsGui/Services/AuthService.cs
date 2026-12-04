@@ -317,6 +317,15 @@ public class AuthService
         try { File.Delete(AuthFile); } catch { /* best effort */ }
     }
 
+    // The overlay is a second process. It may use the saved access token, but cannot
+    // rotate the desktop app's refresh token while that app is using it.
+    internal static string? ReadUnexpiredAccessToken()
+    {
+        var saved = LoadStored();
+        return saved is not null && saved.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(2)
+            ? saved.AccessToken : null;
+    }
+
     private static StoredAuth? LoadStored()
     {
         try

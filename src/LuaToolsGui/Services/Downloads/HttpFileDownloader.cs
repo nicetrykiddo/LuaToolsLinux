@@ -25,15 +25,21 @@ internal static class HttpFileDownloader
     /// <summary>Stream the response body to a staged file, reporting byte counts as it goes.</summary>
     public static async Task<DownloadedFile> SaveResponseAsync(
         HttpResponseMessage res, string fallbackName,
-        IProgress<DownloadProgress>? progress, CancellationToken ct)
+        IProgress<DownloadProgress>? progress, CancellationToken ct,
+        string? stagingDirectory = null, long maxBytes = long.MaxValue)
     {
-        string fileName = res.Content.Headers.ContentDisposition?.FileName?.Trim('"') ?? fallbackName;
+        // Dedicated staging directories use our filename rather than an untrusted response header.
+        string fileName = stagingDirectory is null
+            ? res.Content.Headers.ContentDisposition?.FileName?.Trim('"') ?? fallbackName
+            : fallbackName;
         foreach (char c in Path.GetInvalidFileNameChars()) fileName = fileName.Replace(c, '_');
 
-        Directory.CreateDirectory(StagingFolder);
-        string filePath = Path.Combine(StagingFolder, fileName);
+        string directory = stagingDirectory ?? StagingFolder;
+        Directory.CreateDirectory(directory);
+        string filePath = Path.Combine(directory, fileName);
 
         long? total = res.Content.Headers.ContentLength;
+        if (total > maxBytes) throw new InvalidDataException("The manifest download is too large.");
         await using var src = await res.Content.ReadAsStreamAsync(ct);
         await using var dst = File.Create(filePath);
 
@@ -42,6 +48,7 @@ internal static class HttpFileDownloader
         int read;
         while ((read = await src.ReadAsync(buffer, ct)) > 0)
         {
+            if (read > maxBytes - written) throw new InvalidDataException("The manifest download is too large.");
             await dst.WriteAsync(buffer.AsMemory(0, read), ct);
             written += read;
             progress?.Report(new DownloadProgress(written, total));

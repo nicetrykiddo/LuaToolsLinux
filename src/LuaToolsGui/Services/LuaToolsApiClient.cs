@@ -170,11 +170,16 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
     /// ~20 depots, comfortably inside that — which is why manifests are fetched lazily per depot at
     /// download time rather than eagerly when the picker opens.</para>
     /// </remarks>
-    public Task<DownloadedFile> DownloadDepotManifestAsync(
-        long depotId, string manifestId,
-        IProgress<DownloadProgress>? progress, CancellationToken ct = default)
-        => DownloadFileAsync($"/api/givemethemanifestpunk/{depotId}/{manifestId}",
-                             $"{depotId}_{manifestId}.manifest", progress, ct);
+    internal async Task<DownloadedFile> DownloadDepotManifestAsync(
+        long depotId, string manifestId, string stagingDirectory, CancellationToken ct,
+        string? existingAccessToken = null)
+    {
+        using var response = await SendAsync(HttpMethod.Get,
+            $"/api/givemethemanifestpunk/{depotId}/{manifestId}", ct,
+            HttpCompletionOption.ResponseHeadersRead, existingAccessToken);
+        return await HttpFileDownloader.SaveResponseAsync(response, $"{depotId}_{manifestId}.manifest",
+            null, ct, stagingDirectory, DepotManifestCache.MaxPayloadBytes);
+    }
 
     public Task<DownloadedFile> GenerateDlcAsync(
         string appid, string baseAppId, string? gameName,
@@ -226,11 +231,13 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
 
     private async Task<HttpResponseMessage> SendAsync(
         HttpMethod method, string url, CancellationToken ct,
-        HttpCompletionOption completion = HttpCompletionOption.ResponseContentRead)
+        HttpCompletionOption completion = HttpCompletionOption.ResponseContentRead,
+        string? existingAccessToken = null)
     {
         // All callers of SendAsync are login-gated endpoints; the caller ensures the user is signed in.
-        var req = new HttpRequestMessage(method, url);
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await auth.GetValidAccessTokenAsync());
+        using var req = new HttpRequestMessage(method, url);
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer",
+            existingAccessToken ?? await auth.GetValidAccessTokenAsync());
 
         var res = await _http.SendAsync(req, completion, ct);
         if (res.IsSuccessStatusCode) return res;
@@ -246,8 +253,10 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
         }
         catch { /* non-JSON error body */ }
 
-        if (res.StatusCode == HttpStatusCode.Unauthorized) message = Resources.Strings.Api_Err_SessionExpired;
-        throw new ApiException(message, res.StatusCode);
+        var status = res.StatusCode;
+        res.Dispose();
+        if (status == HttpStatusCode.Unauthorized) message = Resources.Strings.Api_Err_SessionExpired;
+        throw new ApiException(message, status);
     }
 
     private static async Task<T?> ReadJsonAsync<T>(HttpResponseMessage res, CancellationToken ct) =>
