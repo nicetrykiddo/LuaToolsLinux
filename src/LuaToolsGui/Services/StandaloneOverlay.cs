@@ -63,6 +63,8 @@ internal static class StandaloneOverlay
 
     internal static async Task RunAsync()
     {
+        using var single = new Mutex(initiallyOwned: false, "LuaToolsGui.StandaloneOverlay", out bool isFirst);
+        if (!isFirst || OverlayAutoStart.IsDisabled()) return;
         string scriptPath = Path.Combine(AppContext.BaseDirectory, "Assets", "standalone-overlay.js");
         if (!File.Exists(scriptPath))
         {
@@ -76,7 +78,7 @@ internal static class StandaloneOverlay
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
         Console.WriteLine("LuaTools Steam overlay service running. Press Ctrl+C to stop.");
 
-        while (!stop.IsCancellationRequested)
+        while (!stop.IsCancellationRequested && !OverlayAutoStart.IsDisabled())
         {
             try
             {

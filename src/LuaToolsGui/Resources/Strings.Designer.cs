@@ -86,6 +86,8 @@ public static class Strings
     public static string Settings_DonateKeys => Get(nameof(Settings_DonateKeys));
     public static string Settings_DonateKeys_Hint => Get(nameof(Settings_DonateKeys_Hint));
     public static string Settings_Section_Startup => Get(nameof(Settings_Section_Startup));
+    public static string Settings_OverlayStartup => Get(nameof(Settings_OverlayStartup));
+    public static string Settings_OverlayStartup_Hint => Get(nameof(Settings_OverlayStartup_Hint));
     public static string Settings_StartWithWindows => Get(nameof(Settings_StartWithWindows));
     public static string Settings_StartWithWindows_Hint => Get(nameof(Settings_StartWithWindows_Hint));
     public static string Settings_MinimizeToTray => Get(nameof(Settings_MinimizeToTray));

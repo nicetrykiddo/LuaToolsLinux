@@ -81,6 +81,28 @@ public partial class SettingsViewModel : ObservableObject
     partial void OnDonateKeysChanged(bool value) => _settings.DonateKeys = value;
 
     // ── Startup behavior ────────────────────────────────────────────
+    public bool ShowOverlayStartup => OperatingSystem.IsLinux();
+    public bool ShowWindowsStartup => OperatingSystem.IsWindows();
+
+    [ObservableProperty] private bool _overlayEnabled;
+    [ObservableProperty] private string? _overlayStartupError;
+
+    partial void OnOverlayEnabledChanged(bool value)
+    {
+        try
+        {
+            OverlayAutoStart.SetEnabled(value);
+            OverlayStartupError = null;
+            if (value) OverlayAutoStart.StartIfEnabled();
+        }
+        catch (Exception ex)
+        {
+            _overlayEnabled = !value;
+            OnPropertyChanged(nameof(OverlayEnabled));
+            OverlayStartupError = ex.Message;
+        }
+    }
+
     /// <summary>Launch the app on sign-in (Linux: XDG autostart). Persisted via SettingsService.</summary>
     [ObservableProperty] private bool _startWithWindows;
 
@@ -269,6 +291,7 @@ public partial class SettingsViewModel : ObservableObject
         _autoUpdateApps = settings.AutoUpdateApps; // init from saved value (default ON) without triggering Save
         _fastFetch = settings.FastFetch;
         _donateKeys = settings.DonateKeys;
+        _overlayEnabled = OverlayAutoStart.IsEnabled();
         _startWithWindows = settings.StartWithWindows; // default OFF. Init without triggering the registry write
         _minimizeToTray = settings.MinimizeToTray;
         _hubcapIsKeyConfigured = !string.IsNullOrEmpty(settings.HubcapApiKey);

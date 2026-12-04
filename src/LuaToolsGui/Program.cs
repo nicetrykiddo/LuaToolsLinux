@@ -103,6 +103,8 @@ public static class Program
         StartMinimized = startMinimized;
         SessionTrayLock = trayLocked;
 
+        if (!SmokeTest) Services.OverlayAutoStart.StartIfEnabled();
+
         if (OperatingSystem.IsWindows())
         {
             // Cross-process: a second instance signals this one to show the window / re-check.
