@@ -1,5 +1,5 @@
+using System.Diagnostics;
 using System.Net.WebSockets;
-using System.Text;
 using System.Text.Json;
 using LuaToolsGui.Platform;
 using LuaToolsGui.Services.Downloads;
@@ -9,7 +9,9 @@ namespace LuaToolsGui.Services;
 /// <summary>Steam Store overlay host. Runs without Avalonia or the desktop app's HTTP backend.</summary>
 internal static class StandaloneOverlay
 {
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(2) };
+    private const string StoreOrigin = "https://store.steampowered.com";
+    private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false })
+        { Timeout = TimeSpan.FromSeconds(2) };
 
     internal sealed record DepotState(long DepotId, string? InstalledManifest, string? LuaManifest,
         string LuaState, string? CacheManifest, string? CacheState);
@@ -134,32 +136,68 @@ internal static class StandaloneOverlay
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
         Console.WriteLine("LuaTools Steam overlay service running. Press Ctrl+C to stop.");
 
-        while (!stop.IsCancellationRequested && !OverlayAutoStart.IsDisabled())
+        var connections = new Dictionary<Uri, OverlayConnection>();
+        try
         {
-            try
+            while (!stop.IsCancellationRequested && !OverlayAutoStart.IsDisabled())
             {
-                int? port = await FindCdpPortAsync(stop.Token);
-                if (port is not null)
+                try
                 {
-                    using var tabs = JsonDocument.Parse(await Http.GetStringAsync(
-                        $"http://127.0.0.1:{port}/json/list", stop.Token));
-                    var games = ReadGames(steam, library);
-                    string expression = script.Replace("__LUATOOLS_GAMES_JSON__",
-                        JsonSerializer.Serialize(games), StringComparison.Ordinal);
-                    foreach (var tab in tabs.RootElement.EnumerateArray())
+                    var current = new HashSet<Uri>();
+                    int? port = await FindCdpPortAsync(stop.Token);
+                    if (port is not null)
                     {
-                        if (!tab.TryGetProperty("url", out var url) ||
-                            !url.GetString()!.StartsWith("https://store.steampowered.com/", StringComparison.OrdinalIgnoreCase) ||
-                            !tab.TryGetProperty("webSocketDebuggerUrl", out var socket)) continue;
-                        string? wsUrl = socket.GetString();
-                        if (wsUrl is not null) await InjectAsync(wsUrl, expression, stop.Token);
+                        using var tabs = JsonDocument.Parse(await Http.GetStringAsync(
+                            $"http://127.0.0.1:{port}/json/list", stop.Token));
+                        var games = ReadGames(steam, library);
+                        string expression = script.Replace("__LUATOOLS_GAMES_JSON__",
+                            JsonSerializer.Serialize(games), StringComparison.Ordinal);
+                        foreach (var tab in tabs.RootElement.EnumerateArray())
+                        {
+                            if (!tab.TryGetProperty("url", out var url) || !url.GetString().StartsWithStoreOrigin() ||
+                                !tab.TryGetProperty("webSocketDebuggerUrl", out var socket) ||
+                                !TryGetLocalSocket(socket.GetString(), port.Value, out var uri) || uri is null)
+                                continue;
+                            if (!current.Add(uri)) continue;
+                            if (!connections.TryGetValue(uri, out var connection))
+                            {
+                                connection = new OverlayConnection();
+                                connections.Add(uri, connection);
+                            }
+
+                            SteamAction? action;
+                            try { action = await connection.UpdateAsync(uri, expression, stop.Token); }
+                            catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
+                            catch (Exception ex)
+                            {
+                                connections.Remove(uri);
+                                connection.Dispose();
+                                Console.Error.WriteLine("Overlay tab: " + ex.Message);
+                                continue;
+                            }
+                            if (action is not { } request ||
+                                !TryGetSteamAction(request.Action, request.AppId, games, out string? steamUri))
+                                continue;
+                            try { await StartSteamActionAsync(steamUri!, stop.Token); }
+                            catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
+                            catch (Exception ex) { Console.Error.WriteLine("Steam action: " + ex.Message); }
+                        }
+                    }
+                    foreach (var uri in connections.Keys.Where(uri => !current.Contains(uri)).ToArray())
+                    {
+                        connections[uri].Dispose();
+                        connections.Remove(uri);
                     }
                 }
+                catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
+                catch (Exception ex) { Console.Error.WriteLine("Overlay scan: " + ex.Message); }
+                try { await Task.Delay(TimeSpan.FromSeconds(3), stop.Token); }
+                catch (OperationCanceledException) { break; }
             }
-            catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
-            catch (Exception ex) { Console.Error.WriteLine("Overlay scan: " + ex.Message); }
-            try { await Task.Delay(TimeSpan.FromSeconds(3), stop.Token); }
-            catch (OperationCanceledException) { break; }
+        }
+        finally
+        {
+            foreach (var connection in connections.Values) connection.Dispose();
         }
     }
 
@@ -184,34 +222,120 @@ internal static class StandaloneOverlay
         return null;
     }
 
-    private static async Task InjectAsync(string socket, string expression, CancellationToken ct)
+    private static bool TryGetLocalSocket(string? address, int port, out Uri? uri) =>
+        Uri.TryCreate(address, UriKind.Absolute, out uri) &&
+        uri.Scheme == "ws" && uri.IsLoopback && uri.Port == port && uri.UserInfo.Length == 0 &&
+        uri.AbsolutePath.StartsWith("/devtools/page/", StringComparison.Ordinal);
+
+    private sealed record SteamAction(string Action, long AppId);
+
+    internal static bool TryGetSteamAction(string action, long id, IReadOnlyList<GameState> games, out string? uri)
     {
-        using var ws = new ClientWebSocket();
-        await ws.ConnectAsync(new Uri(socket), ct);
-        byte[] payload = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+        uri = null;
+        if (id is <= 0 or > uint.MaxValue) return false;
+        var game = games.FirstOrDefault(game => game.AppId == id);
+        if (game is null) return false;
+        uri = action switch
         {
-            id = 1,
-            method = "Runtime.evaluate",
-            @params = new { expression, returnByValue = true },
-        }));
-        await ws.SendAsync(payload, WebSocketMessageType.Text, true, ct);
-        byte[] buffer = new byte[4096];
+            "library" => $"steam://nav/games/details/{id}",
+            "play" when game.SteamInstallState == "Installed" => $"steam://rungameid/{id}",
+            "install" when game.SteamInstallState == "NotStarted" => $"steam://install/{id}",
+            _ => null,
+        };
+        return uri is not null;
+    }
+
+    private static async Task StartSteamActionAsync(string uri, CancellationToken ct)
+    {
+        var info = new ProcessStartInfo("/usr/bin/xdg-open") { UseShellExecute = false };
+        info.ArgumentList.Add(uri);
+        using var request = Process.Start(info)
+            ?? throw new IOException("Could not start the Steam URL handler.");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(2));
-        while (!timeout.IsCancellationRequested)
+        timeout.CancelAfter(TimeSpan.FromSeconds(3));
+        await request.WaitForExitAsync(timeout.Token);
+        if (request.ExitCode != 0)
+            throw new IOException($"Steam URL handler exited with code {request.ExitCode}.");
+        Console.WriteLine("Steam URL handler accepted " + uri);
+    }
+
+    private sealed class OverlayConnection : IDisposable
+    {
+        private readonly ClientWebSocket _socket = new();
+        private int _requestId;
+        private string? _frameId;
+        private int _contextId;
+
+        internal async Task<SteamAction?> UpdateAsync(Uri uri, string expression, CancellationToken ct)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(2));
+            if (_socket.State == WebSocketState.None)
+                await _socket.ConnectAsync(uri, timeout.Token);
+
+            var tree = await SendAsync(_socket, ++_requestId, "Page.getFrameTree", new { }, timeout.Token);
+            var frame = tree.GetProperty("frameTree").GetProperty("frame");
+            string? id = frame.GetProperty("id").GetString();
+            string? page = frame.GetProperty("url").GetString();
+            if (id is null || !page.StartsWithStoreOrigin())
+            {
+                _frameId = null;
+                return null;
+            }
+            if (_frameId != id)
+            {
+                // Retain the context between polls so trusted clicks survive until the next update.
+                var world = await SendAsync(_socket, ++_requestId, "Page.createIsolatedWorld",
+                    new { frameId = id, worldName = "luatools-standalone" }, timeout.Token);
+                _contextId = world.GetProperty("executionContextId").GetInt32();
+                _frameId = id;
+            }
+            var response = await SendAsync(_socket, ++_requestId, "Runtime.evaluate", new
+            {
+                contextId = _contextId,
+                expression = $"location.origin === '{StoreOrigin}' ? ({expression}) : null",
+                returnByValue = true,
+            }, timeout.Token);
+            if (response.TryGetProperty("exceptionDetails", out _)) return null;
+            if (!response.GetProperty("result").TryGetProperty("value", out var value) ||
+                value.ValueKind != JsonValueKind.Object ||
+                !value.TryGetProperty("action", out var action) || action.ValueKind != JsonValueKind.String ||
+                !value.TryGetProperty("appId", out var appId) || !appId.TryGetInt64(out long numericId))
+                return null;
+            return new SteamAction(action.GetString()!, numericId);
+        }
+
+        public void Dispose() => _socket.Dispose();
+    }
+
+    private static bool StartsWithStoreOrigin(this string? url) =>
+        url?.StartsWith(StoreOrigin + "/", StringComparison.OrdinalIgnoreCase) == true;
+
+    private static async Task<JsonElement> SendAsync(ClientWebSocket socket, int id, string method,
+        object parameters, CancellationToken ct)
+    {
+        byte[] payload = JsonSerializer.SerializeToUtf8Bytes(new { id, method, @params = parameters });
+        await socket.SendAsync(payload, WebSocketMessageType.Text, true, ct);
+        byte[] buffer = new byte[4096];
+        while (true)
         {
             using var message = new MemoryStream();
             WebSocketReceiveResult result;
             do
             {
-                result = await ws.ReceiveAsync(buffer, timeout.Token);
-                if (result.MessageType == WebSocketMessageType.Close) return;
+                result = await socket.ReceiveAsync(buffer, ct);
+                if (result.MessageType == WebSocketMessageType.Close)
+                    throw new IOException("Steam closed the browser connection.");
                 message.Write(buffer, 0, result.Count);
-                if (message.Length > 65536) return;
+                if (message.Length > 65536) throw new IOException("Steam browser response was too large.");
             } while (!result.EndOfMessage);
+
             using var response = JsonDocument.Parse(message.ToArray());
-            if (response.RootElement.TryGetProperty("id", out var id) && id.GetInt32() == 1)
-                return;
+            var root = response.RootElement;
+            if (!root.TryGetProperty("id", out var responseId) || responseId.GetInt32() != id) continue;
+            if (!root.TryGetProperty("result", out var data))
+                throw new IOException($"Steam browser rejected {method}.");
+            return data.Clone();
         }
     }
 }

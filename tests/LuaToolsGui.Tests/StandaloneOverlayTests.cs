@@ -8,6 +8,25 @@ namespace LuaToolsGui.Tests;
 public sealed class StandaloneOverlayTests
 {
     [Theory]
+    [InlineData("library", 2406770, "Installed", "steam://nav/games/details/2406770")]
+    [InlineData("play", 2406770, "Installed", "steam://rungameid/2406770")]
+    [InlineData("install", 2406770, "NotStarted", "steam://install/2406770")]
+    [InlineData("install", 2406770, "Downloading", null)]
+    [InlineData("play", 2406770, "Incomplete", null)]
+    [InlineData("library", 1, "Installed", null)]
+    [InlineData("steam://settings", 2406770, "Installed", null)]
+    public void SteamActionRequiresAKnownGameAndSupportedState(string action, long id, string state,
+        string? expectedUri)
+    {
+        StandaloneOverlay.GameState[] games =
+        [
+            new(2406770, "Bodycam", true, null, false, [], [], state, 0, 0),
+        ];
+        Assert.Equal(expectedUri is not null, StandaloneOverlay.TryGetSteamAction(action, id, games, out var uri));
+        Assert.Equal(expectedUri, uri);
+    }
+
+    [Theory]
     [InlineData(4, 0, 0, 0, 0, true, "Installed")]
     [InlineData(4, 25, 100, 0, 0, true, "Downloading")]
     [InlineData(1026, 25, 100, 0, 0, false, "Downloading")]

@@ -1,12 +1,17 @@
 (() => {
   const games = __LUATOOLS_GAMES_JSON__;
+  const nextAction = globalThis.luatoolsNextSteamAction ?? null;
+  globalThis.luatoolsNextSteamAction = null;
   const key = 'luatools-local-overlay';
   let root = document.getElementById(key);
-  if (root && root.dataset.luatoolsVersion !== '5') { root.remove(); root = null; }
+  if (root && (root.dataset.luatoolsVersion !== '6' || root !== globalThis.luatoolsOverlayRoot)) {
+    root.remove();
+    root = null;
+  }
   if (!root) {
     root = document.createElement('div');
     root.id = key;
-    root.dataset.luatoolsVersion = '5';
+    root.dataset.luatoolsVersion = '6';
     root.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;font:14px system-ui,sans-serif;color:#eee;';
     const shadow = root.attachShadow({mode:'open'});
     const style = document.createElement('style');
@@ -45,6 +50,7 @@
     close.addEventListener('click', () => setOpen(false));
     top.append(title, close);
     const intro = document.createElement('div');
+    intro.setAttribute('role', 'status');
     intro.className = 'intro';
     intro.textContent = 'Install status comes from Steam. An imported Lua file shows separately.';
     const search = document.createElement('input');
@@ -73,10 +79,11 @@
     });
     shadow.append(style, panel, trigger);
     document.body.append(root);
+    globalThis.luatoolsOverlayRoot = root;
   }
   const list = root.shadowRoot.querySelector('.list');
   const snapshot = JSON.stringify(games);
-  if (list.dataset.snapshot === snapshot) return 'ok';
+  if (list.dataset.snapshot === snapshot) return nextAction;
   list.dataset.snapshot = snapshot;
   const openRows = new Set(Array.from(list.querySelectorAll('details[open]'), el => el.dataset.appId));
   const scrollTop = list.scrollTop;
@@ -96,15 +103,26 @@
     actions.className = 'actions';
     const id = String(game.AppId);
     if (!/^[1-9][0-9]{0,9}$/.test(id) || Number(id) > 4294967295) return actions;
-    function add(label, href) {
+    function add(label, href, action) {
       const link = document.createElement('a');
       link.textContent = label;
       link.href = href;
+      if (action) link.addEventListener('click', event => {
+        event.preventDefault();
+        if (!event.isTrusted) return;
+        globalThis.luatoolsNextSteamAction = { action, appId: Number(id) };
+        const status = root.shadowRoot.querySelector('.intro');
+        status.textContent = 'Opening Steam…';
+        setTimeout(() => {
+          if (status.textContent === 'Opening Steam…')
+            status.textContent = 'Install status comes from Steam. An imported Lua file shows separately.';
+        }, 4000);
+      });
       actions.append(link);
     }
-    if (game.SteamInstallState === 'Installed') add('Play in Steam', 'steam://rungameid/' + id);
-    else if (game.SteamInstallState === 'NotStarted') add('Install in Steam', 'steam://install/' + id);
-    add('Library', 'steam://nav/games/details/' + id);
+    if (game.SteamInstallState === 'Installed') add('Play in Steam', 'steam://rungameid/' + id, 'play');
+    else if (game.SteamInstallState === 'NotStarted') add('Install in Steam', 'steam://install/' + id, 'install');
+    add('Library', 'steam://nav/games/details/' + id, 'library');
     add('Store', 'https://store.steampowered.com/app/' + id + '/');
     return actions;
   }
@@ -224,5 +242,5 @@
   }
   filterRows(list, root.shadowRoot.querySelector('.search').value);
   list.scrollTop = scrollTop;
-  return 'ok';
+  return nextAction;
 })()
