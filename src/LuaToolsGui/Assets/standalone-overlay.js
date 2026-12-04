@@ -1,18 +1,18 @@
 (() => {
   const games = __LUATOOLS_GAMES_JSON__;
   let nextAction = globalThis.luatoolsNextSteamAction ?? null;
-  if (globalThis.luatoolsSelectedManifest) nextAction = { action: 'import-manifest' };
+  if (globalThis.luatoolsSelectedFile) nextAction = { action: 'import-file' };
   else globalThis.luatoolsNextSteamAction = null;
   const key = 'luatools-local-overlay';
   let root = document.getElementById(key);
-  if (root && (root.dataset.luatoolsVersion !== '7' || root !== globalThis.luatoolsOverlayRoot)) {
+  if (root && (root.dataset.luatoolsVersion !== '8' || root !== globalThis.luatoolsOverlayRoot)) {
     root.remove();
     root = null;
   }
   if (!root) {
     root = document.createElement('div');
     root.id = key;
-    root.dataset.luatoolsVersion = '7';
+    root.dataset.luatoolsVersion = '8';
     root.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;font:14px system-ui,sans-serif;color:#eee;';
     const shadow = root.attachShadow({mode:'closed'});
     const style = document.createElement('style');
@@ -65,23 +65,24 @@
     search.addEventListener('input', () => filterRows(list, search.value));
     const picker = document.createElement('input');
     picker.type = 'file';
-    picker.accept = '.manifest';
+    picker.accept = '.lua,.manifest';
     picker.hidden = true;
     const importButton = document.createElement('button');
     importButton.type = 'button';
     importButton.className = 'import';
-    importButton.textContent = 'Import manifest';
+    importButton.textContent = 'Import file';
+    importButton.setAttribute('aria-label', 'Import a Lua or depot manifest file');
     importButton.addEventListener('click', event => {
       if (event.isTrusted) picker.click();
     });
     picker.addEventListener('change', event => {
       if (!event.isTrusted || !picker.files?.length) return;
-      globalThis.luatoolsSelectedManifest = picker.files[0];
+      globalThis.luatoolsSelectedFile = picker.files[0];
       picker.value = '';
       importButton.disabled = true;
-      intro.textContent = 'Checking manifest…';
+      intro.textContent = 'Checking file…';
     });
-    globalThis.luatoolsShowManifestStatus = message => {
+    globalThis.luatoolsShowImportStatus = message => {
       intro.textContent = message;
       importButton.disabled = false;
     };

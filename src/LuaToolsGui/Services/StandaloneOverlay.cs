@@ -130,7 +130,8 @@ internal static class StandaloneOverlay
             return;
         }
         string script = await File.ReadAllTextAsync(scriptPath);
-        var steam = new SteamService(new SettingsService(), new LinuxPlatformService());
+        var settings = new SettingsService();
+        var steam = new SteamService(settings, new LinuxPlatformService());
         var library = new SteamLibraryService(steam);
         using var stop = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
@@ -175,12 +176,9 @@ internal static class StandaloneOverlay
                                 Console.Error.WriteLine("Overlay tab: " + ex.Message);
                                 continue;
                             }
-                            if (action?.ManifestPath is { } path)
+                            if (action?.ImportPath is { } path)
                             {
-                                var imported = LuaInstaller.InstallManifestFile(path, steam.DepotCacheDir);
-                                string status = imported.AnyFailed
-                                    ? "Could not import. Choose a readable depot_manifest.manifest with matching IDs."
-                                    : "Manifest imported into the Steam cache.";
+                                string status = ImportLocalFile(path, steam, settings);
                                 try { await connection.ShowImportStatusAsync(status, stop.Token); }
                                 catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
                                 catch (Exception ex) { Console.Error.WriteLine("Overlay import status: " + ex.Message); }
@@ -238,7 +236,32 @@ internal static class StandaloneOverlay
         uri.Scheme == "ws" && uri.IsLoopback && uri.Port == port && uri.UserInfo.Length == 0 &&
         uri.AbsolutePath.StartsWith("/devtools/page/", StringComparison.Ordinal);
 
-    private sealed record OverlayRequest(string Action, long AppId = 0, string? ManifestPath = null);
+    internal static string ImportLocalFile(string path, SteamService steam, SettingsService settings)
+    {
+        if (string.Equals(Path.GetExtension(path), ".manifest", StringComparison.OrdinalIgnoreCase))
+        {
+            var result = LuaInstaller.InstallManifestFile(path, steam.DepotCacheDir);
+            return result.AnyFailed
+                ? "Could not import. Choose a readable depot_manifest.manifest with matching IDs."
+                : "Manifest imported into the Steam cache.";
+        }
+
+        if (!string.Equals(Path.GetExtension(path), ".lua", StringComparison.OrdinalIgnoreCase) ||
+            LuaInstaller.AppIdFromFileName(path) is not long appId || appId is <= 0 or > uint.MaxValue)
+            return "Choose a .lua file named with its Steam App ID, or a depot manifest.";
+
+        var installer = new LuaInstaller(steam, settings, new CacheService(), new LuaVault(steam));
+        if (installer.ReadInstalledLua(appId) is not null)
+            return $"Lua already exists for App ID {appId}. Use the desktop app to review and replace it.";
+        var added = installer.InstallLua(path, appId, source: "Steam overlay", allowOverwrite: false);
+        if (added.LuaInstalled)
+            return added.AnyFailed
+                ? $"Lua imported for App ID {appId}. Open the desktop app to check Steam integration."
+                : $"Lua imported for App ID {appId}. Check Steam after restarting the client.";
+        return "Could not import. Make sure the Lua file declares its App ID and the Steam folder is writable.";
+    }
+
+    private sealed record OverlayRequest(string Action, long AppId = 0, string? ImportPath = null);
 
     internal static bool TryGetSteamAction(string action, long id, IReadOnlyList<GameState> games, out string? uri)
     {
@@ -312,18 +335,18 @@ internal static class StandaloneOverlay
                 value.ValueKind != JsonValueKind.Object ||
                 !value.TryGetProperty("action", out var action) || action.ValueKind != JsonValueKind.String)
                 return null;
-            if (action.GetString() == "import-manifest")
+            if (action.GetString() == "import-file")
             {
                 try
                 {
-                    string? path = await ReadSelectedManifestPathAsync(timeout.Token);
-                    if (path is not null) return new OverlayRequest("import-manifest", ManifestPath: path);
-                    await ShowImportStatusAsync("Could not read the selected manifest.", ct);
+                    string? path = await ReadSelectedFilePathAsync(timeout.Token);
+                    if (path is not null) return new OverlayRequest("import-file", ImportPath: path);
+                    await ShowImportStatusAsync("Could not read the selected file.", ct);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                 catch (Exception)
                 {
-                    await ShowImportStatusAsync("Could not read the selected manifest.", ct);
+                    await ShowImportStatusAsync("Could not read the selected file.", ct);
                 }
                 return null;
             }
@@ -332,13 +355,13 @@ internal static class StandaloneOverlay
                 : null;
         }
 
-        private async Task<string?> ReadSelectedManifestPathAsync(CancellationToken ct)
+        private async Task<string?> ReadSelectedFilePathAsync(CancellationToken ct)
         {
             var file = await SendAsync(_socket, ++_requestId, "Runtime.evaluate", new
             {
                 contextId = _contextId,
                 expression = $"(() => {{ if (location.origin !== '{StoreOrigin}') return null; " +
-                    "const file = globalThis.luatoolsSelectedManifest; globalThis.luatoolsSelectedManifest = null; " +
+                    "const file = globalThis.luatoolsSelectedFile; globalThis.luatoolsSelectedFile = null; " +
                     "return file ?? null; })()",
             }, ct);
             if (!file.GetProperty("result").TryGetProperty("objectId", out var reference)) return null;
@@ -349,7 +372,8 @@ internal static class StandaloneOverlay
                 var info = await SendAsync(_socket, ++_requestId, "DOM.getFileInfo", new { objectId }, ct);
                 string? path = info.GetProperty("path").GetString();
                 return Path.IsPathFullyQualified(path ?? "") &&
-                    string.Equals(Path.GetExtension(path), ".manifest", StringComparison.OrdinalIgnoreCase)
+                    (string.Equals(Path.GetExtension(path), ".manifest", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(Path.GetExtension(path), ".lua", StringComparison.OrdinalIgnoreCase))
                     ? path : null;
             }
             finally
@@ -366,7 +390,7 @@ internal static class StandaloneOverlay
             {
                 contextId = _contextId,
                 expression = $"if (location.origin === '{StoreOrigin}') " +
-                    $"globalThis.luatoolsShowManifestStatus?.({JsonSerializer.Serialize(status)})",
+                    $"globalThis.luatoolsShowImportStatus?.({JsonSerializer.Serialize(status)})",
                 returnByValue = true,
             }, timeout.Token);
         }

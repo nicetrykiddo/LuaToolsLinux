@@ -114,18 +114,22 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     /// Write a lua to <paramref name="dest"/>. Comments out manifest pins when AutoUpdate is on, UNLESS
     /// <paramref name="forceLocked"/> is set (Denuvo fixes must stay version-pinned → keep setManifestid).
     /// </summary>
-    private void WriteLua(string sourceLuaPath, string dest, bool forceLocked = false)
+    private void WriteLua(string sourceLuaPath, string dest, bool forceLocked = false, bool allowOverwrite = true)
     {
-        if (AutoUpdate && !forceLocked)
+        string staging = Path.Combine(Path.GetDirectoryName(dest)!, $".{Guid.NewGuid():N}.tmp");
+        try
         {
-            string lua = File.ReadAllText(sourceLuaPath);
-            File.WriteAllText(dest, CommentOutManifestPins(lua));
+            if (AutoUpdate && !forceLocked)
+                File.WriteAllText(staging, CommentOutManifestPins(File.ReadAllText(sourceLuaPath)));
+            else
+                File.Copy(sourceLuaPath, staging, overwrite: false);
+            StampNow(staging);
+            File.Move(staging, dest, overwrite: allowOverwrite);
         }
-        else
+        finally
         {
-            File.Copy(sourceLuaPath, dest, overwrite: true);
+            try { File.Delete(staging); } catch { /* best effort */ }
         }
-        StampNow(dest);
     }
 
     /// <summary>Path of the already-installed &lt;appid&gt;.lua in stplug-in, or null.</summary>
@@ -140,7 +144,7 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     /// <summary>Copy a bare &lt;appid&gt;.lua into stplug-in (overwrites). Used for DLC unlocks.
     /// <paramref name="forceLocked"/> keeps manifest pins (for Denuvo fixes). The build id is read from
     /// <paramref name="luaPath"/>'s own name, so a &lt;appid&gt;_&lt;buildid&gt;.lua is vaulted as that build.</summary>
-    public InstallResult InstallLua(string luaPath, long appId, bool forceLocked = false, string? source = null)
+    public InstallResult InstallLua(string luaPath, long appId, bool forceLocked = false, string? source = null, bool allowOverwrite = true)
     {
         string? dir = steam.StPlugInDir;
         if (dir is null) return InstallResult.Fail(Resources.Strings.Err_SteamNotFound);
@@ -158,7 +162,7 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
             string dest = Path.Combine(dir, $"{appId}.lua");
             string? buildId = BuildIdFromFileName(luaPath);
 
-            WriteLua(luaPath, dest, KeepPinsFor(buildId, forceLocked));
+            WriteLua(luaPath, dest, KeepPinsFor(buildId, forceLocked), allowOverwrite);
             CaptureInstalled(appId, dest, buildId, source); // exactly what Steam now reads → the active build
             RecordLoaded(appId);
             if (steam.HasSteamFlipper && !SteamService.IsSteamRunning() && !steam.PrepareDepotKeys())
