@@ -58,7 +58,7 @@ public sealed class PatchRollbackTests
             Assert.True(File.Exists(recordPath));
 
             File.WriteAllText(backup, "original data");
-            Assert.True(jobs.RevertDenuvoFix(100, fixId, "Fixture").Ok);
+            Assert.True(ManifestJobFactory.RevertRecordedFix(library, index, 100, fixId, "Fixture").Ok);
             Assert.Equal("original data", File.ReadAllText(original));
             Assert.False(File.Exists(added));
             Assert.False(File.Exists(recordPath));

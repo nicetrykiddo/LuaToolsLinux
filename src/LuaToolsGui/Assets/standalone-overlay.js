@@ -2,6 +2,10 @@
   const games = __LUATOOLS_GAMES_JSON__;
   let nextAction = globalThis.luatoolsReviewChoice ?? null;
   globalThis.luatoolsReviewChoice = null;
+  if (!nextAction && globalThis.luatoolsFixAction) {
+    nextAction = globalThis.luatoolsFixAction;
+    globalThis.luatoolsFixAction = null;
+  }
   if (!nextAction) {
     if (globalThis.luatoolsSelectedFile) nextAction = { action: 'import-file' };
     else {
@@ -22,14 +26,14 @@
     } catch { /* Steam may block storage; the panel still works in this document. */ }
   }
   let root = document.getElementById(key);
-  if (root && (root.dataset.luatoolsVersion !== '16' || root !== globalThis.luatoolsOverlayRoot)) {
+  if (root && (root.dataset.luatoolsVersion !== '17' || root !== globalThis.luatoolsOverlayRoot)) {
     root.remove();
     root = null;
   }
   if (!root) {
     root = document.createElement('div');
     root.id = key;
-    root.dataset.luatoolsVersion = '16';
+    root.dataset.luatoolsVersion = '17';
     root.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;font:14px system-ui,sans-serif;color:#eee;';
     const shadow = root.attachShadow({mode:'closed'});
     const style = document.createElement('style');
@@ -67,6 +71,9 @@
       .import:hover{background:#354f66}.import:disabled{opacity:.7}
       .review{margin:0 16px 10px;padding:10px;background:#202d3c;border:1px solid #43556b;border-radius:5px}
       .review p{margin:0 0 6px;color:#c9d6e2}.review[hidden]{display:none}
+      .fix-review{margin:8px 0;padding:8px;border:1px solid #43556b;border-radius:5px}
+      .fix-review p{margin:0 0 8px;color:#c9d6e2}
+      .details li>.import{margin-top:6px}
       .review .import{margin-right:8px}
       .search{min-width:0;flex:1;padding:8px 10px;color:#eee;background:#101720;border:1px solid #43556b;border-radius:5px;font:inherit}
       .search:focus-visible,.import:focus-visible,.actions a:focus-visible{outline:2px solid #66c0f4;outline-offset:2px}
@@ -461,6 +468,58 @@
       detailLine(item, fix.FileCount + ' file' + (fix.FileCount === 1 ? '' : 's') + ' in the revert record');
       const applied = new Date(fix.AppliedAt);
       if (Number.isFinite(applied.getTime())) detailLine(item, 'Recorded ' + applied.toLocaleString());
+      if (!fix.Id || fix.Id.length > 256) return;
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'import';
+      open.textContent = 'Revert fix';
+      open.dataset.overlayControl = 'revert-fix-' + fix.Id;
+      const review = document.createElement('div');
+      review.className = 'fix-review';
+      const note = document.createElement('p');
+      note.textContent = 'Close the game first. Revert restores backed-up files and removes files this fix added.';
+      const choices = document.createElement('div');
+      choices.className = 'actions';
+      const confirm = document.createElement('button');
+      confirm.type = 'button';
+      confirm.className = 'import';
+      confirm.textContent = 'Confirm revert';
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'import';
+      cancel.textContent = 'Cancel';
+      choices.append(confirm, cancel);
+      review.append(note, choices);
+      const updateReview = () => {
+        const selected = globalThis.luatoolsFixReview;
+        const reviewing = selected?.appId === game.AppId && selected.fixId === fix.Id;
+        review.hidden = !reviewing;
+        open.setAttribute('aria-expanded', String(reviewing));
+      };
+      updateReview();
+      open.addEventListener('click', () => {
+        const previous = shadow.querySelector('.fix-review:not([hidden])');
+        if (previous && previous !== review) {
+          previous.hidden = true;
+          previous.previousElementSibling?.setAttribute('aria-expanded', 'false');
+        }
+        globalThis.luatoolsFixReview = { appId: game.AppId, fixId: fix.Id };
+        updateReview();
+        cancel.focus();
+      });
+      cancel.addEventListener('click', () => {
+        globalThis.luatoolsFixReview = null;
+        updateReview();
+        open.focus();
+      });
+      confirm.addEventListener('click', event => {
+        if (!event.isTrusted || review.hidden) return;
+        globalThis.luatoolsFixAction = { action: 'revert-fix', appId: game.AppId, fixId: fix.Id };
+        globalThis.luatoolsFixReview = null;
+        updateReview();
+        globalThis.luatoolsShowStatus('Reverting fix…');
+      });
+      item.append(open, review);
     }, 'No local fix records');
     return details;
   }

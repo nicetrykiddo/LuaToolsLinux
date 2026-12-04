@@ -561,6 +561,8 @@ public class ManifestJobFactory(
                 ?? throw new IOException("The patch record folder is not safe to use.");
             string recordPath = ResolveInside(fixDir, $"{fixKey}.json")
                 ?? throw new IOException("The patch record path is not safe to use.");
+            Directory.CreateDirectory(fixDir);
+            using var operation = LockPatchOperation(fixDir);
             if (File.Exists(recordPath))
                 throw new IOException("This patch already has a record. Revert it before applying it again.");
 
@@ -798,7 +800,11 @@ public class ManifestJobFactory(
     /// the view model used to show one on any failure, so every partial revert (the common case, from a
     /// locked file while the game is running) fired two toasts for a single action.
     /// </remarks>
-    public JobResult RevertDenuvoFix(long appId, string fixId, string gameName)
+    public JobResult RevertDenuvoFix(long appId, string fixId, string gameName) =>
+        RevertRecordedFix(library, fixIndex, appId, fixId, gameName, toast.Show);
+
+    internal static JobResult RevertRecordedFix(SteamLibraryService library, AppliedFixIndexService fixIndex,
+        long appId, string fixId, string gameName, Action<string, string, bool>? notify = null)
     {
         try
         {
@@ -806,19 +812,20 @@ public class ManifestJobFactory(
             if (installDir is null)
             {
                 string err = string.Format(Resources.Strings.Fixes_Toast_GameNotFound_Body, gameName);
-                toast.Show(Resources.Strings.Fixes_Toast_GameNotFound, err, error: true);
+                notify?.Invoke(Resources.Strings.Fixes_Toast_GameNotFound, err, true);
                 return new JobResult(false, err);
             }
 
             string? fixDir = ResolveInside(installDir, FixRecordDir);
-            string? recordPath = fixDir is null ? null : ResolveInside(fixDir, $"{SafeFixKey(fixId)}.json");
+            using var operation = fixDir is not null && Directory.Exists(fixDir) ? LockPatchOperation(fixDir) : null;
+            string? recordPath = operation is null ? null : ResolveInside(fixDir!, $"{SafeFixKey(fixId)}.json");
             var record = recordPath is null ? null : ReadFixRecord(recordPath);
             if (record is null || record.Files is null ||
                 (record.AppId != 0 && record.AppId != appId) ||
                 !string.Equals(record.FixId, fixId, StringComparison.Ordinal))
             {
                 string err = Resources.Strings.Fixes_Revert_NoRecord;
-                toast.Show(Resources.Strings.Fixes_Revert_Failed, err, error: true);
+                notify?.Invoke(Resources.Strings.Fixes_Revert_Failed, err, true);
                 return new JobResult(false, err);
             }
 
@@ -852,11 +859,13 @@ public class ManifestJobFactory(
                         // (an earlier attempt already restored it, so a retry must not treat it as
                         // foreign). Anything else means something replaced the file after us — most
                         // likely a second fix layered on top, whose own backup holds our version — and
-                        // restoring would throw that away. Both hashes null is an old record, and
-                        // FileHash.Matches reads null as "nothing to check", so those revert as before.
-                        if (File.Exists(dest)
-                            && !FileHash.Matches(dest, entry.HashAfter)
-                            && !FileHash.Matches(dest, entry.HashBefore))
+                        // restoring would throw that away. Unhashed legacy records keep their old
+                        // behavior. A missing hash in a newer record cannot match a changed file.
+                        bool haveBefore = !string.IsNullOrWhiteSpace(entry.HashBefore);
+                        bool haveAfter = !string.IsNullOrWhiteSpace(entry.HashAfter);
+                        if (File.Exists(dest) && (haveBefore || haveAfter) &&
+                            !(haveBefore && FileHash.Matches(dest, entry.HashBefore)) &&
+                            !(haveAfter && FileHash.Matches(dest, entry.HashAfter)))
                         {
                             conflicts++;
                             conflictFile ??= entry.RelativePath;
@@ -897,7 +906,7 @@ public class ManifestJobFactory(
             {
                 string conflictErr = string.Format(
                     Resources.Strings.Fixes_Revert_Conflict_Body, conflictFile, conflicts);
-                toast.Show(Resources.Strings.Fixes_Revert_Conflict, conflictErr, error: true);
+                notify?.Invoke(Resources.Strings.Fixes_Revert_Conflict, conflictErr, true);
                 return new JobResult(false, conflictErr);
             }
 
@@ -909,7 +918,7 @@ public class ManifestJobFactory(
                 // retryable once the game is closed. Same principle the apply path already follows: it
                 // writes the record even on partial failure so the backups stay recoverable.
                 string err = string.Format(Resources.Strings.Fixes_Revert_Partial_Body, errors);
-                toast.Show(Resources.Strings.Fixes_Revert_Partial, err, error: true);
+                notify?.Invoke(Resources.Strings.Fixes_Revert_Partial, err, true);
                 return new JobResult(false, err);
             }
 
@@ -924,16 +933,23 @@ public class ManifestJobFactory(
             fixIndex.Remove(appId, fixId);
 
             string message = string.Format(Resources.Strings.Fixes_Revert_Done_Body, restored, deleted);
-            toast.Show(Resources.Strings.Fixes_Revert_Done, message);
+            notify?.Invoke(Resources.Strings.Fixes_Revert_Done, message, false);
             return new JobResult(true, message, installDir);
         }
         catch (Exception ex)
         {
             // "Couldn't revert", not "Couldn't apply" — this is the revert path, and the old title said
             // the opposite of what had just happened.
-            toast.Show(Resources.Strings.Fixes_Revert_Failed, ex.Message, error: true);
-            return new JobResult(false, ex.Message);
+            notify?.Invoke(Resources.Strings.Fixes_Revert_Failed, ex.Message, true);
+            return new JobResult(false, notify is null ? "Could not revert the fix. Close the game and retry." : ex.Message);
         }
+    }
+
+    private static FileStream LockPatchOperation(string fixDir)
+    {
+        string path = ResolveInside(fixDir, ".operation.lock")
+            ?? throw new IOException("The patch lock path is not safe to use.");
+        return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
     }
 
     internal static void RestoreVerifiedBackup(string backup, string destination, string? originalHash) =>

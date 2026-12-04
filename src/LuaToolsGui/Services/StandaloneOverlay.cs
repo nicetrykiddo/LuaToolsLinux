@@ -3,6 +3,7 @@ using System.Net.WebSockets;
 using System.Text.Json;
 using LuaToolsGui.Platform;
 using LuaToolsGui.Services.Downloads;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace LuaToolsGui.Services;
 
@@ -108,13 +109,16 @@ internal static class StandaloneOverlay
     private static FixState[] ReadFixes(SteamLibraryService.TrackedGame? game)
     {
         if (game is not { FilesPresent: true }) return [];
-        var dir = Path.Combine(game.InstallDir, ManifestJobFactory.FixRecordDir);
+        var dir = ManifestJobFactory.ResolveInside(game.InstallDir, ManifestJobFactory.FixRecordDir);
+        if (dir is null) return [];
         try
         {
             if (!Directory.Exists(dir)) return [];
             return Directory.EnumerateFiles(dir, "*.json")
+                .Where(path => ManifestJobFactory.ResolveInside(dir, Path.GetFileName(path)) is not null)
                 .Select(ManifestJobFactory.ReadFixRecord)
-                .Where(record => record is not null && record.AppId == game.AppId && record.Files is { Count: > 0 })
+                .Where(record => record is not null && record.AppId == game.AppId &&
+                    record.Files is { Count: > 0 } && !string.IsNullOrWhiteSpace(record.FixId))
                 .Select(record => new FixState(record!.FixId, record.AppliedAt, record.Files.Count))
                 .OrderByDescending(fix => fix.AppliedAt, StringComparer.Ordinal)
                 .ToArray();
@@ -223,6 +227,21 @@ internal static class StandaloneOverlay
                                 if (game is { CanFetchManifests: true } &&
                                     (!manifestJobs.TryGetValue(game.AppId, out var active) || active.Work.IsCompleted))
                                     StartManifestFetch(game);
+                                continue;
+                            }
+                            if (action is { Action: "revert-fix", FixId: { } fixId } revert)
+                            {
+                                var selected = games.FirstOrDefault(game => game.AppId == revert.AppId);
+                                string status = "That local fix record is no longer available.";
+                                if (selected is not null && selected.Fixes.Any(fix => fix.Id == fixId))
+                                {
+                                    var index = new AppliedFixIndexService(library,
+                                        NullLogger<AppliedFixIndexService>.Instance);
+                                    var result = await Task.Run(() => ManifestJobFactory.RevertRecordedFix(
+                                        library, index, selected.AppId, fixId, selected.Name), stop.Token);
+                                    status = result.Message ?? (result.Ok ? "Fix reverted." : "Could not revert the fix.");
+                                }
+                                await connection.ShowStatusAsync(status, stop.Token);
                                 continue;
                             }
                             if (action is not { } request ||
@@ -389,7 +408,7 @@ internal static class StandaloneOverlay
         return "Could not import. Make sure the Lua file declares its App ID and the Steam folder is writable.";
     }
 
-    private sealed record OverlayRequest(string Action, long AppId = 0, string? ImportPath = null);
+    private sealed record OverlayRequest(string Action, long AppId = 0, string? ImportPath = null, string? FixId = null);
 
     internal static bool TryGetGameActionUri(string action, long id, IReadOnlyList<GameState> games, out string? uri)
     {
@@ -484,9 +503,12 @@ internal static class StandaloneOverlay
             }
             if (action.GetString() is "replace-lua" or "cancel-import")
                 return new OverlayRequest(action.GetString()!);
-            return value.TryGetProperty("appId", out var appId) && appId.TryGetInt64(out long numericId)
-                ? new OverlayRequest(action.GetString()!, numericId)
-                : null;
+            if (!value.TryGetProperty("appId", out var appId) || !appId.TryGetInt64(out long numericId))
+                return null;
+            if (action.GetString() == "revert-fix" && value.TryGetProperty("fixId", out var fixId) &&
+                fixId.ValueKind == JsonValueKind.String && fixId.GetString() is { Length: > 0 and <= 256 } idText)
+                return new OverlayRequest("revert-fix", numericId, FixId: idText);
+            return new OverlayRequest(action.GetString()!, numericId);
         }
 
         private async Task<string?> ReadSelectedFilePathAsync(CancellationToken ct)
@@ -512,6 +534,19 @@ internal static class StandaloneOverlay
             {
                 await SendAsync(_socket, ++_requestId, "Runtime.releaseObject", new { objectId }, ct);
             }
+        }
+
+        internal async Task ShowStatusAsync(string status, CancellationToken ct)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(2));
+            await SendAsync(_socket, ++_requestId, "Runtime.evaluate", new
+            {
+                contextId = _contextId,
+                expression = $"if (location.origin === '{StoreOrigin}') " +
+                    $"globalThis.luatoolsShowStatus?.({JsonSerializer.Serialize(status)})",
+                returnByValue = true,
+            }, timeout.Token);
         }
 
         internal async Task ShowImportStatusAsync(string status, CancellationToken ct,
