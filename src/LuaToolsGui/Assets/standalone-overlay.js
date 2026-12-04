@@ -22,14 +22,14 @@
     } catch { /* Steam may block storage; the panel still works in this document. */ }
   }
   let root = document.getElementById(key);
-  if (root && (root.dataset.luatoolsVersion !== '15' || root !== globalThis.luatoolsOverlayRoot)) {
+  if (root && (root.dataset.luatoolsVersion !== '16' || root !== globalThis.luatoolsOverlayRoot)) {
     root.remove();
     root = null;
   }
   if (!root) {
     root = document.createElement('div');
     root.id = key;
-    root.dataset.luatoolsVersion = '15';
+    root.dataset.luatoolsVersion = '16';
     root.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;font:14px system-ui,sans-serif;color:#eee;';
     const shadow = root.attachShadow({mode:'closed'});
     const style = document.createElement('style');
@@ -248,7 +248,8 @@
       try {
         const endpoint = new URL('/api/storesearch/', location.origin);
         endpoint.searchParams.set('term', term);
-        endpoint.searchParams.set('l', document.documentElement.lang || 'english');
+        endpoint.searchParams.set('l', 'english');
+        endpoint.searchParams.set('cc', 'US');
         const response = await fetch(endpoint, { signal: request.signal, credentials: 'omit' });
         if (!response.ok) throw new Error('Steam search failed');
         const data = await response.json();

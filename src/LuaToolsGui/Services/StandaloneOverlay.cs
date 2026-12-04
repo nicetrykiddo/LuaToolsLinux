@@ -137,6 +137,7 @@ internal static class StandaloneOverlay
         }
         string script = await File.ReadAllTextAsync(scriptPath);
         var settings = new SettingsService();
+        AppHttp.ModeProvider = () => settings.DnsMode;
         var steam = new SteamService(settings, new LinuxPlatformService());
         var library = new SteamLibraryService(steam);
         using var stop = new CancellationTokenSource();
