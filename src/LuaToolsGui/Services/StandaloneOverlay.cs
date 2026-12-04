@@ -125,7 +125,9 @@ internal static class StandaloneOverlay
 
     internal static async Task RunAsync()
     {
-        using var single = new Mutex(initiallyOwned: false, "LuaToolsGui.StandaloneOverlay", out bool isFirst);
+        // Desktop autostart and a terminal launch can belong to different OS sessions.
+        // Both connect to the same Steam client, so share one mutex across sessions.
+        using var single = new Mutex(initiallyOwned: false, @"Global\LuaToolsGui.StandaloneOverlay", out bool isFirst);
         if (!isFirst || OverlayAutoStart.IsDisabled()) return;
         string scriptPath = Path.Combine(AppContext.BaseDirectory, "Assets", "standalone-overlay.js");
         if (!File.Exists(scriptPath))

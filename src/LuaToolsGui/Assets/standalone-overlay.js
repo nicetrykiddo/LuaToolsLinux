@@ -10,15 +10,26 @@
     }
   }
   const key = 'luatools-local-overlay';
+  const openKey = 'luatools.overlay.open';
+  function wasOpen() {
+    try { return sessionStorage.getItem(openKey) === '1'; }
+    catch { return false; }
+  }
+  function rememberOpen(open) {
+    try {
+      if (open) sessionStorage.setItem(openKey, '1');
+      else sessionStorage.removeItem(openKey);
+    } catch { /* Steam may block storage; the panel still works in this document. */ }
+  }
   let root = document.getElementById(key);
-  if (root && (root.dataset.luatoolsVersion !== '12' || root !== globalThis.luatoolsOverlayRoot)) {
+  if (root && (root.dataset.luatoolsVersion !== '13' || root !== globalThis.luatoolsOverlayRoot)) {
     root.remove();
     root = null;
   }
   if (!root) {
     root = document.createElement('div');
     root.id = key;
-    root.dataset.luatoolsVersion = '12';
+    root.dataset.luatoolsVersion = '13';
     root.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;font:14px system-ui,sans-serif;color:#eee;';
     const shadow = root.attachShadow({mode:'closed'});
     const style = document.createElement('style');
@@ -146,9 +157,12 @@
     trigger.className = 'trigger';
     trigger.type = 'button';
     trigger.textContent = 'LuaTools';
-    trigger.setAttribute('aria-expanded', 'false');
+    const startOpen = wasOpen();
+    panel.classList.toggle('open', startOpen);
+    trigger.setAttribute('aria-expanded', String(startOpen));
     function setOpen(open) {
       panel.classList.toggle('open', open);
+      rememberOpen(open);
       trigger.setAttribute('aria-expanded', String(open));
       if (open) search.focus();
       else trigger.focus();
@@ -169,6 +183,9 @@
   list.dataset.snapshot = snapshot;
   const openRows = new Set(Array.from(list.querySelectorAll('details[open]'), el => el.dataset.appId));
   const scrollTop = list.scrollTop;
+  const active = shadow.activeElement;
+  const focusedRow = active?.closest('.game')?.dataset.appId;
+  const focusedAction = active?.dataset.overlayControl;
   list.replaceChildren();
 
   function filterRows(container, value) {
@@ -189,6 +206,7 @@
       const link = document.createElement('a');
       link.textContent = label;
       link.href = href;
+      link.dataset.overlayControl = action ?? 'store';
       if (action) link.addEventListener('click', event => {
         event.preventDefault();
         if (!event.isTrusted) return;
@@ -244,6 +262,7 @@
     details.open = openRows.has(details.dataset.appId);
     const summary = document.createElement('summary');
     summary.textContent = 'Lua, depots and fixes';
+    summary.dataset.overlayControl = 'details';
     details.append(summary);
 
     addSection(details, 'Lua file', game.LuaFile ? [game.LuaFile] : [], (item, file) => {
@@ -281,6 +300,7 @@
     for (const game of games) {
       const row = document.createElement('div');
       row.className = 'game';
+      row.dataset.appId = String(game.AppId);
       row.dataset.search = (game.Name + ' ' + game.AppId).toLocaleLowerCase();
       const name = document.createElement('div');
       name.className = 'name';
@@ -319,6 +339,7 @@
         const fetch = document.createElement('button');
         fetch.className = 'import';
         fetch.type = 'button';
+        fetch.dataset.overlayControl = 'fetch-manifests';
         fetch.disabled = game.ManifestFetchRunning;
         fetch.textContent = game.ManifestFetchRunning ? 'Fetching…' : 'Fetch manifests';
         fetch.addEventListener('click', event => {
@@ -341,6 +362,14 @@
     list.append(empty);
   }
   filterRows(list, shadow.querySelector('.search').value);
+  if (focusedRow && focusedAction) {
+    const row = Array.from(list.querySelectorAll('.game')).find(item => item.dataset.appId === focusedRow);
+    if (row && !row.hidden) {
+      const action = Array.from(row.querySelectorAll('[data-overlay-control]'))
+        .find(item => item.dataset.overlayControl === focusedAction && !item.disabled);
+      (action ?? row.querySelector('summary'))?.focus({preventScroll: true});
+    }
+  }
   list.scrollTop = scrollTop;
   return nextAction;
 })()
