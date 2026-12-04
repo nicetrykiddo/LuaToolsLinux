@@ -544,7 +544,7 @@ public class ManifestJobFactory(
     /// So the record starts as a promise and ends as a fact, and a crash in between still leaves
     /// something the user can revert.
     /// </remarks>
-    private JobResult ApplyDenuvoFix(DownloadedFile file, long appId, string fixId, string gameName)
+    internal JobResult ApplyDenuvoFix(DownloadedFile file, long appId, string fixId, string gameName)
     {
         try
         {
@@ -557,8 +557,12 @@ public class ManifestJobFactory(
             }
 
             string fixKey = SafeFixKey(fixId);
-            string fixDir = Path.Combine(installDir, FixRecordDir);
-            string recordPath = Path.Combine(fixDir, $"{fixKey}.json");
+            string fixDir = ResolveInside(installDir, FixRecordDir)
+                ?? throw new IOException("The patch record folder is not safe to use.");
+            string recordPath = ResolveInside(fixDir, $"{fixKey}.json")
+                ?? throw new IOException("The patch record path is not safe to use.");
+            if (File.Exists(recordPath))
+                throw new IOException("This patch already has a record. Revert it before applying it again.");
 
             var record = new DenuvoFixRecord
             {
@@ -571,6 +575,8 @@ public class ManifestJobFactory(
             using var archive = ZipFile.OpenRead(file.FilePath);
             var plan = new List<(string RelPath, string Dest, string? BakRel, ZipArchiveEntry Entry)>();
             int failed = 0;
+            var destinationPaths = new HashSet<string>(OperatingSystem.IsWindows()
+                ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
             foreach (var entry in archive.Entries)
             {
@@ -579,7 +585,8 @@ public class ManifestJobFactory(
 
                 // A zip entry naming its way out of the game folder is never legitimate; skip it and
                 // count it, rather than writing wherever it points.
-                if (ResolveInside(installDir, entry.FullName) is not { } dest) { failed++; continue; }
+                if (ResolvePatchFile(installDir, entry.FullName) is not { } dest ||
+                    !destinationPaths.Add(dest)) { failed++; continue; }
 
                 // Backups are keyed by the FULL relative path, not just the file name: fix archives
                 // routinely ship the same name in several folders (steam_api64.dll, config.ini), and
@@ -589,6 +596,9 @@ public class ManifestJobFactory(
                 // or silently restored nothing once the .bak was consumed.
                 plan.Add((relPath, dest, File.Exists(dest) ? $"{fixKey}/{relPath}.bak" : null, entry));
             }
+
+            if (plan.Count == 0 || failed != 0)
+                throw new InvalidDataException("The patch archive contains an unsafe, duplicate, or empty file list.");
 
             // ── Phase 2: commit. Nothing has been touched yet, so failing here costs nothing. ──────
             foreach (var (relPath, _, bakRel, _) in plan)
@@ -602,7 +612,7 @@ public class ManifestJobFactory(
             try
             {
                 Directory.CreateDirectory(fixDir);
-                File.WriteAllText(recordPath, SerializeRecord(record));
+                ReplaceFile(recordPath, stage => File.WriteAllText(stage, SerializeRecord(record)), overwrite: false);
             }
             catch (Exception ex)
             {
@@ -617,22 +627,30 @@ public class ManifestJobFactory(
             {
                 try
                 {
+                    if (ResolvePatchFile(installDir, relPath) != dest)
+                        throw new IOException("The patch destination changed.");
                     DenuvoFixRecordEntry recordEntry;
                     if (bakRel is not null)
                     {
-                        string bakAbs = Path.Combine(fixDir, bakRel);
+                        string bakAbs = ResolveInside(fixDir, bakRel)
+                            ?? throw new IOException("The patch backup path is not safe to use.");
+                        string originalHash = FileHash.Sha256(dest)
+                            ?? throw new IOException("The original game file could not be read.");
                         if (!File.Exists(bakAbs)) // never clobber a known-good .bak
                         {
                             Directory.CreateDirectory(Path.GetDirectoryName(bakAbs)!);
-                            File.Copy(dest, bakAbs, overwrite: false);
+                            ReplaceFile(bakAbs, staged => File.Copy(dest, staged, overwrite: false),
+                                overwrite: false, expectedHash: originalHash);
                         }
+                        if (!FileHash.Matches(bakAbs, originalHash))
+                            throw new IOException("The patch backup does not match the original game file.");
                         // Hash the ORIGINAL before it is overwritten; there is no second chance.
                         recordEntry = new DenuvoFixRecordEntry
                         {
                             RelativePath = relPath,
                             Action = "modified",
                             BackupPath = bakRel,
-                            HashBefore = FileHash.Sha256(dest),
+                            HashBefore = originalHash,
                         };
                     }
                     else
@@ -641,7 +659,8 @@ public class ManifestJobFactory(
                     }
 
                     Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-                    entry.ExtractToFile(dest, overwrite: true);
+                    ReplaceFile(dest, staged => entry.ExtractToFile(staged, overwrite: false),
+                        overwrite: bakRel is not null);
 
                     // Hash what we just wrote. This is what a later revert checks the file against to
                     // prove nothing has replaced it since — another fix layered on top, a game update, a
@@ -654,7 +673,7 @@ public class ManifestJobFactory(
 
             // ── Phase 4: settle. Replace the promise with the facts. ───────────────────────────────
             record.Files = applied;
-            try { File.WriteAllText(recordPath, SerializeRecord(record)); }
+            try { ReplaceFile(recordPath, stage => File.WriteAllText(stage, SerializeRecord(record)), overwrite: true); }
             catch { /* the provisional record from phase 2 stands: over-broad, but still revertable */ }
 
             // Index it even on partial failure, for the same reason the record is written: files were
@@ -707,28 +726,54 @@ public class ManifestJobFactory(
     internal static string GetFixRecordPath(string installDir, string fixId) =>
         Path.Combine(installDir, FixRecordDir, $"{SafeFixKey(fixId)}.json");
 
-    /// <summary>
-    /// Resolve a relative path against the game folder, or null when it would escape it.
-    /// </summary>
-    /// <remarks>
-    /// Both callers take the relative part from data we do not control: zip entry names on apply, and the
-    /// revert record on revert. `Path.Combine(installDir, "../../../Windows/System32/x.dll")` happily
-    /// resolves outside the game — the classic zip-slip shape — and the revert path DELETES what it
-    /// resolves. The record also lives in a user-writable folder, and a fix archive can plant one for a
-    /// different fix key that we would not overwrite. So neither side is trusted; both go through here.
-    /// Same containment check as <c>DepotDownloaderService.TryDeleteCreatedFiles</c>.
-    /// </remarks>
-    private static string? ResolveInside(string root, string relative)
+    private static string? ResolvePatchFile(string installDir, string relative)
+    {
+        string? path = ResolveInside(installDir, relative);
+        if (path is null) return null;
+        string first = Path.GetRelativePath(installDir, path).Split(Path.DirectorySeparatorChar)[0];
+        return first.Equals(FixRecordDir, StringComparison.OrdinalIgnoreCase) ? null : path;
+    }
+
+    /// <summary>Accept only paths contained in the game or backup directory, without following links.</summary>
+    internal static string? ResolveInside(string root, string relative)
     {
         try
         {
+            relative = relative.Replace('\\', Path.DirectorySeparatorChar);
+            if (Path.IsPathRooted(relative)) return null;
             string rootFull = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
             string full = Path.GetFullPath(Path.Combine(rootFull, relative));
-            return full.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                ? full
-                : null;
+            var comparison = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            if (!full.StartsWith(rootFull + Path.DirectorySeparatorChar, comparison)) return null;
+
+            string current = rootFull;
+            foreach (string part in Path.GetRelativePath(rootFull, full).Split(Path.DirectorySeparatorChar))
+            {
+                current = Path.Combine(current, part);
+                try
+                {
+                    if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0) return null;
+                }
+                catch (FileNotFoundException) { break; }
+                catch (DirectoryNotFoundException) { break; }
+            }
+            return full;
         }
-        catch { return null; } // malformed path (illegal chars, too long): treat as out of bounds
+        catch { return null; }
+    }
+
+    private static void ReplaceFile(string destination, Action<string> write, bool overwrite, string? expectedHash = null)
+    {
+        string stage = Path.Combine(Path.GetDirectoryName(destination)!, $".{Guid.NewGuid():N}.tmp");
+        try
+        {
+            write(stage);
+            if (!FileHash.Matches(stage, expectedHash))
+                throw new IOException("The staged file did not match its expected checksum.");
+            File.Move(stage, destination, overwrite);
+        }
+        finally { DeleteStaged(stage); }
     }
 
     /// <summary>Read a fix's revert record from disk, or null if it doesn't exist.</summary>
@@ -765,9 +810,12 @@ public class ManifestJobFactory(
                 return new JobResult(false, err);
             }
 
-            string recordPath = GetFixRecordPath(installDir, fixId);
-            var record = ReadFixRecord(recordPath);
-            if (record is null)
+            string? fixDir = ResolveInside(installDir, FixRecordDir);
+            string? recordPath = fixDir is null ? null : ResolveInside(fixDir, $"{SafeFixKey(fixId)}.json");
+            var record = recordPath is null ? null : ReadFixRecord(recordPath);
+            if (record is null || record.Files is null ||
+                (record.AppId != 0 && record.AppId != appId) ||
+                !string.Equals(record.FixId, fixId, StringComparison.Ordinal))
             {
                 string err = Resources.Strings.Fixes_Revert_NoRecord;
                 toast.Show(Resources.Strings.Fixes_Revert_Failed, err, error: true);
@@ -781,14 +829,13 @@ public class ManifestJobFactory(
             {
                 // The record sits in a user-writable folder and a fix archive can plant one, so its
                 // paths get the same containment check the extract does. This branch DELETES.
-                if (ResolveInside(installDir, entry.RelativePath) is not { } dest) { errors++; continue; }
+                if (ResolvePatchFile(installDir, entry.RelativePath) is not { } dest) { errors++; continue; }
 
                 try
                 {
                     if (entry.Action == "modified" && entry.BackupPath is { } bakRel)
                     {
-                        if (ResolveInside(Path.Combine(installDir, FixRecordDir), bakRel)
-                            is not { } bakAbs) { errors++; continue; }
+                        if (ResolveInside(fixDir!, bakRel) is not { } bakAbs) { errors++; continue; }
                         if (!File.Exists(bakAbs))
                         {
                             // The record says this file was modified, so a backup MUST exist. Missing
@@ -821,7 +868,7 @@ public class ManifestJobFactory(
                         // after a partial failure impossible to tell apart from a lost backup: every
                         // already-restored entry would come back as a missing .bak and fail forever.
                         // Leaving them means a retry just re-copies, which is idempotent.
-                        File.Copy(bakAbs, dest, overwrite: true);
+                        RestoreVerifiedBackup(bakAbs, dest, entry.HashBefore);
                         restored++;
                     }
                     else if (entry.Action == "added")
@@ -868,9 +915,9 @@ public class ManifestJobFactory(
 
             // Fully reverted, so the backups have served their purpose and the record is what makes the
             // Revert button appear — both go, and the fix reads as un-applied again.
-            string backupDir = Path.Combine(installDir, FixRecordDir, SafeFixKey(fixId));
-            try { if (Directory.Exists(backupDir)) Directory.Delete(backupDir, recursive: true); } catch { }
-            try { if (File.Exists(recordPath)) File.Delete(recordPath); } catch { }
+            string? backupDir = ResolveInside(fixDir!, SafeFixKey(fixId));
+            try { if (backupDir is not null && Directory.Exists(backupDir)) Directory.Delete(backupDir, recursive: true); } catch { }
+            try { if (recordPath is not null && File.Exists(recordPath)) File.Delete(recordPath); } catch { }
 
             // Drop it from the index last, so the index is never emptier than the truth. If this fails the
             // stale entry is pruned on the next read anyway, since its record file is now gone.
@@ -888,6 +935,10 @@ public class ManifestJobFactory(
             return new JobResult(false, ex.Message);
         }
     }
+
+    internal static void RestoreVerifiedBackup(string backup, string destination, string? originalHash) =>
+        ReplaceFile(destination, stage => File.Copy(backup, stage, overwrite: false),
+            overwrite: true, expectedHash: originalHash);
 
     // ── Helpers ──────────────────────────────────────────────────────
 

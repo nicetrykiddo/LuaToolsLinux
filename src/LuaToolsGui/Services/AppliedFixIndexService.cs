@@ -31,7 +31,7 @@ public class AppliedFixIndexService(SteamLibraryService library, ILogger<Applied
     private static readonly string Dir =
         Path.Combine(global::LuaToolsGui.Services.AppPaths.ConfigRoot, "LuaToolsGui");
 
-    private static readonly string FilePath = Path.Combine(Dir, "applied-fixes.json");
+    internal string FilePath { get; init; } = Path.Combine(Dir, "applied-fixes.json");
 
     private static readonly JsonSerializerOptions JsonOpts =
         new() { PropertyNameCaseInsensitive = true, WriteIndented = true };
@@ -132,7 +132,7 @@ public class AppliedFixIndexService(SteamLibraryService library, ILogger<Applied
         finally { _gate.Release(); }
     }
 
-    private static AppliedFixIndex Load()
+    private AppliedFixIndex Load()
     {
         try
         {
@@ -143,11 +143,11 @@ public class AppliedFixIndexService(SteamLibraryService library, ILogger<Applied
         catch { return new AppliedFixIndex(); } // corrupt or half-written: start clean, a rebuild restores it
     }
 
-    private static void Save(AppliedFixIndex index)
+    private void Save(AppliedFixIndex index)
     {
         try
         {
-            Directory.CreateDirectory(Dir);
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
             File.WriteAllText(FilePath, JsonSerializer.Serialize(index, JsonOpts));
         }
         catch { /* best effort: this is a cache */ }
