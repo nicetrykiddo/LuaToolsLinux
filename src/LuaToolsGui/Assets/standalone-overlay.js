@@ -22,28 +22,43 @@
     } catch { /* Steam may block storage; the panel still works in this document. */ }
   }
   let root = document.getElementById(key);
-  if (root && (root.dataset.luatoolsVersion !== '13' || root !== globalThis.luatoolsOverlayRoot)) {
+  if (root && (root.dataset.luatoolsVersion !== '14' || root !== globalThis.luatoolsOverlayRoot)) {
     root.remove();
     root = null;
   }
   if (!root) {
     root = document.createElement('div');
     root.id = key;
-    root.dataset.luatoolsVersion = '13';
+    root.dataset.luatoolsVersion = '14';
     root.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;font:14px system-ui,sans-serif;color:#eee;';
     const shadow = root.attachShadow({mode:'closed'});
     const style = document.createElement('style');
     style.textContent = `
-      *{box-sizing:border-box}button{font:inherit;cursor:pointer}
+      *{box-sizing:border-box}[hidden]{display:none!important}
+      button,select{font:inherit}button{cursor:pointer}
+      :where(button,a,input,select,summary,textarea):focus-visible{outline:2px solid #7ed3fa;outline-offset:2px}
+      ::selection{background:#87cdeb;color:#101b24}
       .trigger{background:#1b2838;color:#fff;border:1px solid #66c0f4;border-radius:8px;padding:10px 16px;box-shadow:0 8px 24px #0008}
       .trigger:hover,.trigger:focus-visible{background:#26425e;outline:2px solid #66c0f4;outline-offset:2px}
-      .panel{display:none;width:min(440px,calc(100vw - 40px));max-height:min(510px,calc(100vh - 100px));margin-bottom:10px;background:#171d25;border:1px solid #354454;border-radius:10px;box-shadow:0 20px 45px #000a;overflow:hidden}
+      .panel{display:none;width:min(460px,calc(100vw - 40px));max-height:min(600px,calc(100dvh - 90px));margin-bottom:10px;background:#171d25;border:1px solid #354454;border-radius:12px;overflow:hidden}
       .panel.open{display:flex;flex-direction:column}.top{display:flex;align-items:center;justify-content:space-between;padding:15px 16px;border-bottom:1px solid #354454}
       .title{font-size:16px;font-weight:650}.close{color:#c5ced7;background:none;border:0;padding:4px 8px;border-radius:4px}.close:hover{background:#354454}
-      .intro{color:#aebdcc;font-size:12px;line-height:1.45;padding:12px 16px}.list{overflow:auto;padding:0 10px 12px}
-      .game{padding:10px 6px;border-top:1px solid #2b3540}.name{font-weight:550}.id{color:#94a6b5;font-size:11px;margin-top:3px}.empty{color:#aebdcc;padding:18px 8px}
+      .intro,.help{color:#b7c7d7;font-size:12px;line-height:1.5;margin:0 16px 12px}
+      .intro{background:#253548;color:#e1efff;border-radius:5px;padding:8px 10px}
+      .help summary{cursor:pointer;color:#b9d9f3}.help p{margin:4px 0 0}
+      .list{overflow:auto;overscroll-behavior:contain;padding:0 16px 12px;scrollbar-color:#586c82 transparent}
+      .game{padding:12px 0;border-top:1px solid #2b3540}.name{font-weight:650}.empty{color:#b7c7d7;padding:16px 0}
+      .game-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.game-head>div{min-width:0}
+      .game-head .name{overflow-wrap:anywhere}.game-head .flags{margin-top:4px}
+      .game-head .primary{flex:none;color:#0e202d;background:#a3d7f4;text-decoration:none;border-radius:4px;padding:7px 10px;font-weight:650}
+      .game-head .primary:hover{background:#cbecff}
       .flags{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}.flag{font-size:11px;color:#c9d6e2;background:#293747;border-radius:4px;padding:3px 6px}.flag.warn{color:#f4c78d;background:#463626}
-      .tools{display:flex;gap:8px;padding:0 16px 10px}
+      .tools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:12px 16px}
+      .tools .import{grid-column:2;grid-row:1}
+      .filter{min-width:0;color:#e0ebf7;background:#202d3c;border:1px solid #43556b;border-radius:5px;padding:6px}
+      .tools .search{grid-column:1;grid-row:1}
+      .tools .filter{grid-column:1/-1}
+      @media (max-width:400px){.tools{grid-template-columns:1fr}.tools .import,.tools .search,.tools .filter{grid-column:1;grid-row:auto}.game-head{align-items:flex-start;flex-direction:column}}
       .import{padding:6px 10px;color:#a8d8fa;background:#23374a;border:1px solid #43556b;border-radius:5px;white-space:nowrap}
       .import:hover{background:#354f66}.import:disabled{opacity:.7}
       .review{margin:0 16px 10px;padding:10px;background:#202d3c;border:1px solid #43556b;border-radius:5px}
@@ -55,6 +70,7 @@
       .actions a{color:#a8d8fa;background:#23374a;border-radius:4px;padding:5px 9px;text-decoration:none}
       .actions a:hover{background:#354f66}.empty[hidden],.game[hidden]{display:none}
       .details{margin-top:10px;color:#c9d6e2}.details summary{cursor:pointer;color:#9fd1f4;padding:3px 0}
+      .report-text{width:100%;min-height:84px;margin-top:8px;color:#e0ebf7;background:#101720;border:1px solid #43556b;border-radius:5px;padding:8px;font:12px ui-monospace,monospace}
       .details h3{font:inherit;font-weight:650;margin:10px 0 4px}.details ul{margin:0;padding-left:20px}
       .details li{margin:6px 0;overflow-wrap:anywhere}.details p{margin:4px 0}
       .detail-line{display:block;color:#aebdcc;font-size:12px}
@@ -76,13 +92,32 @@
     const intro = document.createElement('div');
     intro.setAttribute('role', 'status');
     intro.className = 'intro';
-    intro.textContent = 'Install status comes from Steam. An imported Lua file shows separately.';
+    intro.hidden = true;
+    function showStatus(message) {
+      intro.textContent = message ?? '';
+      intro.hidden = !message;
+    }
+    globalThis.luatoolsShowStatus = showStatus;
     const search = document.createElement('input');
     search.type = 'search';
     search.className = 'search';
-    search.placeholder = 'Search local games';
-    search.setAttribute('aria-label', 'Search local games by name or app ID');
-    search.addEventListener('input', () => filterRows(list, search.value));
+    search.placeholder = 'Find a game';
+    search.setAttribute('aria-label', 'Find a game by name or App ID');
+    const filter = document.createElement('select');
+    filter.className = 'filter';
+    filter.setAttribute('aria-label', 'Filter games');
+    for (const [value, label] of [
+      ['all', 'All local games'], ['installed', 'Installed'], ['imported', 'Imported files'],
+      ['missing', 'Missing manifests']
+    ]) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      filter.append(option);
+    }
+    const updateFilter = () => filterRows(list, search.value, filter.value);
+    search.addEventListener('input', updateFilter);
+    filter.addEventListener('change', updateFilter);
     const picker = document.createElement('input');
     picker.type = 'file';
     picker.accept = '.lua,.manifest,.zip';
@@ -90,7 +125,7 @@
     const importButton = document.createElement('button');
     importButton.type = 'button';
     importButton.className = 'import';
-    importButton.textContent = 'Import file';
+    importButton.textContent = 'Add files';
     importButton.setAttribute('aria-label', 'Import a Lua file, depot manifest, or ZIP bundle');
     importButton.addEventListener('click', event => {
       if (event.isTrusted) picker.click();
@@ -100,7 +135,7 @@
       globalThis.luatoolsSelectedFile = picker.files[0];
       picker.value = '';
       importButton.disabled = true;
-      intro.textContent = 'Checking file…';
+      showStatus('Checking the selected file…');
     });
     const review = document.createElement('section');
     review.className = 'review';
@@ -109,10 +144,10 @@
     function sendReviewChoice(action, message) {
       globalThis.luatoolsReviewChoice = { action };
       review.hidden = true;
-      intro.textContent = message;
+      showStatus(message);
     }
     globalThis.luatoolsShowImportStatus = (message, preview) => {
-      intro.textContent = message;
+      showStatus(message);
       importButton.disabled = Boolean(preview);
       review.replaceChildren();
       review.hidden = !preview;
@@ -149,10 +184,17 @@
     };
     const tools = document.createElement('div');
     tools.className = 'tools';
-    tools.append(search, importButton, picker);
+    tools.append(search, importButton, filter, picker);
+    const help = document.createElement('details');
+    help.className = 'help';
+    const helpLabel = document.createElement('summary');
+    helpLabel.textContent = 'What can I add?';
+    const helpCopy = document.createElement('p');
+    helpCopy.textContent = 'Choose Add files if you have a Lua file, a .manifest file, or a ZIP bundle. Steam handles game installs. Open Game details to see the files LuaTools manages.';
+    help.append(helpLabel, helpCopy);
     const list = document.createElement('div');
     list.className = 'list';
-    panel.append(top, intro, tools, review, list);
+    panel.append(top, tools, help, intro, review, list);
     const trigger = document.createElement('button');
     trigger.className = 'trigger';
     trigger.type = 'button';
@@ -188,22 +230,24 @@
   const focusedAction = active?.dataset.overlayControl;
   list.replaceChildren();
 
-  function filterRows(container, value) {
+  function filterRows(container, value, mode) {
     const query = value.trim().toLocaleLowerCase();
     const rows = [...container.querySelectorAll('.game')];
     for (const row of rows)
-      row.hidden = !row.dataset.search.includes(query);
+      row.hidden = !row.dataset.search.includes(query) ||
+        (mode !== 'all' && row.dataset[mode] !== 'true');
     const empty = container.querySelector('.no-matches');
     if (empty) empty.hidden = rows.some(row => !row.hidden);
   }
 
-  function gameActions(game) {
+  function gameActions(game, primary) {
     const actions = document.createElement('div');
     actions.className = 'actions';
     const id = String(game.AppId);
     if (!/^[1-9][0-9]{0,9}$/.test(id) || Number(id) > 4294967295) return actions;
     function add(label, href, action) {
       const link = document.createElement('a');
+      if (primary) link.className = 'primary';
       link.textContent = label;
       link.href = href;
       link.dataset.overlayControl = action ?? 'store';
@@ -211,21 +255,39 @@
         event.preventDefault();
         if (!event.isTrusted) return;
         globalThis.luatoolsNextSteamAction = { action, appId: Number(id) };
-        const status = shadow.querySelector('.intro');
         const message = action === 'fixes' ? 'Opening Fixes in LuaTools…' : 'Opening Steam…';
-        status.textContent = message;
+        globalThis.luatoolsShowStatus(message);
         setTimeout(() => {
-          if (status.textContent === message)
-            status.textContent = 'Install status comes from Steam. An imported Lua file shows separately.';
+          if (shadow.querySelector('.intro').textContent === message) globalThis.luatoolsShowStatus(null);
         }, 4000);
       });
       actions.append(link);
     }
-    if (game.SteamInstallState === 'Installed') add('Play in Steam', 'steam://rungameid/' + id, 'play');
-    else if (game.SteamInstallState === 'NotStarted') add('Install in Steam', 'steam://install/' + id, 'install');
-    add('Library', 'steam://nav/games/details/' + id, 'library');
-    add('Store', 'https://store.steampowered.com/app/' + id + '/');
-    add('Fixes', 'luatools://fix/' + id, 'fixes');
+    if (primary) {
+      if (game.SteamInstallState === 'Installed') add('Play', 'steam://rungameid/' + id, 'play');
+      else if (game.SteamInstallState === 'NotStarted') add('Install in Steam', 'steam://install/' + id, 'install');
+      else add('Open Library', 'steam://nav/games/details/' + id, 'library');
+    } else {
+      if (game.SteamInstallState === 'Installed' || game.SteamInstallState === 'NotStarted')
+        add('Library', 'steam://nav/games/details/' + id, 'library');
+      add('Store page', 'https://store.steampowered.com/app/' + id + '/');
+      add('Fixes', 'luatools://fix/' + id, 'fixes');
+      if (game.CanFetchManifests || game.ManifestFetchRunning) {
+        const fetch = document.createElement('button');
+        fetch.className = 'import';
+        fetch.type = 'button';
+        fetch.dataset.overlayControl = 'fetch-manifests';
+        fetch.disabled = game.ManifestFetchRunning;
+        fetch.textContent = game.ManifestFetchRunning ? 'Fetching…' : 'Fetch manifests';
+        fetch.addEventListener('click', event => {
+          if (!event.isTrusted) return;
+          globalThis.luatoolsNextSteamAction = { action: 'fetch-manifests', appId: game.AppId };
+          fetch.disabled = true;
+          fetch.textContent = 'Fetching…';
+        });
+        actions.append(fetch);
+      }
+    }
     return actions;
   }
 
@@ -261,9 +323,47 @@
     details.dataset.appId = String(game.AppId);
     details.open = openRows.has(details.dataset.appId);
     const summary = document.createElement('summary');
-    summary.textContent = 'Lua, depots and fixes';
+    summary.textContent = 'Game details';
     summary.dataset.overlayControl = 'details';
     details.append(summary);
+
+    const appId = document.createElement('p');
+    appId.textContent = 'Steam App ID: ' + game.AppId;
+    const actions = gameActions(game, false);
+    const report = document.createElement('button');
+    report.type = 'button';
+    report.className = 'import';
+    report.dataset.overlayControl = 'copy-report';
+    report.textContent = 'Copy report';
+    report.addEventListener('click', async event => {
+      if (!event.isTrusted) return;
+      const text = [
+        game.Name + ' (' + game.AppId + ')',
+        'Steam install: ' + game.SteamInstallState,
+        'Lua file: ' + (game.LuaFile ?? 'None'),
+        ...game.Depots.map(depot => 'Depot ' + depot.DepotId + ': installed ' + (depot.InstalledManifest ?? '—') +
+          ', Lua ' + (depot.LuaManifest ?? '—') + ' (' + depot.LuaState + '), cache ' + (depot.CacheState ?? '—')),
+        ...game.Fixes.map(fix => 'Fix record: ' + fix.Id + ', ' + fix.FileCount + ' file(s)'),
+      ].join('\n');
+      try {
+        await navigator.clipboard.writeText(text);
+        globalThis.luatoolsShowStatus('Game report copied.');
+      } catch {
+        let field = details.querySelector('.report-text');
+        if (!field) {
+          field = document.createElement('textarea');
+          field.className = 'report-text';
+          field.readOnly = true;
+          field.setAttribute('aria-label', 'Game report');
+          actions.after(field);
+        }
+        field.value = text;
+        field.select();
+        globalThis.luatoolsShowStatus('Select and copy the report with Ctrl+C.');
+      }
+    });
+    actions.append(report);
+    details.append(appId, actions);
 
     addSection(details, 'Lua file', game.LuaFile ? [game.LuaFile] : [], (item, file) => {
       item.textContent = file;
@@ -294,7 +394,7 @@
   if (!games.length) {
     const empty = document.createElement('div');
     empty.className = 'empty';
-    empty.textContent = 'No local Steam games or imported Lua files found.';
+    empty.textContent = 'No games yet. Install a game in Steam or use Add files to import game files you already have.';
     list.append(empty);
   } else {
     for (const game of games) {
@@ -302,12 +402,12 @@
       row.className = 'game';
       row.dataset.appId = String(game.AppId);
       row.dataset.search = (game.Name + ' ' + game.AppId).toLocaleLowerCase();
+      row.dataset.installed = String(game.SteamInstallState === 'Installed');
+      row.dataset.imported = String(game.LuaImported);
+      row.dataset.missing = String(game.Depots.some(depot => ['Missing', 'Invalid'].includes(depot.CacheState)));
       const name = document.createElement('div');
       name.className = 'name';
       name.textContent = game.Name;
-      const id = document.createElement('div');
-      id.className = 'id';
-      id.textContent = 'App ID ' + game.AppId;
       const flags = document.createElement('div');
       flags.className = 'flags';
       const flag = (label, warn = false) => {
@@ -316,7 +416,7 @@
         el.textContent = label;
         flags.append(el);
       };
-      flag(game.LuaImported ? 'Lua imported' : 'No Lua imported', !game.LuaImported);
+      if (game.LuaImported) flag('Files imported');
       const install = game.SteamInstallState;
       if (install === 'Downloading') {
         const percent = Math.floor(100 * game.BytesDownloaded / game.BytesToDownload);
@@ -324,44 +424,32 @@
       } else if (install === 'Staging') {
         flag('Steam is staging files', true);
       } else if (install === 'Installed') {
-        flag('Steam reports installed');
+        flag('Installed');
       } else if (install === 'Incomplete') {
         flag('Install incomplete', true);
       } else {
-        flag('No Steam install', true);
+        flag('Not installed');
       }
       if (game.ManifestFetchStatus) flag(game.ManifestFetchStatus);
-      if (game.PinnedManifests)
-        flag(`${game.ValidPinnedManifests}/${game.PinnedManifests} valid pinned manifests`,
-          game.ValidPinnedManifests !== game.PinnedManifests);
-      const actions = gameActions(game);
-      if (game.CanFetchManifests || game.ManifestFetchRunning) {
-        const fetch = document.createElement('button');
-        fetch.className = 'import';
-        fetch.type = 'button';
-        fetch.dataset.overlayControl = 'fetch-manifests';
-        fetch.disabled = game.ManifestFetchRunning;
-        fetch.textContent = game.ManifestFetchRunning ? 'Fetching…' : 'Fetch manifests';
-        fetch.addEventListener('click', event => {
-          if (!event.isTrusted) return;
-          globalThis.luatoolsNextSteamAction = { action: 'fetch-manifests', appId: game.AppId };
-          fetch.disabled = true;
-          fetch.textContent = 'Fetching…';
-        });
-        actions.append(fetch);
-      }
-      row.append(name, id, flags, actions, gameFiles(game));
+      const header = document.createElement('div');
+      header.className = 'game-head';
+      const info = document.createElement('div');
+      info.append(name, flags);
+      const primary = gameActions(game, true).firstElementChild;
+      header.append(info);
+      if (primary) header.append(primary);
+      row.append(header, gameFiles(game));
       list.append(row);
     }
   }
   if (games.length) {
     const empty = document.createElement('div');
     empty.className = 'empty no-matches';
-    empty.textContent = 'No games match your search.';
+    empty.textContent = 'No matches. Try another name or change the filter.';
     empty.setAttribute('role', 'status');
     list.append(empty);
   }
-  filterRows(list, shadow.querySelector('.search').value);
+  filterRows(list, shadow.querySelector('.search').value, shadow.querySelector('.filter').value);
   if (focusedRow && focusedAction) {
     const row = Array.from(list.querySelectorAll('.game')).find(item => item.dataset.appId === focusedRow);
     if (row && !row.hidden) {
