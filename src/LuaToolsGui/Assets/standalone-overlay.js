@@ -11,14 +11,14 @@
   }
   const key = 'luatools-local-overlay';
   let root = document.getElementById(key);
-  if (root && (root.dataset.luatoolsVersion !== '10' || root !== globalThis.luatoolsOverlayRoot)) {
+  if (root && (root.dataset.luatoolsVersion !== '11' || root !== globalThis.luatoolsOverlayRoot)) {
     root.remove();
     root = null;
   }
   if (!root) {
     root = document.createElement('div');
     root.id = key;
-    root.dataset.luatoolsVersion = '10';
+    root.dataset.luatoolsVersion = '11';
     root.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;font:14px system-ui,sans-serif;color:#eee;';
     const shadow = root.attachShadow({mode:'closed'});
     const style = document.createElement('style');
@@ -194,9 +194,10 @@
         if (!event.isTrusted) return;
         globalThis.luatoolsNextSteamAction = { action, appId: Number(id) };
         const status = shadow.querySelector('.intro');
-        status.textContent = 'Opening Steam…';
+        const message = action === 'fixes' ? 'Opening Fixes in LuaTools…' : 'Opening Steam…';
+        status.textContent = message;
         setTimeout(() => {
-          if (status.textContent === 'Opening Steam…')
+          if (status.textContent === message)
             status.textContent = 'Install status comes from Steam. An imported Lua file shows separately.';
         }, 4000);
       });
@@ -206,6 +207,7 @@
     else if (game.SteamInstallState === 'NotStarted') add('Install in Steam', 'steam://install/' + id, 'install');
     add('Library', 'steam://nav/games/details/' + id, 'library');
     add('Store', 'https://store.steampowered.com/app/' + id + '/');
+    add('Fixes', 'luatools://fix/' + id, 'fixes');
     return actions;
   }
 

@@ -20,14 +20,45 @@ public sealed class StandaloneOverlayTests
                 "addappid(100)\naddappid(102)\naddappid(105, 1, \"private-key\")\nsetManifestid(105, \"111\")\n");
 
             var review = Assert.IsType<OverlayLuaReplacement.Pending>(
-                OverlayLuaReplacement.Prepare(source, live, 100, autoUpdate: true)).Preview;
+                OverlayLuaReplacement.Prepare(source, live, 100, autoUpdate: true, out _)).Preview;
             Assert.Equal(new long[] { 102, 105 }, review.Added);
             Assert.Equal(new long[] { 101 }, review.Removed);
             Assert.Equal(new long[] { 105 }, review.ChangedPins);
             Assert.DoesNotContain("private-key", System.Text.Json.JsonSerializer.Serialize(review));
-            Assert.Null(OverlayLuaReplacement.Prepare(source, live, 999, autoUpdate: true));
+            Assert.Null(OverlayLuaReplacement.Prepare(source, live, 999, autoUpdate: true, out _));
         }
         finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
+    public void ZipReplacementUsesEmbeddedBuildNameAndSkipsReviewForManifestOnlyBundles()
+    {
+        string root = Directory.CreateTempSubdirectory("luatools-zip-review-").FullName;
+        try
+        {
+            string live = Path.Combine(root, "100.lua");
+            File.WriteAllText(live, """addappid(100)""");
+            string zip = Path.Combine(root, "bundle.zip");
+            using (var archive = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
+            using (var entry = new StreamWriter(archive.CreateEntry("files/100_42.lua").Open()))
+            {
+                entry.WriteLine("addappid(100)");
+                entry.WriteLine("""setManifestid(105, "111")""");
+            }
+
+            var review = Assert.IsType<OverlayLuaReplacement.Pending>(
+                OverlayLuaReplacement.Prepare(zip, live, 100, autoUpdate: true, out bool onlyManifests));
+            Assert.False(onlyManifests);
+            Assert.True(review.IsBundle);
+            Assert.Equal(new long[] { 105 }, review.Preview.ChangedPins);
+
+            string manifestZip = Path.Combine(root, "100.zip");
+            using (var archive = System.IO.Compression.ZipFile.Open(manifestZip, System.IO.Compression.ZipArchiveMode.Create))
+                archive.CreateEntry("105_111.manifest");
+            Assert.Null(OverlayLuaReplacement.Prepare(manifestZip, live, 100, autoUpdate: true, out onlyManifests));
+            Assert.True(onlyManifests);
+        }
+        finally { Directory.Delete(root, recursive: true); }
     }
 
     [Fact]
@@ -58,6 +89,7 @@ public sealed class StandaloneOverlayTests
 
     [Theory]
     [InlineData("library", 2406770, "Installed", "steam://nav/games/details/2406770")]
+    [InlineData("fixes", 2406770, "Installed", "luatools://fix/2406770")]
     [InlineData("play", 2406770, "Installed", "steam://rungameid/2406770")]
     [InlineData("install", 2406770, "NotStarted", "steam://install/2406770")]
     [InlineData("install", 2406770, "Downloading", null)]
@@ -71,7 +103,7 @@ public sealed class StandaloneOverlayTests
         [
             new(2406770, "Bodycam", true, null, false, [], [], state, 0, 0),
         ];
-        Assert.Equal(expectedUri is not null, StandaloneOverlay.TryGetSteamAction(action, id, games, out var uri));
+        Assert.Equal(expectedUri is not null, StandaloneOverlay.TryGetGameActionUri(action, id, games, out var uri));
         Assert.Equal(expectedUri, uri);
     }
 

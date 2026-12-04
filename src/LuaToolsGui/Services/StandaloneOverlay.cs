@@ -185,9 +185,9 @@ internal static class StandaloneOverlay
                                 continue;
                             }
                             if (action is not { } request ||
-                                !TryGetSteamAction(request.Action, request.AppId, games, out string? steamUri))
+                                !TryGetGameActionUri(request.Action, request.AppId, games, out string? steamUri))
                                 continue;
-                            try { await StartSteamActionAsync(steamUri!, stop.Token); }
+                            try { await OpenGameActionAsync(steamUri!, stop.Token); }
                             catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
                             catch (Exception ex) { Console.Error.WriteLine("Steam action: " + ex.Message); }
                         }
@@ -258,17 +258,30 @@ internal static class StandaloneOverlay
             return;
         }
         string path = request.ImportPath!;
-        if (string.Equals(Path.GetExtension(path), ".lua", StringComparison.OrdinalIgnoreCase) &&
-            LuaInstaller.AppIdFromFileName(path) is long appId && appId is > 0 and <= uint.MaxValue &&
-            steam.StPlugInDir is string plugDir)
+        string extension = Path.GetExtension(path);
+        long? selectedApp = extension.Equals(".zip", StringComparison.OrdinalIgnoreCase)
+            ? LuaInstaller.AppIdForZip(path)
+            : extension.Equals(".lua", StringComparison.OrdinalIgnoreCase) ? LuaInstaller.AppIdFromFileName(path) : null;
+        if (selectedApp is long appId && appId is > 0 and <= uint.MaxValue && steam.StPlugInDir is string plugDir)
         {
             string installed = Path.Combine(plugDir, $"{appId}.lua");
             if (File.Exists(installed))
             {
                 OverlayLuaReplacement.Pending? replacement;
-                try { replacement = OverlayLuaReplacement.Prepare(path, installed, appId, settings.AutoUpdateApps); }
+                bool manifestOnly = false;
+                try
+                {
+                    replacement = OverlayLuaReplacement.Prepare(path, installed, appId, settings.AutoUpdateApps,
+                        out manifestOnly);
+                }
+                catch (InvalidDataException) { replacement = null; }
                 catch (IOException) { replacement = null; }
                 catch (UnauthorizedAccessException) { replacement = null; }
+                if (manifestOnly)
+                {
+                    await connection.ShowImportStatusAsync(ImportLocalFile(path, steam, settings), ct);
+                    return;
+                }
                 connection.PendingReplacement = replacement;
                 await connection.ShowImportStatusAsync(
                     replacement is null ? "Could not compare the Lua files. Check the App ID and file permissions." :
@@ -335,7 +348,7 @@ internal static class StandaloneOverlay
 
     private sealed record OverlayRequest(string Action, long AppId = 0, string? ImportPath = null);
 
-    internal static bool TryGetSteamAction(string action, long id, IReadOnlyList<GameState> games, out string? uri)
+    internal static bool TryGetGameActionUri(string action, long id, IReadOnlyList<GameState> games, out string? uri)
     {
         uri = null;
         if (id is <= 0 or > uint.MaxValue) return false;
@@ -344,6 +357,7 @@ internal static class StandaloneOverlay
         uri = action switch
         {
             "library" => $"steam://nav/games/details/{id}",
+            "fixes" => $"luatools://fix/{id}",
             "play" when game.SteamInstallState == "Installed" => $"steam://rungameid/{id}",
             "install" when game.SteamInstallState == "NotStarted" => $"steam://install/{id}",
             _ => null,
@@ -351,18 +365,18 @@ internal static class StandaloneOverlay
         return uri is not null;
     }
 
-    private static async Task StartSteamActionAsync(string uri, CancellationToken ct)
+    private static async Task OpenGameActionAsync(string uri, CancellationToken ct)
     {
         var info = new ProcessStartInfo("/usr/bin/xdg-open") { UseShellExecute = false };
         info.ArgumentList.Add(uri);
         using var request = Process.Start(info)
-            ?? throw new IOException("Could not start the Steam URL handler.");
+            ?? throw new IOException("Could not start the desktop URL handler.");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(3));
         await request.WaitForExitAsync(timeout.Token);
         if (request.ExitCode != 0)
-            throw new IOException($"Steam URL handler exited with code {request.ExitCode}.");
-        Console.WriteLine("Steam URL handler accepted " + uri);
+            throw new IOException($"Desktop URL handler exited with code {request.ExitCode}.");
+        Console.WriteLine("Desktop URL handler accepted " + uri);
     }
 
     private sealed class OverlayConnection : IDisposable
