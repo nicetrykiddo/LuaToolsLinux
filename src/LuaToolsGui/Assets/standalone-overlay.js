@@ -22,14 +22,14 @@
     } catch { /* Steam may block storage; the panel still works in this document. */ }
   }
   let root = document.getElementById(key);
-  if (root && (root.dataset.luatoolsVersion !== '14' || root !== globalThis.luatoolsOverlayRoot)) {
+  if (root && (root.dataset.luatoolsVersion !== '15' || root !== globalThis.luatoolsOverlayRoot)) {
     root.remove();
     root = null;
   }
   if (!root) {
     root = document.createElement('div');
     root.id = key;
-    root.dataset.luatoolsVersion = '14';
+    root.dataset.luatoolsVersion = '15';
     root.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;font:14px system-ui,sans-serif;color:#eee;';
     const shadow = root.attachShadow({mode:'closed'});
     const style = document.createElement('style');
@@ -46,7 +46,11 @@
       .intro,.help{color:#b7c7d7;font-size:12px;line-height:1.5;margin:0 16px 12px}
       .intro{background:#253548;color:#e1efff;border-radius:5px;padding:8px 10px}
       .help summary{cursor:pointer;color:#b9d9f3}.help p{margin:4px 0 0}
-      .list{overflow:auto;overscroll-behavior:contain;padding:0 16px 12px;scrollbar-color:#586c82 transparent}
+      .scroll{overflow:auto;overscroll-behavior:contain;padding:0 16px 12px;scrollbar-color:#586c82 transparent}
+      .store-results{padding:8px 0 12px;border-top:1px solid #2b3540}
+      .store-results h3{font:inherit;font-weight:650;margin:0 0 6px}
+      .store-results p{color:#b7c7d7;margin:6px 0}
+      .store-results a{display:block;padding:6px 0;color:#b9d9f3;overflow-wrap:anywhere}
       .game{padding:12px 0;border-top:1px solid #2b3540}.name{font-weight:650}.empty{color:#b7c7d7;padding:16px 0}
       .game-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.game-head>div{min-width:0}
       .game-head .name{overflow-wrap:anywhere}.game-head .flags{margin-top:4px}
@@ -101,7 +105,8 @@
     const search = document.createElement('input');
     search.type = 'search';
     search.className = 'search';
-    search.placeholder = 'Find a game';
+    search.placeholder = 'Search by name or App ID';
+    search.maxLength = 100;
     search.setAttribute('aria-label', 'Find a game by name or App ID');
     const filter = document.createElement('select');
     filter.className = 'filter';
@@ -116,8 +121,9 @@
       filter.append(option);
     }
     const updateFilter = () => filterRows(list, search.value, filter.value);
-    search.addEventListener('input', updateFilter);
-    filter.addEventListener('change', updateFilter);
+    const updateSearch = () => { updateFilter(); scheduleStoreSearch(); };
+    search.addEventListener('input', updateSearch);
+    filter.addEventListener('change', updateSearch);
     const picker = document.createElement('input');
     picker.type = 'file';
     picker.accept = '.lua,.manifest,.zip';
@@ -194,7 +200,72 @@
     help.append(helpLabel, helpCopy);
     const list = document.createElement('div');
     list.className = 'list';
-    panel.append(top, tools, help, intro, review, list);
+    const results = document.createElement('section');
+    results.className = 'store-results';
+    results.hidden = true;
+    results.setAttribute('aria-label', 'Steam Store results');
+    const scroll = document.createElement('div');
+    scroll.className = 'scroll';
+    scroll.append(list, results);
+    let searchDelay;
+    let storeRequest;
+
+    function scheduleStoreSearch() {
+      clearTimeout(searchDelay);
+      storeRequest?.abort();
+      const term = search.value.trim();
+      results.hidden = true;
+      results.replaceChildren();
+      if (term.length < 2 || filter.value !== 'all') return;
+      searchDelay = setTimeout(() => searchStore(term), 350);
+    }
+
+    async function searchStore(term) {
+      const heading = document.createElement('h3');
+      heading.textContent = 'Steam Store';
+      const status = document.createElement('p');
+      status.setAttribute('role', 'status');
+      results.append(heading, status);
+      results.hidden = false;
+      const link = (title, href) => {
+        const item = document.createElement('a');
+        item.textContent = title;
+        item.href = href;
+        results.append(item);
+      };
+      const isLocal = id => Array.from(list.querySelectorAll('.game'))
+        .some(row => row.dataset.appId === String(id));
+      if (/^[1-9][0-9]{0,9}$/.test(term) && Number(term) <= 4294967295) {
+        if (isLocal(term)) { results.hidden = true; return; }
+        status.textContent = 'Open this App ID in Steam.';
+        link('View App ID ' + term, '/app/' + term + '/');
+        return;
+      }
+
+      const request = new AbortController();
+      storeRequest = request;
+      status.textContent = 'Searching Steam…';
+      try {
+        const endpoint = new URL('/api/storesearch/', location.origin);
+        endpoint.searchParams.set('term', term);
+        endpoint.searchParams.set('l', document.documentElement.lang || 'english');
+        const response = await fetch(endpoint, { signal: request.signal, credentials: 'omit' });
+        if (!response.ok) throw new Error('Steam search failed');
+        const data = await response.json();
+        if (request.signal.aborted || search.value.trim() !== term || filter.value !== 'all') return;
+        const matches = (Array.isArray(data.items) ? data.items : [])
+          .filter(item => Number.isInteger(item.id) && item.id > 0 && item.id <= 4294967295 &&
+            typeof item.name === 'string' && !isLocal(item.id)).slice(0, 6);
+        for (const game of matches) link(game.name, '/app/' + game.id + '/');
+        status.textContent = matches.length ? '' : 'No additional Store matches.';
+        status.hidden = matches.length > 0;
+      } catch {
+        if (request.signal.aborted) return;
+        status.textContent = 'Steam search is unavailable here.';
+        link('Search in the Store', '/search/?term=' + encodeURIComponent(term));
+      }
+    }
+    panel.append(top, tools, help, intro, review, scroll);
     const trigger = document.createElement('button');
     trigger.className = 'trigger';
     trigger.type = 'button';
@@ -220,11 +291,12 @@
   }
   const shadow = globalThis.luatoolsOverlayShadow;
   const list = shadow.querySelector('.list');
+  const scroll = shadow.querySelector('.scroll');
   const snapshot = JSON.stringify(games);
   if (list.dataset.snapshot === snapshot) return nextAction;
   list.dataset.snapshot = snapshot;
   const openRows = new Set(Array.from(list.querySelectorAll('details[open]'), el => el.dataset.appId));
-  const scrollTop = list.scrollTop;
+  const scrollTop = scroll.scrollTop;
   const active = shadow.activeElement;
   const focusedRow = active?.closest('.game')?.dataset.appId;
   const focusedAction = active?.dataset.overlayControl;
@@ -278,7 +350,7 @@
         fetch.type = 'button';
         fetch.dataset.overlayControl = 'fetch-manifests';
         fetch.disabled = game.ManifestFetchRunning;
-        fetch.textContent = game.ManifestFetchRunning ? 'Fetching…' : 'Fetch manifests';
+        fetch.textContent = game.ManifestFetchRunning ? 'Syncing…' : game.ManifestFetchStatus ? 'Retry manifest sync' : 'Fetch manifests';
         fetch.addEventListener('click', event => {
           if (!event.isTrusted) return;
           globalThis.luatoolsNextSteamAction = { action: 'fetch-manifests', appId: game.AppId };
@@ -458,6 +530,6 @@
       (action ?? row.querySelector('summary'))?.focus({preventScroll: true});
     }
   }
-  list.scrollTop = scrollTop;
+  scroll.scrollTop = scrollTop;
   return nextAction;
 })()

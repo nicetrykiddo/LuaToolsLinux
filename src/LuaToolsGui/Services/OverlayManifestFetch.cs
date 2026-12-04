@@ -20,9 +20,12 @@ internal static class OverlayManifestFetch
         if (candidates.Length == 0) return "No eligible manifests need fetching.";
 
         int saved = 0, failed = 0, needsSignIn = 0;
+        var auth = new AuthService();
         var api = new Lazy<LuaToolsApiClient>(() =>
-            new(new AuthService(), new SteamAppInfoCache(new CacheService(), NullLogger<SteamAppInfoCache>.Instance),
-                new CoverCache()));
+            new(auth, new SteamAppInfoCache(new CacheService(), NullLogger<SteamAppInfoCache>.Instance), new CoverCache()));
+        string? token = null;
+        bool checkedSession = false;
+        bool sessionUnavailable = false;
         foreach (var depot in candidates)
         {
             ct.ThrowIfCancellationRequested();
@@ -39,16 +42,27 @@ internal static class OverlayManifestFetch
                 continue;
             }
 
-            string? token = AuthService.ReadUnexpiredAccessToken();
-            if (string.IsNullOrEmpty(token))
-            {
-                needsSignIn++;
-                continue;
-            }
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 timeout.CancelAfter(TimeSpan.FromSeconds(45));
+                if (!checkedSession)
+                {
+                    checkedSession = true;
+                    try { token = await auth.RestoreAccessTokenAsync(timeout.Token); }
+                    catch (AuthException) { token = null; }
+                    catch (Exception ex) when (!ct.IsCancellationRequested &&
+                        ex is IOException or HttpRequestException or OperationCanceledException)
+                    {
+                        sessionUnavailable = true;
+                    }
+                }
+                if (string.IsNullOrEmpty(token))
+                {
+                    if (sessionUnavailable) failed++;
+                    else needsSignIn++;
+                    continue;
+                }
                 await DepotManifestCache.FetchAsync(depot.DepotId, manifest, cache,
                     (stage, cancellationToken) => api.Value.DownloadDepotManifestAsync(depot.DepotId,
                         manifest, stage, cancellationToken, token), timeout.Token);
@@ -67,8 +81,8 @@ internal static class OverlayManifestFetch
         }
 
         string summary = $"Saved {saved} of {candidates.Length} manifest(s).";
-        if (needsSignIn > 0) summary += " Open LuaTools to refresh your sign-in, then retry.";
-        if (failed > 0) summary += $" {failed} could not be saved. Retry or import the files.";
+        if (needsSignIn > 0) summary += " A valid lua.tools sign-in is needed. LuaTools will check again automatically.";
+        if (failed > 0) summary += $" {failed} could not be saved. LuaTools will retry.";
         return summary;
     }
 }

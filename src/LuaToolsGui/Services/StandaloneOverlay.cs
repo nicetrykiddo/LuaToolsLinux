@@ -144,7 +144,13 @@ internal static class StandaloneOverlay
         Console.WriteLine("LuaTools Steam overlay service running. Press Ctrl+C to stop.");
 
         var connections = new Dictionary<Uri, OverlayConnection>();
-        var manifestJobs = new Dictionary<long, Task<string>>();
+        var manifestJobs = new Dictionary<long, (Task<string> Work, DateTimeOffset Started)>();
+
+        void StartManifestFetch(GameState game)
+        {
+            manifestJobs[game.AppId] = (Task.Run(() =>
+                OverlayManifestFetch.RunAsync(game, steam, stop.Token), stop.Token), DateTimeOffset.UtcNow);
+        }
         try
         {
             while (!stop.IsCancellationRequested && !OverlayAutoStart.IsDisabled())
@@ -158,15 +164,23 @@ internal static class StandaloneOverlay
                         using var tabs = JsonDocument.Parse(await Http.GetStringAsync(
                             $"http://127.0.0.1:{port}/json/list", stop.Token));
                         var games = ReadGames(steam, library);
+                        if (manifestJobs.Values.All(job => job.Work.IsCompleted))
+                        {
+                            var candidate = games.FirstOrDefault(game =>
+                                game.LuaImported && game.CanFetchManifests &&
+                                (!manifestJobs.TryGetValue(game.AppId, out var previous) ||
+                                 DateTimeOffset.UtcNow - previous.Started >= TimeSpan.FromMinutes(5)));
+                            if (candidate is not null) StartManifestFetch(candidate);
+                        }
                         for (int index = 0; index < games.Length; index++)
                         {
                             var game = games[index];
                             if (manifestJobs.TryGetValue(game.AppId, out var job))
                                 games[index] = game with
                                 {
-                                    ManifestFetchRunning = !job.IsCompleted,
-                                    ManifestFetchStatus = job.IsCompletedSuccessfully ? job.Result :
-                                        job.IsCompleted ? "Could not fetch the manifests." : "Fetching manifests…",
+                                    ManifestFetchRunning = !job.Work.IsCompleted,
+                                    ManifestFetchStatus = job.Work.IsCompletedSuccessfully ? job.Work.Result :
+                                        job.Work.IsCompleted ? "Could not fetch the manifests." : "Syncing manifests…",
                                 };
                         }
                         string expression = script.Replace("__LUATOOLS_GAMES_JSON__",
@@ -206,9 +220,8 @@ internal static class StandaloneOverlay
                             {
                                 var game = games.FirstOrDefault(candidate => candidate.AppId == fetch.AppId);
                                 if (game is { CanFetchManifests: true } &&
-                                    (!manifestJobs.TryGetValue(game.AppId, out var active) || active.IsCompleted))
-                                    manifestJobs[game.AppId] = Task.Run(() =>
-                                        OverlayManifestFetch.RunAsync(game, steam, stop.Token), stop.Token);
+                                    (!manifestJobs.TryGetValue(game.AppId, out var active) || active.Work.IsCompleted))
+                                    StartManifestFetch(game);
                                 continue;
                             }
                             if (action is not { } request ||
@@ -235,7 +248,7 @@ internal static class StandaloneOverlay
         {
             stop.Cancel();
             foreach (var connection in connections.Values) connection.Dispose();
-            try { await Task.WhenAll(manifestJobs.Values); } catch { /* failures appear in the overlay */ }
+            try { await Task.WhenAll(manifestJobs.Values.Select(job => job.Work)); } catch { /* failures appear in the overlay */ }
         }
     }
 

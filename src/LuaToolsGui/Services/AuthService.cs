@@ -50,12 +50,7 @@ public class AuthService
         StoredAuth? stored = LoadStored();
         if (stored is null || string.IsNullOrEmpty(stored.RefreshToken)) return false;
 
-        _accessToken = stored.AccessToken;
-        _refreshToken = stored.RefreshToken;
-        _expiresAt = stored.ExpiresAt;
-        DisplayName = stored.DisplayName;
-        Email = stored.Email;
-        AvatarUrl = stored.AvatarUrl;
+        UseStoredSession(stored);
 
         // Token still comfortably valid, or refresh succeeds → keep the session
         if (_expiresAt > DateTimeOffset.UtcNow.AddMinutes(2))
@@ -71,7 +66,8 @@ public class AuthService
         }
         catch
         {
-            ClearSession(); // revoked/expired. Fall back to guest
+            // A temporary network failure must not discard the saved sign-in.
+            ClearSession(deleteSaved: false);
             AuthStateChanged?.Invoke();
             return false;
         }
@@ -254,24 +250,79 @@ public class AuthService
         return _accessToken!;
     }
 
-    private async Task RefreshAsync()
+    private async Task RefreshAsync(CancellationToken ct = default, bool requireSaved = false)
     {
-        var req = new HttpRequestMessage(HttpMethod.Post, $"{AppConfig.SupabaseUrl}/auth/v1/token?grant_type=refresh_token")
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(35));
+        using var refreshGate = await LockSavedSessionAsync(timeout.Token);
+        var saved = LoadStored();
+        if (requireSaved && string.IsNullOrEmpty(saved?.RefreshToken))
+            throw new AuthException(Resources.Strings.Auth_Err_NotSignedIn);
+        if (!string.IsNullOrEmpty(saved?.RefreshToken) && saved.RefreshToken != _refreshToken)
+            UseStoredSession(saved); // The desktop or overlay has already rotated this session.
+        if (_expiresAt > DateTimeOffset.UtcNow.AddMinutes(2) && !string.IsNullOrEmpty(_accessToken))
+            return;
+        if (_refreshToken is null)
+            throw new AuthException(Resources.Strings.Auth_Err_NotSignedIn);
+
+        string refreshToken = _refreshToken;
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"{AppConfig.SupabaseUrl}/auth/v1/token?grant_type=refresh_token")
         {
             Content = new StringContent(
-                JsonSerializer.Serialize(new { refresh_token = _refreshToken }),
+                JsonSerializer.Serialize(new { refresh_token = refreshToken }),
                 Encoding.UTF8, "application/json"),
         };
         req.Headers.Add("apikey", AppConfig.SupabaseAnonKey);
 
-        var res = await _http.SendAsync(req);
-        string body = await res.Content.ReadAsStringAsync();
+        using var res = await _http.SendAsync(req, timeout.Token);
+        if ((int)res.StatusCode >= 500 || res.StatusCode == HttpStatusCode.TooManyRequests)
+            res.EnsureSuccessStatusCode();
         if (!res.IsSuccessStatusCode)
             throw new AuthException(string.Format(Resources.Strings.Auth_Err_RefreshFailed, (int)res.StatusCode));
 
-        var session = JsonSerializer.Deserialize<SupabaseSession>(body)
+        var session = JsonSerializer.Deserialize<SupabaseSession>(await res.Content.ReadAsStringAsync(timeout.Token))
                       ?? throw new AuthException(Resources.Strings.Auth_Err_RefreshEmpty);
+        var latest = LoadStored();
+        if (saved is not null && latest?.RefreshToken != refreshToken)
+        {
+            if (string.IsNullOrEmpty(latest?.RefreshToken))
+                throw new AuthException(Resources.Strings.Auth_Err_NotSignedIn);
+            UseStoredSession(latest);
+            return;
+        }
         ApplySession(session);
+    }
+
+    internal async Task<string?> RestoreAccessTokenAsync(CancellationToken ct)
+    {
+        var stored = LoadStored();
+        if (string.IsNullOrEmpty(stored?.RefreshToken)) return null;
+        UseStoredSession(stored);
+        if (_expiresAt <= DateTimeOffset.UtcNow.AddMinutes(2) || string.IsNullOrEmpty(_accessToken))
+            await RefreshAsync(ct, requireSaved: true);
+        return _accessToken;
+    }
+
+    private static async Task<FileStream> LockSavedSessionAsync(CancellationToken ct)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(AuthFile)!);
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            try { return new FileStream(AuthFile + ".refresh.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) { await Task.Delay(125, ct); }
+        }
+    }
+
+    private void UseStoredSession(StoredAuth stored)
+    {
+        _accessToken = stored.AccessToken;
+        _refreshToken = stored.RefreshToken;
+        _expiresAt = stored.ExpiresAt;
+        DisplayName = stored.DisplayName;
+        Email = stored.Email;
+        AvatarUrl = stored.AvatarUrl;
+
     }
 
     /// <summary>Sign out of the account and return to guest browsing (app stays usable).</summary>
@@ -308,22 +359,14 @@ public class AuthService
         });
     }
 
-    private void ClearSession()
+    private void ClearSession(bool deleteSaved = true)
     {
         _accessToken = null;
         _refreshToken = null;
         _expiresAt = default;
         DisplayName = Email = AvatarUrl = null;
-        try { File.Delete(AuthFile); } catch { /* best effort */ }
-    }
-
-    // The overlay is a second process. It may use the saved access token, but cannot
-    // rotate the desktop app's refresh token while that app is using it.
-    internal static string? ReadUnexpiredAccessToken()
-    {
-        var saved = LoadStored();
-        return saved is not null && saved.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(2)
-            ? saved.AccessToken : null;
+        if (deleteSaved)
+            try { File.Delete(AuthFile); } catch { /* best effort */ }
     }
 
     private static StoredAuth? LoadStored()
