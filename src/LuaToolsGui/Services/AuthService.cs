@@ -81,6 +81,7 @@ public class AuthService
     /// </summary>
     public async Task SignInAsync(CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         string verifier = CreateCodeVerifier();
         string challenge = Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
 
@@ -107,6 +108,7 @@ public class AuthService
         }
 
         var session = await ExchangeCodeAsync(code, verifier, ct);
+        ct.ThrowIfCancellationRequested();
         ApplySession(session);
         AuthStateChanged?.Invoke();
     }
@@ -302,6 +304,10 @@ public class AuthService
             await RefreshAsync(ct, requireSaved: true);
         return _accessToken;
     }
+
+    internal static bool HasSavedSession => !string.IsNullOrEmpty(LoadStored()?.RefreshToken);
+
+    internal bool IsCurrentSessionSaved => _refreshToken is not null && LoadStored()?.RefreshToken == _refreshToken;
 
     private static async Task<FileStream> LockSavedSessionAsync(CancellationToken ct)
     {

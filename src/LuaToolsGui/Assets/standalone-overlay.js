@@ -33,14 +33,14 @@
     } catch { /* Steam may block storage; the panel still works in this document. */ }
   }
   let root = document.getElementById(key);
-  if (root && (root.dataset.luatoolsVersion !== '18' || root !== globalThis.luatoolsOverlayRoot)) {
+  if (root && (root.dataset.luatoolsVersion !== '19' || root !== globalThis.luatoolsOverlayRoot)) {
     root.remove();
     root = null;
   }
   if (!root) {
     root = document.createElement('div');
     root.id = key;
-    root.dataset.luatoolsVersion = '18';
+    root.dataset.luatoolsVersion = '19';
     root.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;font:14px system-ui,sans-serif;color:#eee;';
     const shadow = root.attachShadow({mode:'closed'});
     const style = document.createElement('style');
@@ -53,10 +53,11 @@
       .trigger:hover,.trigger:focus-visible{background:#26425e;outline:2px solid #66c0f4;outline-offset:2px}
       .panel{display:none;width:min(460px,calc(100vw - 40px));max-height:min(600px,calc(100dvh - 90px));margin-bottom:10px;background:#171d25;border:1px solid #354454;border-radius:12px;overflow:hidden}
       .panel.open{display:flex;flex-direction:column}.top{display:flex;align-items:center;justify-content:space-between;padding:15px 16px;border-bottom:1px solid #354454}
-      .title{font-size:16px;font-weight:650}.header-actions{display:flex;gap:8px}
+      .title{font-size:16px;font-weight:650}.header-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}
       .overlay-settings{margin:0 16px 12px;padding:8px 0;border-block:1px solid #2b3540;color:#d5e3f0}
       .overlay-settings label{display:flex;align-items:center;gap:8px;margin:5px 0}
       .overlay-settings .filter{margin-left:auto}.settings-note{margin:0 0 8px;color:#b7c7d7;font-size:12px}
+      .account{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}.account p{margin:0;flex:1 1 160px}
       .saved-builds{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
       .saved-builds .filter{max-width:100%}
       .close{color:#c5ced7;background:none;border:0;padding:4px 8px;border-radius:4px}.close:hover{background:#354454}
@@ -119,7 +120,14 @@
     settingsButton.className = 'close';
     settingsButton.textContent = 'Settings';
     settingsButton.setAttribute('aria-expanded', 'false');
-    headerActions.append(settingsButton, close);
+    const downloads = document.createElement('button');
+    downloads.type = 'button';
+    downloads.className = 'close';
+    downloads.textContent = 'Downloads';
+    downloads.addEventListener('click', event => {
+      if (event.isTrusted) globalThis.luatoolsNextSteamAction = { action: 'open-downloads' };
+    });
+    headerActions.append(downloads, settingsButton, close);
     top.append(title, headerActions);
     const intro = document.createElement('div');
     intro.setAttribute('role', 'status');
@@ -158,7 +166,23 @@
       dnsMode.append(option);
     }
     dnsLabel.append(dnsMode);
-    settingsPanel.append(updateLabel, updateHelp, dnsLabel);
+    const account = document.createElement('div');
+    account.className = 'account';
+    const accountStatus = document.createElement('p');
+    accountStatus.className = 'settings-note';
+    accountStatus.setAttribute('role', 'status');
+    const signInButton = document.createElement('button');
+    signInButton.type = 'button';
+    signInButton.className = 'import';
+    signInButton.addEventListener('click', event => {
+      if (!event.isTrusted) return;
+      const action = signInButton.dataset.action;
+      globalThis.luatoolsNextSteamAction = { action };
+      signInButton.disabled = true;
+      accountStatus.textContent = action === 'sign-in' ? 'Opening your browser…' : 'Cancelling sign-in…';
+    });
+    account.append(accountStatus, signInButton);
+    settingsPanel.append(updateLabel, updateHelp, dnsLabel, account);
     autoUpdate.addEventListener('change', event => {
       if (!event.isTrusted) return;
       settingChanges.set('auto-update', String(autoUpdate.checked));
@@ -174,6 +198,15 @@
         autoUpdate.checked = values.AutoUpdateApps;
       if (inFlight !== 'dns' && !settingChanges.has('dns'))
         dnsMode.value = values.DnsMode;
+      if (inFlight === 'sign-in' || inFlight === 'cancel-sign-in') return;
+      const message = values.SignInPending ? 'Finish signing in with Discord in your browser.' :
+        values.SignInMessage ?? (values.HasSavedSession ? 'A lua.tools sign-in is saved on this computer.' :
+          'Sign in to lua.tools to sync missing manifests.');
+      if (accountStatus.textContent !== message) accountStatus.textContent = message;
+      signInButton.dataset.action = values.SignInPending ? 'cancel-sign-in' : 'sign-in';
+      signInButton.textContent = values.SignInPending ? 'Cancel sign-in' :
+        values.HasSavedSession ? 'Sign in again' : 'Sign in';
+      signInButton.disabled = false;
     };
     globalThis.luatoolsBuildSelections = new Map();
     const search = document.createElement('input');
@@ -364,7 +397,7 @@
     globalThis.luatoolsOverlayRoot = root;
     globalThis.luatoolsOverlayShadow = shadow;
   }
-  globalThis.luatoolsSyncSettings(overlaySettings, nextAction?.setting);
+  globalThis.luatoolsSyncSettings(overlaySettings, nextAction?.setting ?? nextAction?.action);
   const shadow = globalThis.luatoolsOverlayShadow;
   const list = shadow.querySelector('.list');
   const scroll = shadow.querySelector('.scroll');

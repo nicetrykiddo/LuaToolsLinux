@@ -168,6 +168,9 @@ internal static class StandaloneOverlay
 
         var connections = new Dictionary<Uri, OverlayConnection>();
         var manifestJobs = new Dictionary<long, (Task<string> Work, DateTimeOffset Started)>();
+        Task<string>? signIn = null;
+        CancellationTokenSource? signInStop = null;
+        bool hadSavedSession = AuthService.HasSavedSession;
 
         void StartManifestFetch(GameState game)
         {
@@ -187,6 +190,12 @@ internal static class StandaloneOverlay
                         using var tabs = JsonDocument.Parse(await Http.GetStringAsync(
                             $"http://127.0.0.1:{port}/json/list", stop.Token));
                         settings.Reload();
+                        bool hasSavedSession = AuthService.HasSavedSession;
+                        if (hasSavedSession && !hadSavedSession)
+                            foreach (var appId in manifestJobs.Where(pair => pair.Value.Work.IsCompleted)
+                                .Select(pair => pair.Key).ToArray())
+                                manifestJobs.Remove(appId);
+                        hadSavedSession = hasSavedSession;
                         var games = ReadGames(steam, library, vault);
                         if (manifestJobs.Values.All(job => job.Work.IsCompleted))
                         {
@@ -208,7 +217,12 @@ internal static class StandaloneOverlay
                                 };
                         }
                         string expression = script.Replace("__LUATOOLS_SETTINGS_JSON__",
-                            JsonSerializer.Serialize(new { settings.AutoUpdateApps, settings.DnsMode }),
+                            JsonSerializer.Serialize(new
+                            {
+                                settings.AutoUpdateApps, settings.DnsMode, HasSavedSession = hasSavedSession,
+                                SignInPending = signIn is { IsCompleted: false },
+                                SignInMessage = signIn is { IsCompletedSuccessfully: true } ? signIn.Result : null,
+                            }),
                             StringComparison.Ordinal)
                             .Replace("__LUATOOLS_GAMES_JSON__", JsonSerializer.Serialize(games),
                                 StringComparison.Ordinal);
@@ -259,6 +273,21 @@ internal static class StandaloneOverlay
                                 await connection.ShowStatusAsync(status, stop.Token);
                                 continue;
                             }
+                            if (action is { Action: "sign-in" })
+                            {
+                                if (signIn is null || signIn.IsCompleted)
+                                {
+                                    signInStop?.Dispose();
+                                    signInStop = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+                                    signIn = SignInAsync(signInStop.Token);
+                                }
+                                continue;
+                            }
+                            if (action is { Action: "cancel-sign-in" })
+                            {
+                                if (signIn is { IsCompleted: false }) signInStop?.Cancel();
+                                continue;
+                            }
                             if (action is { Action: "switch-build", BuildHash: { } buildHash } build)
                             {
                                 var game = games.FirstOrDefault(candidate => candidate.AppId == build.AppId);
@@ -286,8 +315,9 @@ internal static class StandaloneOverlay
                                 await connection.ShowStatusAsync(status, stop.Token);
                                 continue;
                             }
-                            if (action is not { } request ||
-                                !TryGetGameActionUri(request.Action, request.AppId, games, out string? steamUri))
+                            string? steamUri = action is { Action: "open-downloads" } ? "steam://open/downloads" : null;
+                            if (steamUri is null && (action is not { } request ||
+                                !TryGetGameActionUri(request.Action, request.AppId, games, out steamUri)))
                                 continue;
                             try { await OpenGameActionAsync(steamUri!, stop.Token); }
                             catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
@@ -311,7 +341,23 @@ internal static class StandaloneOverlay
             stop.Cancel();
             foreach (var connection in connections.Values) connection.Dispose();
             try { await Task.WhenAll(manifestJobs.Values.Select(job => job.Work)); } catch { /* failures appear in the overlay */ }
+            if (signIn is not null) await signIn;
+            signInStop?.Dispose();
         }
+    }
+
+    private static async Task<string> SignInAsync(CancellationToken ct)
+    {
+        try
+        {
+            var auth = new AuthService();
+            await auth.SignInAsync(ct);
+            return auth.IsCurrentSessionSaved
+                ? "Signed in to lua.tools. You can return to Steam."
+                : "Could not save the lua.tools session. Check your configuration folder permissions.";
+        }
+        catch (Exception) when (ct.IsCancellationRequested) { return "Sign-in cancelled."; }
+        catch (Exception) { return "Could not complete lua.tools sign-in. Try again."; }
     }
 
     internal static async Task<int?> FindCdpPortAsync(CancellationToken ct)
@@ -568,7 +614,7 @@ internal static class StandaloneOverlay
                 value.TryGetProperty("value", out var settingValue) && settingValue.ValueKind == JsonValueKind.String)
                 return new OverlayRequest("set-overlay-setting", Setting: setting.GetString(),
                     SettingValue: settingValue.GetString());
-            if (action.GetString() is "replace-lua" or "cancel-import")
+            if (action.GetString() is "replace-lua" or "cancel-import" or "sign-in" or "cancel-sign-in" or "open-downloads")
                 return new OverlayRequest(action.GetString()!);
             if (!value.TryGetProperty("appId", out var appId) || !appId.TryGetInt64(out long numericId))
                 return null;

@@ -64,10 +64,16 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string? _steamWarning;
 
     // ── Install behavior ────────────────────────────────────────────
+    private bool _loadingSharedSettings;
+
     /// <summary>Auto Update Apps (Don't Lock Manifests). Persisted via SettingsService.</summary>
     [ObservableProperty] private bool _autoUpdateApps;
 
-    partial void OnAutoUpdateAppsChanged(bool value) => _settings.AutoUpdateApps = value;
+    partial void OnAutoUpdateAppsChanged(bool value)
+    {
+        if (_loadingSharedSettings) return;
+        _settings.AutoUpdateApps = value;
+    }
 
     /// <summary>FastFetch: auto-download from the first available source. Same persisted setting the Add
     /// screen's toggle drives (both read/write SettingsService.FastFetch).</summary>
@@ -202,7 +208,7 @@ public partial class SettingsViewModel : ObservableObject
     // there is no restart prompt here (unlike the language switch, which is baked in at parse time).
     partial void OnSelectedDnsModeChanged(DnsModeOption value)
     {
-        if (value is not null) _settings.DnsMode = value.Tag;
+        if (!_loadingSharedSettings && value is not null) _settings.DnsMode = value.Tag;
     }
 
     private bool _suppressLanguagePrompt; // true during ctor init so we don't prompt on first bind
@@ -441,10 +447,13 @@ public partial class SettingsViewModel : ObservableObject
     /// <summary>Called by the View when loaded. Auto-refreshes stats if a key is saved.</summary>
     public void OnViewLoaded()
     {
-        _autoUpdateApps = _settings.AutoUpdateApps;
-        _selectedDnsMode = DnsModeOptions.FirstOrDefault(option => option.Tag == _settings.DnsMode) ?? DnsModeOptions[0];
-        OnPropertyChanged(nameof(AutoUpdateApps));
-        OnPropertyChanged(nameof(SelectedDnsMode));
+        _loadingSharedSettings = true;
+        try
+        {
+            AutoUpdateApps = _settings.AutoUpdateApps;
+            SelectedDnsMode = DnsModeOptions.FirstOrDefault(option => option.Tag == _settings.DnsMode) ?? DnsModeOptions[0];
+        }
+        finally { _loadingSharedSettings = false; }
         if (HubcapIsKeyConfigured)
             RefreshHubcapStatsCommand.Execute(null);
         // Re-sync FastFetch in case the Add screen's toggle changed it this session (both are singletons
