@@ -33,7 +33,8 @@ public partial class SteamLibraryService(SteamService steam)
     internal enum InstallState { NotStarted, Incomplete, Downloading, Staging, Installed }
 
     internal sealed record TrackedGame(long AppId, string Name, string InstallDir, bool FilesPresent,
-        InstallState State, long BytesDownloaded, long BytesToDownload);
+        InstallState State, long BytesDownloaded, long BytesToDownload,
+        IReadOnlyDictionary<long, string> InstalledDepots);
 
     /// <summary>An installed game, as its appmanifest describes it.</summary>
     public record InstalledGame(long AppId, string Name, string InstallDir);
@@ -130,13 +131,31 @@ public partial class SteamLibraryService(SteamService steam)
                         state = InstallState.Installed;
 
                     game = new TrackedGame(appId, nm.Success ? nm.Groups[1].Value : appId.ToString(),
-                        full, filesPresent, state, downloaded, downloadTotal);
+                        full, filesPresent, state, downloaded, downloadTotal, ReadInstalledDepots(text));
                 }
                 catch { /* unreadable or malformed acf: skip this one, not the whole library */ }
 
                 if (game is not null) yield return game;
             }
         }
+    }
+
+    private static Dictionary<long, string> ReadInstalledDepots(string manifestText)
+    {
+        var depots = new Dictionary<long, string>();
+        Vdf? installed;
+        try { installed = Vdf.Parse(manifestText).Get("AppState")?.Get("InstalledDepots"); }
+        catch (FormatException) { return depots; }
+        if (installed is null) return depots;
+
+        foreach (var (key, value) in installed.Entries)
+        {
+            string? manifest = value.Text("manifest");
+            if (long.TryParse(key, out long depotId) && depotId > 0 &&
+                ulong.TryParse(manifest, out ulong manifestId) && manifestId > 0)
+                depots.TryAdd(depotId, manifestId.ToString());
+        }
+        return depots;
     }
 
     /// <summary>Every Steam library root (the main install plus any added libraries).</summary>

@@ -1,5 +1,6 @@
 using LuaToolsGui.Platform;
 using LuaToolsGui.Services;
+using LuaToolsGui.Services.Downloads;
 using Xunit;
 
 namespace LuaToolsGui.Tests;
@@ -60,13 +61,46 @@ public sealed class StandaloneOverlayTests
             string steamRoot = Path.Combine(root, "steam");
             string steamapps = Path.Combine(steamRoot, "steamapps");
             string luaDir = Path.Combine(steamRoot, "config", "stplug-in");
-            Directory.CreateDirectory(Path.Combine(steamapps, "common", "Example"));
+            string install = Path.Combine(steamapps, "common", "Example");
+            Directory.CreateDirectory(install);
             Directory.CreateDirectory(luaDir);
-            File.WriteAllText(Path.Combine(steamapps, "appmanifest_100.acf"),
-                "\"AppState\" { \"appid\" \"100\" \"name\" \"Example\" \"installdir\" \"Example\" }");
-            File.WriteAllText(Path.Combine(luaDir, "100.lua"),
-                "addappid(100)\naddappid(101, 1, \"key\")\nsetManifestid(101, \"999\")\n");
+            File.WriteAllText(Path.Combine(steamapps, "appmanifest_100.acf"), """
+                "AppState"
+                {
+                    "appid" "100"
+                    "name" "Example"
+                    "installdir" "Example"
+                    "InstalledDepots"
+                    {
+                        "101" { "manifest" "998" }
+                        "103" { "manifest" "1001" }
+                    }
+                }
+                """);
+            File.WriteAllText(Path.Combine(luaDir, "100.lua"), """
+                addappid(100)
+                addappid(101, 1, "private-key")
+                setManifestid(101, "999")
+                addappid(102, 1, "another-key")
+                setManifestid(102, "1000")
+                -- addappid(104, 1, "disabled-key")
+                """);
             File.WriteAllText(Path.Combine(luaDir, "200.lua"), "addappid(200)\n");
+            string cache = Path.Combine(steamRoot, "depotcache");
+            Directory.CreateDirectory(cache);
+            // Manifest metadata for depot 101 and manifest 999, encoded as protobuf varints.
+            byte[] manifest = [0xBE, 0x12, 0x48, 0x1F, 5, 0, 0, 0, 8, 101, 16, 0xE7, 0x07];
+            File.WriteAllBytes(Path.Combine(cache, "101_999.manifest"), manifest);
+            File.WriteAllBytes(Path.Combine(cache, "102_1000.manifest"), manifest);
+            string fixes = Path.Combine(install, ManifestJobFactory.FixRecordDir);
+            Directory.CreateDirectory(fixes);
+            File.WriteAllText(Path.Combine(fixes, "fix.json"), """
+                {"appId":100,"fixId":"sample-fix","appliedAt":"2026-12-03T00:00:00Z",
+                 "files":[{"relativePath":"example.txt","action":"added"}]}
+                """);
+            File.WriteAllText(Path.Combine(fixes, "wrong-app.json"), """
+                {"appId":200,"fixId":"other","files":[{"relativePath":"example.txt","action":"added"}]}
+                """);
 
             var settings = new SettingsService(root) { SteamPathOverride = steamRoot };
             var steam = new SteamService(settings, new LinuxPlatformService());
@@ -77,8 +111,18 @@ public sealed class StandaloneOverlayTests
             Assert.Equal("Example", installed.Name);
             Assert.True(installed.SteamFilesPresent);
             Assert.True(installed.LuaImported);
-            Assert.Equal(1, installed.PinnedManifests);
-            Assert.Equal(0, installed.ValidPinnedManifests);
+            Assert.Equal("100.lua", installed.LuaFile);
+            Assert.True(installed.LuaParsed);
+            Assert.Equal(2, installed.PinnedManifests);
+            Assert.Equal(1, installed.ValidPinnedManifests);
+            Assert.Collection(installed.Depots,
+                depot => Assert.Equal(new StandaloneOverlay.DepotState(101, "998", "999", "Pinned", "999", "Valid"), depot),
+                depot => Assert.Equal(new StandaloneOverlay.DepotState(102, null, "1000", "Pinned", "1000", "Invalid"), depot),
+                depot => Assert.Equal(new StandaloneOverlay.DepotState(103, "1001", null, "None", "1001", "Missing"), depot),
+                depot => Assert.Equal(new StandaloneOverlay.DepotState(104, null, null, "Disabled", null, null), depot));
+            Assert.Equal(new StandaloneOverlay.FixState("sample-fix", "2026-12-03T00:00:00Z", 1),
+                Assert.Single(installed.Fixes));
+            Assert.DoesNotContain("private-key", System.Text.Json.JsonSerializer.Serialize(installed));
             var pending = Assert.Single(games, g => g.AppId == 200);
             Assert.False(pending.SteamFilesPresent);
             Assert.Equal("NotStarted", pending.SteamInstallState);
