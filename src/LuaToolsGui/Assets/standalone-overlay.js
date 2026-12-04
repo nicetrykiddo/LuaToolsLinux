@@ -5,14 +5,14 @@
   else globalThis.luatoolsNextSteamAction = null;
   const key = 'luatools-local-overlay';
   let root = document.getElementById(key);
-  if (root && (root.dataset.luatoolsVersion !== '8' || root !== globalThis.luatoolsOverlayRoot)) {
+  if (root && (root.dataset.luatoolsVersion !== '9' || root !== globalThis.luatoolsOverlayRoot)) {
     root.remove();
     root = null;
   }
   if (!root) {
     root = document.createElement('div');
     root.id = key;
-    root.dataset.luatoolsVersion = '8';
+    root.dataset.luatoolsVersion = '9';
     root.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;font:14px system-ui,sans-serif;color:#eee;';
     const shadow = root.attachShadow({mode:'closed'});
     const style = document.createElement('style');
@@ -65,13 +65,13 @@
     search.addEventListener('input', () => filterRows(list, search.value));
     const picker = document.createElement('input');
     picker.type = 'file';
-    picker.accept = '.lua,.manifest';
+    picker.accept = '.lua,.manifest,.zip';
     picker.hidden = true;
     const importButton = document.createElement('button');
     importButton.type = 'button';
     importButton.className = 'import';
     importButton.textContent = 'Import file';
-    importButton.setAttribute('aria-label', 'Import a Lua or depot manifest file');
+    importButton.setAttribute('aria-label', 'Import a Lua file, depot manifest, or ZIP bundle');
     importButton.addEventListener('click', event => {
       if (event.isTrusted) picker.click();
     });

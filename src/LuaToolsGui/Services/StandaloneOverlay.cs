@@ -246,14 +246,41 @@ internal static class StandaloneOverlay
                 : "Manifest imported into the Steam cache.";
         }
 
-        if (!string.Equals(Path.GetExtension(path), ".lua", StringComparison.OrdinalIgnoreCase) ||
-            LuaInstaller.AppIdFromFileName(path) is not long appId || appId is <= 0 or > uint.MaxValue)
-            return "Choose a .lua file named with its Steam App ID, or a depot manifest.";
+        bool archive = string.Equals(Path.GetExtension(path), ".zip", StringComparison.OrdinalIgnoreCase);
+        if (!archive && !string.Equals(Path.GetExtension(path), ".lua", StringComparison.OrdinalIgnoreCase))
+            return "Choose a Lua file, depot manifest, or ZIP bundle.";
+        long? namedId = archive ? LuaInstaller.AppIdForZip(path) : LuaInstaller.AppIdFromFileName(path);
+        if (namedId is not long appId || appId is <= 0 or > uint.MaxValue)
+            return archive ? "The bundle needs an App ID in its ZIP or Lua filename."
+                : "Choose a .lua file named with its Steam App ID, a depot manifest, or a ZIP bundle.";
 
         var installer = new LuaInstaller(steam, settings, new CacheService(), new LuaVault(steam));
-        if (installer.ReadInstalledLua(appId) is not null)
+        if (!archive && installer.ReadInstalledLua(appId) is not null)
             return $"Lua already exists for App ID {appId}. Use the desktop app to review and replace it.";
-        var added = installer.InstallLua(path, appId, source: "Steam overlay", allowOverwrite: false);
+
+        InstallResult added;
+        try
+        {
+            added = archive
+                ? installer.InstallZip(path, appId, source: "Steam overlay", allowLuaOverwrite: false)
+                : installer.InstallLua(path, appId, source: "Steam overlay", allowOverwrite: false);
+        }
+        catch (IOException) { return "Could not read the ZIP bundle."; }
+        catch (InvalidDataException) { return "Could not read the ZIP bundle."; }
+        catch (UnauthorizedAccessException) { return "Could not access the selected file or Steam folder."; }
+        if (archive)
+        {
+            if (added.Error == $"Lua already exists for App ID {appId}.")
+                return $"Lua already exists for App ID {appId}. Use the desktop app to review and replace it.";
+            if (added.AnyFailed)
+                return added.LuaInstalled || added.ManifestCount > 0
+                    ? $"Bundle partially imported for App ID {appId}. Review the game's files before retrying."
+                    : "Could not import the bundle. Check its App ID, manifest IDs, and Steam folder permissions.";
+            if (!added.LuaInstalled && added.ManifestCount == 0)
+                return "The ZIP bundle has no Lua file or depot manifests.";
+            return $"Bundle imported for App ID {appId}. Files copied to the Steam folder.";
+        }
+
         if (added.LuaInstalled)
             return added.AnyFailed
                 ? $"Lua imported for App ID {appId}. Open the desktop app to check Steam integration."
@@ -371,9 +398,7 @@ internal static class StandaloneOverlay
             {
                 var info = await SendAsync(_socket, ++_requestId, "DOM.getFileInfo", new { objectId }, ct);
                 string? path = info.GetProperty("path").GetString();
-                return Path.IsPathFullyQualified(path ?? "") &&
-                    (string.Equals(Path.GetExtension(path), ".manifest", StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(Path.GetExtension(path), ".lua", StringComparison.OrdinalIgnoreCase))
+                return Path.IsPathFullyQualified(path ?? "") && LuaInstaller.IsInstallable(path!)
                     ? path : null;
             }
             finally

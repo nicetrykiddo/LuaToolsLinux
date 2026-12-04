@@ -298,7 +298,8 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     /// every *.manifest → depotcache. Zips may carry no manifests. That's fine. Best-effort.
     /// <paramref name="forceLocked"/> keeps manifest pins (for Denuvo fixes).
     /// </summary>
-    public InstallResult InstallZip(string zipPath, long appId, bool forceLocked = false, string? source = null)
+    public InstallResult InstallZip(string zipPath, long appId, bool forceLocked = false, string? source = null,
+        bool allowLuaOverwrite = true)
     {
         string? plugDir = steam.StPlugInDir;
         string? depotDir = steam.DepotCacheDir;
@@ -323,6 +324,8 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
                 return InstallResult.Fail("Archive contains multiple Lua files; no changes made.");
             if (luaEntries.Length == 1)
             {
+                if (!allowLuaOverwrite && File.Exists(Path.Combine(plugDir, $"{appId}.lua")))
+                    return InstallResult.Fail($"Lua already exists for App ID {appId}.");
                 var lua = luaEntries[0];
                 if (lua.Length > 16 * 1024 * 1024 ||
                     (AppIdFromFileName(lua.Name) is { } named && named != appId))
@@ -353,7 +356,10 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
             try { Directory.CreateDirectory(plugDir); } catch { /* reported per-file below */ }
             try { Directory.CreateDirectory(depotDir); } catch { }
 
-            foreach (var entry in archive.Entries)
+            // Install the Lua first so a concurrent import cannot cause a bundle to write
+            // manifests after the requested Lua install was refused.
+            foreach (var entry in archive.Entries.OrderByDescending(entry =>
+                         entry.Name.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)))
             {
                 if (string.IsNullOrEmpty(entry.Name)) continue; // skip directory entries
 
@@ -367,10 +373,8 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
                     ? Path.Combine(plugDir, $"{appId}.lua")
                     : Path.Combine(depotDir, name);
 
-                // Manifest filenames are content-addressed (the id is a hash of the content), so an
-                // existing one is byte-identical. Skip it. Avoids needless work and, importantly, the
-                // "file in use" failure when Steam is running and already has that manifest open.
-                if (isManifest && File.Exists(dest))
+                // Avoid replacing a valid cache entry that Steam may already have open.
+                if (isManifest && ValidManifestNameAndContent(dest, name))
                 {
                     manifestCount++;
                     continue;
@@ -389,7 +393,7 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
                             // has already been flattened to <appid>.lua above, so it can't be read from there.
                             string? buildId = BuildIdFromFileName(name);
 
-                            WriteLua(tmp, dest, KeepPinsFor(buildId, forceLocked));
+                            WriteLua(tmp, dest, KeepPinsFor(buildId, forceLocked), allowLuaOverwrite);
                             CaptureInstalled(appId, dest, buildId, source);
                             luaInstalled = true;
                             RecordLoaded(appId);
@@ -398,13 +402,23 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
                     }
                     else
                     {
-                        entry.ExtractToFile(dest, overwrite: true);
-                        StampNow(dest);
-                        manifestCount++;
+                        string staging = Path.Combine(depotDir, $".{Guid.NewGuid():N}.tmp");
+                        try
+                        {
+                            entry.ExtractToFile(staging, overwrite: false);
+                            if (!ValidManifestNameAndContent(staging, name))
+                                throw new InvalidDataException("Archive manifest identity changed.");
+                            StampNow(staging);
+                            File.Move(staging, dest, overwrite: true);
+                            manifestCount++;
+                        }
+                        finally { try { File.Delete(staging); } catch { /* best effort */ } }
                     }
                 }
                 catch
                 {
+                    if (isLua && !allowLuaOverwrite && !luaInstalled)
+                        return InstallResult.Fail("Could not install the bundle's Lua. No manifests were written.");
                     failed.Add(name); // e.g. file locked because Steam is running
                 }
             }
