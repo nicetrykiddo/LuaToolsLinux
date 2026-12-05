@@ -174,21 +174,18 @@ test('trusted click sends source lookup for this app, not another app', () => {
   assert.equal(next.action, 'lookup-sources');
   assert.equal(next.appId, 1888660);
 });
-test('imported Lua never claims an unverified Steam install license', () => {
-  const f = fixture('https://store.steampowered.com/app/2406770/Bodycam/');
-  f.evaluate([{
+test('imported Lua exposes Steam install without an unverified license gate', () => {
+  const game={
     AppId:2406770,Name:'Bodycam',LuaImported:true,SteamInstallState:'NotStarted',
     Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false,
-  }]);
+  };
+  const f = fixture('https://store.steampowered.com/app/2406770/Bodycam/',[game]);
+  f.evaluate();
   const control = f.document.getElementById('luatools-store-controls');
-  assert.ok(findButton(control.shadow,'Check install access'));
-  assert.equal(findButton(control.shadow,'Install in Steam'),undefined);
-  findButton(control.shadow,'Check install access').click();
-  const action = f.evaluate([{
-    AppId:2406770,Name:'Bodycam',LuaImported:true,SteamInstallState:'NotStarted',
-    Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false,
-  }]);
-  assert.equal(action.action,'check-steam-license');
+  assert.ok(findButton(control.shadow,'Install in Steam'));
+  findButton(control.shadow,'Install in Steam').click();
+  const action=f.evaluate();
+  assert.equal(action.action,'install');
   assert.equal(action.appId,2406770);
   assert.ok(f.product.contains(f.purchase));
   assert.ok(f.product.contains(control));
@@ -244,20 +241,23 @@ test('history lookup requests only the selected Steam App ID',()=>{
   assert.equal(action.appId,2406770);
 });
 
-test('only a verified Steam subscription exposes Install in Steam', () => {
+test('Steam status is informational and never hides normal install action', () => {
   const game={AppId:1888660,Name:'Mini Pipes',LuaImported:true,
     SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
-  const f=fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/',[game],[],[],
-    [{AppId:1888660,Phase:'unlicensed',Allowed:false,Message:'No active license.'}]);
+  const unlicensed={AppId:1888660,Phase:'unlicensed',Allowed:false,Message:'No active license.'};
+  const f=fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/',[game],[],[],[unlicensed]);
   f.evaluate();
   let root=f.document.getElementById('luatools-store-controls');
-  assert.equal(findButton(root.shadow,'Install in Steam'),undefined);
-  assert.ok(findButton(root.shadow,'Check install access'));
-  f.evaluate([game],[],[],[{AppId:1888660,Phase:'licensed',Allowed:true,Message:'License confirmed.'}]);
   assert.ok(findButton(root.shadow,'Install in Steam'));
-  findButton(root.shadow,'Install in Steam').click();
-  const action=f.evaluate([game],[],[],[{AppId:1888660,Phase:'licensed',Allowed:true,Message:'License confirmed.'}]);
-  assert.equal(action.action,'install');
+  findButton(root.shadow,'Manage game').click();
+  const addTab=children(root.shadow).find(node=>node.attrs.role==='tab' && node.textContent==='Add game');
+  assert.ok(addTab);
+  addTab.click();
+  assert.ok(findButton(root.shadow,'Check Steam status'));
+  assert.ok(findButton(root.shadow,'Install in Steam'));
+  findButton(root.shadow,'Check Steam status').click();
+  const action=f.evaluate();
+  assert.equal(action.action,'check-steam-license');
   assert.equal(action.appId,1888660);
 });
 
