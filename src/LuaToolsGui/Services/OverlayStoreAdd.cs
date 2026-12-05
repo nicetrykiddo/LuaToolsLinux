@@ -12,7 +12,7 @@ namespace LuaToolsGui.Services;
 /// </summary>
 internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settings, CancellationToken stop)
 {
-    internal sealed record Source(string Name, string Label);
+    internal sealed record Source(string Name, string Label, bool CanDownload, string? Hint = null);
     internal sealed record View(long AppId, string Phase, string? Message, Source[] Sources,
         double? Progress = null)
     {
@@ -51,16 +51,30 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                 var auth = new AuthService();
                 var api = CreateApi(auth);
                 var statuses = await api.CheckSourcesAsync(appId.ToString(), timeout.Token);
-                var available = statuses.Where(kv =>
-                        kv.Value == "available" && !SourceMeta.Get(kv.Key).RequiresUserKey)
-                    .Select(kv => new Source(kv.Key, SourceMeta.Get(kv.Key).DisplayName ?? kv.Key))
-                    .OrderBy(source => source.Label, StringComparer.OrdinalIgnoreCase)
+                // Keep all sources visible. Hubcap uses the user's separately configured key.
+                string? hubcapKey = settings.HubcapApiKey;
+                bool hasKey = !string.IsNullOrEmpty(hubcapKey);
+                bool hubcapAvailable = hasKey &&
+                    (await new HubcapService().CheckStatusAsync(hubcapKey!, appId.ToString(),
+                        timeout.Token))?.ManifestFileExists == true;
+                statuses["Sadie (Morrenus)"] = !hasKey ? "Requires API key" :
+                    hubcapAvailable ? "available" : "unavailable";
+
+                var sources = statuses.Select(kv =>
+                {
+                    bool premium = SourceMeta.Get(kv.Key).RequiresUserKey;
+                    bool allowed = kv.Value == "available" && (!premium || hasKey);
+                    return new Source(kv.Key, SourceMeta.Get(kv.Key).DisplayName ?? kv.Key,
+                        allowed, allowed ? null : kv.Value);
+                })
+                    .OrderByDescending(source => source.CanDownload)
+                    .ThenBy(source => source.Label, StringComparer.OrdinalIgnoreCase)
                     .ToArray();
                 Volatile.Write(ref entry.Current, new View(appId, "ready",
-                    available.Length > 0
+                    sources.Any(source => source.CanDownload)
                         ? "Select a source to import this game."
-                        : "No available sources were reported for this game.",
-                    available));
+                        : "No downloadable sources are available. Check the provider statuses below.",
+                    sources));
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested)
             {
@@ -80,7 +94,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
         if (!ValidAppId(appId) || string.IsNullOrWhiteSpace(source) ||
             !_entries.TryGetValue(appId, out var entry)) return false;
         var prior = Volatile.Read(ref entry.Current);
-        if (prior.Phase != "ready" || !prior.Sources.Any(x => x.Name == source)) return false;
+        if (prior.Phase != "ready" || !prior.Sources.Any(x => x.Name == source && x.CanDownload)) return false;
 
         var cancellation = CancellationTokenSource.CreateLinkedTokenSource(stop);
         entry.Cancellation?.Dispose();
@@ -93,7 +107,8 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
             try
             {
                 var auth = new AuthService();
-                if (!await auth.InitializeAsync())
+                bool hubcapSource = source == "Sadie (Morrenus)";
+                if (!hubcapSource && !await auth.InitializeAsync())
                 {
                     Volatile.Write(ref entry.Current, new View(appId, "failed",
                         "Sign in to lua.tools in the Account section, then retry.", prior.Sources));
@@ -107,8 +122,11 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                     Volatile.Write(ref entry.Current, new View(appId, "downloading",
                         "Downloading manifest bundle…", prior.Sources, percent));
                 });
-                var file = await api.DownloadManifestAsync(appId.ToString(), source, null,
-                    progress, cancellation.Token);
+                var file = hubcapSource
+                    ? await new HubcapService().DownloadManifestAsync(appId.ToString(),
+                        settings.HubcapApiKey ?? "", progress, cancellation.Token)
+                    : await api.DownloadManifestAsync(appId.ToString(), source, null,
+                        progress, cancellation.Token);
                 staged = file.FilePath;
                 Volatile.Write(ref entry.Current, new View(appId, "installing",
                     "Importing Lua and depot manifests…", prior.Sources));
@@ -152,7 +170,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                 if (staged is not null)
                     ManifestJobFactory.DeleteStaged(staged);
             }
-        }, cancellation.Token);
+        });
         return true;
     }
 
