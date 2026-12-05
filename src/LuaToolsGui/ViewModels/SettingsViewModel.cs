@@ -73,6 +73,9 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (_loadingSharedSettings) return;
         _settings.AutoUpdateApps = value;
+        if (_steam.HasSlsSteam)
+            try { SlsManifestPinSync.SetAutoUpdate(value); }
+            catch (Exception ex) { SteamWarning = ex.Message; }
     }
 
     /// <summary>FastFetch: auto-download from the first available source. Same persisted setting the Add
