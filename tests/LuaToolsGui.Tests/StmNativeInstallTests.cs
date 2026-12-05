@@ -45,11 +45,41 @@ public sealed class StmNativeInstallTests
 
             var settings = new SettingsService(root) { SteamPathOverride = steamRoot };
             var steam = new SteamService(settings, new LinuxPlatformService());
-            var result = await StmNativeInstall.RunAsync(appId, steam, CancellationToken.None, fakeStm);
+            var result = await StmNativeInstall.RunAsync(appId, steam, CancellationToken.None, fakeStm,
+                _ => Task.FromResult<string?>(null));
             Assert.Equal("started", result.Phase);
             Assert.Equal(new[] { "add", lua, "--lock", "--install" }, File.ReadAllLines(outputFile));
             Assert.Equal("started", StmNativeInstall.Read(appId)?.Phase);
             Assert.Contains(StmNativeInstall.Snapshot(), x => x.AppId == appId);
+        }
+        finally
+        {
+            File.Delete(statusPath);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task FailsBeforeInvokingInstallerWhenSteamSessionIsNotReady()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        const long appId = 42424556;
+        string root = Directory.CreateTempSubdirectory("luatools-stm-preflight-").FullName;
+        string statusPath = Path.Combine(AppPaths.DataDir, "native-installs", $"{appId}.json");
+        try
+        {
+            string plug = Path.Combine(root, "config", "stplug-in");
+            Directory.CreateDirectory(plug);
+            File.WriteAllText(Path.Combine(root, "steam.sh"), "");
+            File.WriteAllText(Path.Combine(plug, $"{appId}.lua"), $"addappid({appId})");
+            var settings = new SettingsService(root) { SteamPathOverride = root };
+            var steam = new SteamService(settings, new LinuxPlatformService());
+            var result = await StmNativeInstall.RunAsync(appId, steam, CancellationToken.None,
+                "/does-not-need-to-exist/stm", _ => Task.FromResult<string?>(
+                    "Steam is running without its native integration hook."));
+            Assert.Equal("failed", result.Phase);
+            Assert.Contains("without its native integration", result.Message);
+            Assert.Equal("failed", StmNativeInstall.Read(appId)?.Phase);
         }
         finally
         {
