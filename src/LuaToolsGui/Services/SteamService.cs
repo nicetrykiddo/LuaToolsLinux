@@ -13,13 +13,24 @@ public class SteamService(SettingsService settings, IPlatformService platform)
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
         ".local", "lib", "steamflipper", "32", "SteamFlipper.so");
     public bool HasSteamFlipper => OperatingSystem.IsLinux() && File.Exists(SteamFlipperModule);
+    public bool HasSlsSteam
+    {
+        get
+        {
+            if (!OperatingSystem.IsLinux()) return false;
+            string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                ".local", "share", "SLSsteam");
+            return File.Exists(Path.Combine(root, "path", "steam")) &&
+                   File.Exists(Path.Combine(root, "SLSsteam.so"));
+        }
+    }
     public string? LastKeySyncError { get; private set; }
 
     /// <summary>Copy Lua depot keys into Steam's config before the native client starts.</summary>
     public bool PrepareDepotKeys()
     {
         LastKeySyncError = null;
-        if (!HasSteamFlipper || EffectivePath is not { } root) return true;
+        if (HasSlsSteam || !HasSteamFlipper || EffectivePath is not { } root) return true;
         var result = SteamFlipperKeySync.Sync(root, preview: false);
         LastKeySyncError = result.Error;
         return result.Success;
@@ -112,6 +123,17 @@ public class SteamService(SettingsService settings, IPlatformService platform)
         string? path = EffectivePath;
         if (path is null) return false;
         if (!IsSteamRunning() && !PrepareDepotKeys()) return false;
+        if (HasSlsSteam)
+        {
+            try
+            {
+                var launcher = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    ".local", "share", "SLSsteam", "path", "steam");
+                using var started = Process.Start(new ProcessStartInfo(launcher) { UseShellExecute = false });
+                return started is not null;
+            }
+            catch { return false; }
+        }
         return platform.StartSteam(path);
     }
 
