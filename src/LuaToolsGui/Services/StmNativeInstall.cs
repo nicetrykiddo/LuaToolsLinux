@@ -117,7 +117,8 @@ internal static class StmNativeInstall
 
     internal static async Task<Status> RunAsync(
         long appId, SteamService steam, CancellationToken ct,
-        string? executableOverride = null)
+        string? executableOverride = null,
+        Func<CancellationToken, Task<string?>>? readinessCheck = null)
     {
         string? lua = ImportedLuaPath(steam, appId);
         string? executable = executableOverride ?? FindExecutable();
@@ -131,6 +132,18 @@ internal static class StmNativeInstall
             Directory.CreateDirectory(StatusRoot);
             using var exclusive = new FileStream(Path.Combine(StatusRoot, ".install.lock"),
                 FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+
+            // An imported Lua cannot start a Steam download while Steam is closed.
+            // Never restart a running session automatically; preserve other downloads.
+            Save(BuildStatus(appId, "running", "Checking the Steam session…"));
+            string? notReady = await (readinessCheck ??
+                (token => SteamSessionPreflight.EnsureAsync(steam, token)))(ct);
+            if (notReady is not null)
+            {
+                var blocked = BuildStatus(appId, "failed", notReady);
+                Save(blocked);
+                return blocked;
+            }
 
             Save(BuildStatus(appId, "running", "Preparing this game's depots with STM…"));
             var psi = new ProcessStartInfo(executable)
@@ -201,7 +214,7 @@ internal static class StmNativeInstall
             return BuildStatus(appId, "started", "STM started the Steam download. See Steam Downloads.");
         if (stdout.Contains("Game added, but Steam has not started", StringComparison.OrdinalIgnoreCase))
             return BuildStatus(appId, "staged",
-                "STM staged the game, but Steam has not started the download. Check Steam Downloads.");
+                "Steam has not started this download. Check Steam Downloads and the native integration; importing metadata alone is not installation.");
         if (exitCode == 0)
             return BuildStatus(appId, "staged",
                 "STM returned successfully, but no native download was confirmed.");
