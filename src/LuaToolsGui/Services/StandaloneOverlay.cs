@@ -168,6 +168,7 @@ internal static class StandaloneOverlay
         var vault = new LuaVault(steam);
         using var stop = new CancellationTokenSource();
         var storeAdds = new OverlayStoreAdd(steam, settings, stop.Token);
+        var buildHistory = new OverlayBuildHistory(new SteamBuildHistory(), stop.Token);
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
         Console.WriteLine("LuaTools Steam overlay service running. Press Ctrl+C to stop.");
 
@@ -215,6 +216,7 @@ internal static class StandaloneOverlay
                                 SignInMessage = signIn is { IsCompletedSuccessfully: true } ? signIn.Result : null,
                                 ManifestJobs = manifestJobs.Snapshot(),
                                 StoreAdds = storeAdds.Snapshot(),
+                                BuildHistory = buildHistory.Snapshot(),
                             }),
                             StringComparison.Ordinal)
                             .Replace("__LUATOOLS_GAMES_JSON__", JsonSerializer.Serialize(games),
@@ -248,6 +250,11 @@ internal static class StandaloneOverlay
                                 try { await HandleImportAsync(action, connection, steam, settings, stop.Token); }
                                 catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
                                 catch (Exception ex) { Console.Error.WriteLine("Overlay import: " + ex.Message); }
+                                continue;
+                            }
+                            if (action is { Action: "load-build-history" } historyRequest)
+                            {
+                                buildHistory.Load(historyRequest.AppId);
                                 continue;
                             }
                             if (action is { Action: "lookup-sources" } lookup)
