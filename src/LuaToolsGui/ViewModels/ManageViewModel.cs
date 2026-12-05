@@ -436,18 +436,6 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
             Resources.Strings.Manage_Delete_Title);
         if (!result) return;
 
-        try
-        {
-            if (File.Exists(tile.FilePath)) File.Delete(tile.FilePath);
-        }
-        catch (Exception ex)
-        {
-            LuaToolsGui.Platform.MsgBox.ShowError(
-                string.Format(Resources.Strings.Manage_RemoveFailed_File, ex.Message),
-                Resources.Strings.Manage_RemoveFailed_Title);
-            return;
-        }
-
         if (!TryDeleteFile(tile.FilePath, tile.Name)) return;
         RemoveTile(tile);
     }
@@ -498,11 +486,13 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
     }
 
     /// <summary>Delete one lua file; returns false (and warns, unless silent) on failure.</summary>
-    private static bool TryDeleteFile(string path, string name, bool silent = false)
+    private bool TryDeleteFile(string path, string name, bool silent = false)
     {
         try
         {
             if (File.Exists(path)) File.Delete(path);
+            if (_steam.HasSlsSteam && long.TryParse(Path.GetFileNameWithoutExtension(path), out long appId))
+                SlsManifestPinSync.Sync(appId, null);
             return true;
         }
         catch (Exception ex)
