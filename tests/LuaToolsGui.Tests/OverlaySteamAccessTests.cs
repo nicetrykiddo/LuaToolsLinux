@@ -33,6 +33,16 @@ public sealed class OverlaySteamAccessTests
         Assert.Equal(1, requests);
     }
 
+    [Theory]
+    [InlineData(true, SteamFlipperHealth.Ready)]
+    [InlineData(false, SteamFlipperHealth.ManifestPending)]
+    [InlineData(null, SteamFlipperHealth.ManifestPending)]
+    public void SteamIntegrationTracksLibraryVisibilityNotSubscription(
+        bool? appearsInLibrary, SteamFlipperHealth expected)
+    {
+        Assert.Equal(expected, SlsSteamHealthProbe.IntegrationStatus(appearsInLibrary));
+    }
+
     [Fact]
     public void CannotCheckUnknownOrInvalidAppId()
     {
