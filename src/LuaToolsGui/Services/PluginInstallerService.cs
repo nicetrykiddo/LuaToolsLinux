@@ -251,24 +251,23 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     /// <summary>Fast, network-free check: the plugin frontend + a loader slot are both present. Used by the
     /// first-run onboarding gate (no GitHub round-trip, unlike <see cref="GetStatusAsync"/>).</summary>
     public bool IsInstalledLocally() =>
-        File.Exists(LuatoolsJsPath)
-        && (OperatingSystem.IsLinux()
-            ? CdpMarkerPath is { } marker && File.Exists(marker)
-            : Slots.Any(s => SlotPath(s) is { } p && File.Exists(p)) || LegacyDllPaths.Any(File.Exists));
+        OperatingSystem.IsLinux()
+            ? OverlayAutoStart.IsEnabled() && CdpMarkerPath is { } marker && File.Exists(marker)
+            : File.Exists(LuatoolsJsPath) &&
+              (Slots.Any(s => SlotPath(s) is { } p && File.Exists(p)) ||
+               LegacyDllPaths.Any(File.Exists));
 
     public async Task<PluginStatus> GetStatusAsync(bool force = false, CancellationToken ct = default)
     {
         if (OperatingSystem.IsLinux())
         {
-            bool frontendPresent = File.Exists(LuatoolsJsPath);
-            bool markerPresent = CdpMarkerPath is { } p && File.Exists(p);
-            var installedManifest = ReadManifest();
-            var newest = await FetchLatestAsync(force, ct);
-            bool busy = !steam.HasSlsSteam && await IsPort8080BusyAsync();
-            return new PluginStatus(frontendPresent, markerPresent, markerPresent,
-                installedManifest?.Tag, newest?.TagName,
-                frontendPresent && markerPresent && newest is not null && installedManifest?.Tag != newest.TagName,
-                MillenniumPresent, newest is null, busy);
+            // Linux only ships the in-page Store service; it must not download or inject
+            // the old luatools.js popup again. Status is local and never calls GitHub.
+            bool enabled = OverlayAutoStart.IsEnabled();
+            bool marker = CdpMarkerPath is { } browserMarker && File.Exists(browserMarker);
+            return new PluginStatus(enabled, marker, marker,
+                enabled ? "Built-in" : null, "Built-in", false,
+                MillenniumPresent, false, false);
         }
         bool frontend = File.Exists(LuatoolsJsPath);
         // "installed" if AT LEAST ONE slot's proxy is present. A partial/mid-migration state still counts
@@ -315,7 +314,17 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     // ── Install / update ──
     public async Task<(bool ok, string? error)> InstallAsync(IProgress<double?>? progress, CancellationToken ct = default)
     {
-        if (OperatingSystem.IsLinux()) return await InstallLinuxAsync(progress, ct);
+        if (OperatingSystem.IsLinux())
+        {
+            // On Linux "Install" is enabling/restarting the bundled Store service,
+            // not downloading an obsolete plugin.zip.
+            return await Task.Run(() =>
+            {
+                using var messages = new StringWriter();
+                int status = OverlaySetup.Run(messages);
+                return (status == 0, status == 0 ? (string?)null : messages.ToString().Trim());
+            }, ct);
+        }
         if (SteamDir is not { } steamDir) return (false, Resources.Strings.Plugin_Err_SteamNotFound);
 
         var latest = await FetchLatestAsync(force: true, ct);
@@ -456,7 +465,21 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     // ── Uninstall ──
     public Task<(bool ok, string? error)> UninstallAsync(CancellationToken ct = default)
     {
-        if (OperatingSystem.IsLinux()) return UninstallLinuxAsync(ct);
+        if (OperatingSystem.IsLinux())
+        {
+            // Only disable our Store integration. Never remove the Steam CEF marker:
+            // other clients (including slsteam-moon) may also rely on it.
+            return Task.Run(() =>
+            {
+                try
+                {
+                    OverlayAutoStart.SetEnabled(false);
+                    OverlayAutoStart.StopRunning();
+                    return (true, (string?)null);
+                }
+                catch (Exception ex) { return (false, (string?)ex.Message); }
+            }, ct);
+        }
         return Task.Run(async () =>
         {
             try
