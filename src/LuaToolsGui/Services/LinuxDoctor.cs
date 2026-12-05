@@ -17,7 +17,7 @@ internal static class LinuxDoctor
         }
 
         var platform = new LinuxPlatformService();
-        string? steam = platform.DetectSteamPath();
+        string? steam = new SteamService(new SettingsService(), platform).EffectivePath;
         output.WriteLine($"Steam root: {steam ?? "not found"}");
         output.WriteLine($"Steam running: {(platform.IsSteamRunning() ? "yes" : "no")}");
 
@@ -32,6 +32,8 @@ internal static class LinuxDoctor
         try { browserPort = StandaloneOverlay.FindCdpPortAsync(CancellationToken.None).GetAwaiter().GetResult(); }
         catch { browserPort = null; }
         output.WriteLine($"Steam browser debugging: {(browserPort is { } port ? $"reachable on port {port}" : "unavailable")}");
+        output.WriteLine($"Steam browser marker: {(steam is not null && File.Exists(Path.Combine(steam, OverlaySetup.BrowserMarker)) ? "present" : "missing")}");
+        output.WriteLine($"Overlay autostart: {(OverlayAutoStart.IsEnabled() ? "enabled" : "disabled or not installed")}");
         output.WriteLine($"Steam Lua directory: {(steam is not null && Directory.Exists(Path.Combine(steam, "config", "stplug-in")) ? "present" : "missing")}");
         output.WriteLine($"LuaTools config: {AppPaths.DataDir}");
         output.WriteLine("These checks do not verify Steam account access or game installation.");
