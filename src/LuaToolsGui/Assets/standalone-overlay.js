@@ -2,6 +2,7 @@
   const games = __LUATOOLS_GAMES_JSON__;
   const overlaySettings = __LUATOOLS_SETTINGS_JSON__;
   const settingChanges = globalThis.luatoolsSettingChanges ??= new Map();
+  const downloadActions = globalThis.luatoolsDownloadActions ??= new Map();
   let nextAction = globalThis.luatoolsReviewChoice ?? null;
   globalThis.luatoolsReviewChoice = null;
   if (!nextAction && globalThis.luatoolsFixAction) {
@@ -20,6 +21,11 @@
     settingChanges.delete(setting);
     nextAction = { action: 'set-overlay-setting', setting, value };
   }
+  if (!nextAction && downloadActions.size) {
+    const [appId, action] = downloadActions.entries().next().value;
+    downloadActions.delete(appId);
+    nextAction = { action, appId };
+  }
   const key = 'luatools-local-overlay';
   const openKey = 'luatools.overlay.open';
   function wasOpen() {
@@ -33,14 +39,14 @@
     } catch { /* Steam may block storage; the panel still works in this document. */ }
   }
   let root = document.getElementById(key);
-  if (root && (root.dataset.luatoolsVersion !== '19' || root !== globalThis.luatoolsOverlayRoot)) {
+  if (root && (root.dataset.luatoolsVersion !== '20' || root !== globalThis.luatoolsOverlayRoot)) {
     root.remove();
     root = null;
   }
   if (!root) {
     root = document.createElement('div');
     root.id = key;
-    root.dataset.luatoolsVersion = '19';
+    root.dataset.luatoolsVersion = '20';
     root.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;font:14px system-ui,sans-serif;color:#eee;';
     const shadow = root.attachShadow({mode:'closed'});
     const style = document.createElement('style');
@@ -60,11 +66,16 @@
       .account{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}.account p{margin:0;flex:1 1 160px}
       .saved-builds{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
       .saved-builds .filter{max-width:100%}
-      .close{color:#c5ced7;background:none;border:0;padding:4px 8px;border-radius:4px}.close:hover{background:#354454}
+      .close{color:#c5ced7;background:none;border:0;padding:4px 8px;border-radius:4px}.close:hover,.close[aria-expanded=true]{background:#354454}
       .intro,.help{color:#b7c7d7;font-size:12px;line-height:1.5;margin:0 16px 12px}
       .intro{background:#253548;color:#e1efff;border-radius:5px;padding:8px 10px}
       .help summary{cursor:pointer;color:#b9d9f3}.help p{margin:4px 0 0}
       .scroll{overflow:auto;overscroll-behavior:contain;padding:0 16px 12px;scrollbar-color:#586c82 transparent}
+      .panel.show-downloads .tools,.panel.show-downloads .help,.panel.show-downloads .game-list{display:none}
+      .downloads-panel{padding-top:12px}.downloads-panel h2{font-size:15px;margin:0}
+      .downloads-head{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+      .download-job{padding:10px 0;border-bottom:1px solid #2b3540}.download-job p{margin:4px 0;color:#b7c7d7}
+      .download-job .import{margin:4px 6px 0 0}
       .store-results{padding:8px 0 12px;border-top:1px solid #2b3540}
       .store-results h3{font:inherit;font-weight:650;margin:0 0 6px}
       .store-results p{color:#b7c7d7;margin:6px 0}
@@ -124,9 +135,8 @@
     downloads.type = 'button';
     downloads.className = 'close';
     downloads.textContent = 'Downloads';
-    downloads.addEventListener('click', event => {
-      if (event.isTrusted) globalThis.luatoolsNextSteamAction = { action: 'open-downloads' };
-    });
+    downloads.setAttribute('aria-expanded', 'false');
+    downloads.setAttribute('aria-controls', 'luatools-downloads');
     headerActions.append(downloads, settingsButton, close);
     top.append(title, headerActions);
     const intro = document.createElement('div');
@@ -147,6 +157,7 @@
     settingsButton.addEventListener('click', () => {
       settingsPanel.hidden = !settingsPanel.hidden;
       settingsButton.setAttribute('aria-expanded', String(!settingsPanel.hidden));
+      if (!settingsPanel.hidden) showDownloads(false);
     });
     const updateLabel = document.createElement('label');
     const autoUpdate = document.createElement('input');
@@ -313,7 +324,91 @@
     results.setAttribute('aria-label', 'Steam Store results');
     const scroll = document.createElement('div');
     scroll.className = 'scroll';
-    scroll.append(list, results);
+    const gameList = document.createElement('div');
+    gameList.className = 'game-list';
+    gameList.append(list, results);
+    const downloadsPanel = document.createElement('section');
+    downloadsPanel.className = 'downloads-panel';
+    downloadsPanel.id = 'luatools-downloads';
+    downloadsPanel.setAttribute('aria-label', 'LuaTools manifest downloads');
+    downloadsPanel.hidden = true;
+    const downloadsHeader = document.createElement('div');
+    downloadsHeader.className = 'downloads-head';
+    const downloadsTitle = document.createElement('h2');
+    downloadsTitle.textContent = 'Manifest downloads';
+    const nativeDownloads = document.createElement('button');
+    nativeDownloads.type = 'button';
+    nativeDownloads.className = 'import';
+    nativeDownloads.textContent = 'Open Steam Downloads';
+    nativeDownloads.addEventListener('click', event => {
+      if (event.isTrusted) globalThis.luatoolsNextSteamAction = { action: 'open-downloads' };
+    });
+    downloadsHeader.append(downloadsTitle, nativeDownloads);
+    const downloadList = document.createElement('div');
+    downloadsPanel.append(downloadsHeader, downloadList);
+    function showDownloads(open) {
+      panel.classList.toggle('show-downloads', open);
+      downloadsPanel.hidden = !open;
+      downloads.setAttribute('aria-expanded', String(open));
+      if (open) {
+        settingsPanel.hidden = true;
+        settingsButton.setAttribute('aria-expanded', 'false');
+      }
+      scroll.scrollTop = 0;
+    }
+    downloads.addEventListener('click', () => showDownloads(downloadsPanel.hidden));
+    scroll.append(gameList, downloadsPanel);
+    globalThis.luatoolsRenderDownloads = (jobs, eligibleIds) => {
+      const snapshot = JSON.stringify([jobs, eligibleIds]);
+      if (downloadList.dataset.snapshot === snapshot) return;
+      downloadList.dataset.snapshot = snapshot;
+      const focused = shadow.activeElement;
+      const focusedId = focused?.closest('.download-job')?.dataset.appId;
+      const focusedAction = focused?.dataset.action;
+      const rows = [];
+      for (const job of jobs) {
+        const row = document.createElement('div');
+        row.className = 'download-job';
+        row.dataset.appId = String(job.AppId);
+        const title = document.createElement('strong');
+        title.textContent = job.Title;
+        const status = document.createElement('p');
+        status.setAttribute('role', 'status');
+        status.textContent = job.Message ? job.Label + ' · ' + job.Message : job.Label;
+        row.append(title, status);
+        const add = (label, action) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'import';
+          button.dataset.action = action;
+          button.textContent = label;
+          button.addEventListener('click', event => {
+            if (event.isTrusted) downloadActions.set(job.AppId, action);
+          });
+          row.append(button);
+        };
+        if (job.Label === 'Queued' || job.Label === 'Downloading') add('Pause', 'pause-manifests');
+        if (job.Label === 'Paused') add('Resume', 'resume-manifests');
+        if (job.Pending && job.Label !== 'Cancelling') add('Cancel', 'cancel-manifests');
+        if (!job.Pending) {
+          if (eligibleIds.includes(job.AppId)) add('Retry', 'fetch-manifests');
+          add('Remove', 'remove-manifests');
+        }
+        rows.push(row);
+      }
+      if (!rows.length) {
+        const empty = document.createElement('p');
+        empty.className = 'empty';
+        empty.textContent = 'No manifest downloads yet. Import game files or open Game details to sync.';
+        rows.push(empty);
+      }
+      downloadList.replaceChildren(...rows);
+      if (focusedId) {
+        const row = rows.find(element => element.dataset.appId === focusedId);
+        const action = Array.from(row?.querySelectorAll('button') ?? []).find(item => item.dataset.action === focusedAction);
+        (action ?? row?.querySelector('button') ?? downloads).focus({preventScroll: true});
+      }
+    };
     let searchDelay;
     let storeRequest;
 
@@ -385,7 +480,7 @@
       panel.classList.toggle('open', open);
       rememberOpen(open);
       trigger.setAttribute('aria-expanded', String(open));
-      if (open) search.focus();
+      if (open) (downloadsPanel.hidden ? search : downloads).focus();
       else trigger.focus();
     }
     trigger.addEventListener('click', () => setOpen(!panel.classList.contains('open')));
@@ -398,6 +493,8 @@
     globalThis.luatoolsOverlayShadow = shadow;
   }
   globalThis.luatoolsSyncSettings(overlaySettings, nextAction?.setting ?? nextAction?.action);
+  globalThis.luatoolsRenderDownloads(overlaySettings.ManifestJobs ?? [],
+    games.filter(game => game.CanFetchManifests).map(game => game.AppId));
   const shadow = globalThis.luatoolsOverlayShadow;
   const list = shadow.querySelector('.list');
   const scroll = shadow.querySelector('.scroll');
@@ -459,7 +556,7 @@
         fetch.type = 'button';
         fetch.dataset.overlayControl = 'fetch-manifests';
         fetch.disabled = game.ManifestFetchRunning;
-        fetch.textContent = game.ManifestFetchRunning ? 'Syncing…' : game.ManifestFetchStatus ? 'Retry manifest sync' : 'Fetch manifests';
+        fetch.textContent = game.ManifestFetchRunning ? 'See Downloads' : game.ManifestFetchStatus ? 'Retry manifest sync' : 'Fetch manifests';
         fetch.addEventListener('click', event => {
           if (!event.isTrusted) return;
           globalThis.luatoolsNextSteamAction = { action: 'fetch-manifests', appId: game.AppId };
