@@ -165,6 +165,10 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
             WriteLua(luaPath, dest, KeepPinsFor(buildId, forceLocked), allowOverwrite);
             CaptureInstalled(appId, dest, buildId, source); // exactly what Steam now reads → the active build
             RecordLoaded(appId);
+            if (steam.HasSlsSteam)
+                try { SlsManifestPinSync.Sync(appId, dest); }
+                catch (Exception ex) { return new InstallResult(true, 0, [],
+                    "Lua installed, but manifest pins could not be synced: " + ex.Message); }
             if (steam.HasSteamFlipper && !SteamService.IsSteamRunning() && !steam.PrepareDepotKeys())
                 return new InstallResult(true, 0, [],
                     "Lua installed, but depot keys could not be synced: " + steam.LastKeySyncError);
@@ -397,6 +401,7 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
                             CaptureInstalled(appId, dest, buildId, source);
                             luaInstalled = true;
                             RecordLoaded(appId);
+                            if (steam.HasSlsSteam) SlsManifestPinSync.Sync(appId, dest);
                         }
                         finally { try { File.Delete(tmp); } catch { /* best effort */ } }
                     }
