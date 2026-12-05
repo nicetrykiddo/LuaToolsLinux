@@ -11,9 +11,9 @@ namespace LuaToolsGui.Services;
 /// A Steam Build ID is not a depot manifest ID and MUST NOT be passed to DepotDownloader.
 /// SteamDB's feed is cached and incomplete; the full history link remains visible.
 /// </summary>
-internal sealed partial class SteamBuildHistory
+public sealed partial class SteamBuildHistory
 {
-    internal sealed record Build(string Id, string Title, DateTimeOffset? PublishedUtc, string Url)
+    public sealed record Build(string Id, string Title, DateTimeOffset? PublishedUtc, string Url)
     {
         public string DateLabel => PublishedUtc is { } date
             ? date.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture)
