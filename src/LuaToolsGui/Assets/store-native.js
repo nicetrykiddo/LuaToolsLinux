@@ -1,0 +1,373 @@
+(() => {
+  // Runs every few seconds in an isolated Steam CEF world; no page-level globals or
+  // framework hooks are modified. Store routes are the only supported surface.
+  const match = /^\/app\/([1-9]\d{0,9})(?:\/|$)/.exec(location.pathname);
+  const appId = match ? Number(match[1]) : null;
+  const games = __LUATOOLS_GAMES_JSON__;
+  const settings = __LUATOOLS_SETTINGS_JSON__;
+  const existing = document.getElementById('luatools-store-controls');
+  if (!appId || appId > 4294967295) {
+    existing?.remove();
+    return null;
+  }
+
+  // Steam's product page uses the purchase area directly beneath the Wishlist bar.
+  // Use a conservative fallback, not document.body or a second floating application.
+  const purchase = document.querySelector('#game_area_purchase') ??
+    document.querySelector('#game_area_purchase_section') ??
+    document.querySelector('.game_area_purchase_game');
+  if (!purchase || !document.body.contains(purchase)) return null;
+
+  let game = games.find(item => item.AppId === appId);
+  if (!game) game = {
+    AppId: appId,
+    Name: document.querySelector('.apphub_AppName')?.textContent?.trim() || 'This game',
+    LuaImported: false, SteamInstallState: 'NotStarted',
+    Depots: [], Fixes: [], SavedBuilds: [], CanFetchManifests: false,
+  };
+  const add = (settings.StoreAdds ?? []).find(item => item.AppId === appId) ?? null;
+  const job = (settings.ManifestJobs ?? []).find(item => item.AppId === appId) ?? null;
+
+  let root = existing;
+  let state = globalThis.luatoolsStoreNative;
+  if (root && (!state || state.root !== root || root.dataset.appId !== String(appId))) {
+    root.remove();
+    root = null;
+  }
+  if (!root) {
+    root = document.createElement('div');
+    root.id = 'luatools-store-controls';
+    root.dataset.appId = String(appId);
+    const shadow = root.attachShadow({mode:'closed'});
+    const styles = document.createElement('style');
+    styles.textContent = `
+      :host{display:block;clear:both;margin:12px 0 20px;color:#c7d5e0;font:13px Arial,Helvetica,sans-serif}
+      *{box-sizing:border-box}
+      [hidden]{display:none!important}
+      button,select,input{font:inherit}
+      button{cursor:pointer}
+      button:disabled{opacity:.55;cursor:default}
+      :where(button,select,input,summary):focus-visible{outline:2px solid #66c0f4;outline-offset:2px}
+      .card{background:linear-gradient(100deg,#233b4c,#142331);
+        border:1px solid #324b5d;box-shadow:0 2px 6px #0004;padding:12px 16px}
+      .heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+      .brand{font-size:17px;font-weight:bold;color:#e6f5fc}
+      .subtitle{font-size:12px;color:#a5c3d7}
+      .status{display:inline-block;padding:3px 7px;background:#29475a;color:#c6e1f1;font-size:12px}
+      .tabs{display:flex;flex-wrap:wrap;gap:4px;margin:12px 0 10px;
+        border-bottom:1px solid #41596b;padding-bottom:7px}
+      .tab{padding:7px 10px;color:#b8d2e3;background:transparent;border:1px solid transparent}
+      .tab:hover,.tab[aria-selected=true]{color:white;background:#285070;border-color:#3e6c8c}
+      .content{min-height:34px}
+      h3{font-size:14px;color:#e8f4fd;margin:8px 0 6px}
+      p{margin:6px 0;color:#c0d1de;line-height:1.45}
+      small{font-size:11px;color:#a3bacb}
+      .buttons{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0}
+      .btn{background:linear-gradient(#345e7b,#234760);color:#dff3ff;
+        border:1px solid #46708d;padding:7px 12px;border-radius:2px}
+      .btn:hover:not(:disabled){background:#3d7091}
+      .primary{background:linear-gradient(#82b635,#567e16);color:white;border-color:#6c9d23}
+      .primary:hover:not(:disabled){background:#7fae35}
+      .subtle{background:transparent;border-color:#476074}
+      .note{color:#9eb9cd}
+      .feedback{background:#1b3345;border-left:3px solid #66c0f4;padding:8px 10px;margin:10px 0;
+        white-space:pre-wrap;overflow-wrap:anywhere}
+      .list{display:flex;flex-direction:column;gap:7px;margin:7px 0}
+      .row{display:flex;justify-content:space-between;align-items:center;gap:12px;
+        flex-wrap:wrap;border-bottom:1px solid #344c60;padding:7px 0}
+      .row:last-child{border-bottom:0}
+      .row-title{color:#d7edf9;font-weight:600}
+      .field{background:#172b3d;color:#e2f0fa;border:1px solid #50728a;
+        padding:6px;min-width:0;max-width:100%}
+      .progress{height:6px;background:#152839;margin:8px 0}
+      .bar{height:100%;background:#66b6e7;width:0}
+      .confirm{background:#283a42;border:1px solid #b1814e;padding:10px;margin:9px 0}
+      .confirm p{color:#ffe1b7}
+      .sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;
+        clip:rect(0,0,0,0);white-space:nowrap;border:0}
+    `;
+    const card = document.createElement('section');
+    card.className = 'card';
+    card.setAttribute('aria-label', 'LuaTools game controls');
+    shadow.append(styles, card);
+    purchase.parentElement?.insertBefore(root, purchase);
+    state = {root, shadow, card, tab:'add', previous:'',
+      message:'', replacement:null, appId, sourceName:'', lastSource:''};
+    globalThis.luatoolsStoreNative = state;
+  } else {
+    // Steam may reorder purchase-area nodes after loading the page.
+    if (root.nextSibling !== purchase && root.parentElement !== purchase.parentElement)
+      purchase.parentElement?.insertBefore(root, purchase);
+  }
+  const enqueue = (action, extra = {}) => {
+    globalThis.luatoolsStoreActions ??= [];
+    globalThis.luatoolsStoreActions.push({action, appId, ...extra});
+  };
+  let nextAction = null;
+  if (globalThis.luatoolsSelectedFile) nextAction = {action:'import-file', appId};
+  else if (globalThis.luatoolsStoreActions?.length) nextAction = globalThis.luatoolsStoreActions.shift();
+
+  function element(tag, className, text, parent) {
+    const item = document.createElement(tag);
+    if (className) item.className = className;
+    if (text !== undefined && text !== null) item.textContent = String(text);
+    if (parent) parent.append(item);
+    return item;
+  }
+  function button(label, action, parent, variant = '') {
+    const item = element('button', 'btn ' + variant, label, parent);
+    item.type = 'button';
+    item.dataset.action = action;
+    item.addEventListener('click', event => {
+      if (!event.isTrusted) return;
+      actionHandlers[action]?.(item);
+    });
+    return item;
+  }
+  const actionHandlers = {
+    'lookup-sources':() => { enqueue('lookup-sources'); state.message = 'Checking sources…'; render(); },
+    'open-downloads':() => enqueue('open-downloads'),
+    'install':() => enqueue('install'),
+    'play':() => enqueue('play'),
+    'library':() => enqueue('library'),
+    'fetch-manifests':() => enqueue('fetch-manifests'),
+    'cancel-import-download':() => enqueue('cancel-import-download'),
+    'pause-manifests':() => enqueue('pause-manifests'),
+    'resume-manifests':() => enqueue('resume-manifests'),
+    'cancel-manifests':() => enqueue('cancel-manifests'),
+    'remove-manifests':() => enqueue('remove-manifests'),
+    'sign-in':() => enqueue('sign-in'),
+    'replace-lua':() => { enqueue('replace-lua'); state.replacement = null; state.message = 'Applying reviewed replacement…'; render(); },
+    'cancel-import':() => { enqueue('cancel-import'); state.replacement = null; state.message = 'Replacement cancelled.'; render(); },
+  };
+
+  function row(parent, label, value) {
+    const item = element('div','row',null,parent);
+    element('span','row-title',label,item);
+    element('span','',value,item);
+    return item;
+  }
+  function renderAdd(content) {
+    if (game.LuaImported) {
+      element('p','',game.Name + ' has a Lua file imported into Steam.',content);
+      const controls = element('div','buttons',null,content);
+      button(game.SteamInstallState === 'Installed' ? 'Play in Steam' :
+        game.SteamInstallState === 'NotStarted' ? 'Install in Steam' : 'Open Steam Library',
+        game.SteamInstallState === 'Installed' ? 'play' :
+        game.SteamInstallState === 'NotStarted' ? 'install' : 'library',
+        controls,'primary');
+      element('p','note','Installing a game still depends on Steam account access.',content);
+    } else {
+      element('p','', 'Get the game manifest from a source and import it into LuaTools.',content);
+      const controls = element('div','buttons',null,content);
+      button(add?.Phase === 'checking' ? 'Checking sources…' : 'Find available sources',
+        'lookup-sources',controls,'primary').disabled = add?.Busy ?? false;
+      if (add?.Sources?.length) {
+        const sourceList = element('div','list',null,content);
+        for (const source of add.Sources) {
+          const sourceRow = element('div','row',null,sourceList);
+          element('span','row-title',source.Label,sourceRow);
+          const pick = button('Add to LuaTools','source:' + source.Name,sourceRow);
+          pick.disabled = add.Busy;
+          actionHandlers['source:' + source.Name] = () => {
+            if (!confirm('Import ' + game.Name + ' using ' + source.Label + '?')) return;
+            enqueue('download-from-source',{sourceName:source.Name});
+            state.message = 'Requesting manifest bundle…';
+            render();
+          };
+        }
+      }
+      if (add?.Progress !== null && add?.Progress !== undefined) {
+        const progress = element('div','progress',null,content);
+        element('div','bar',null,progress).style.width = add.Progress + '%';
+      }
+      if (add?.Phase === 'downloading')
+        button('Cancel download','cancel-import-download',controls);
+      if (add?.Message) element('p','note',add.Message,content);
+    }
+
+    const manual = element('div','row',null,content);
+    element('span','row-title','Already have Lua or a manifest?',manual);
+    const input = element('input','sr-only',null,manual);
+    input.type = 'file';
+    input.accept = '.lua,.manifest,.zip';
+    const fileButton = element('button','btn subtle','Import a file',manual);
+    fileButton.type = 'button';
+    fileButton.addEventListener('click',event => {
+      if (event.isTrusted) input.click();
+    });
+    input.addEventListener('change',event => {
+      if (!event.isTrusted || !input.files?.length) return;
+      globalThis.luatoolsSelectedFile = input.files[0];
+      state.message = 'Importing selected file…';
+      render();
+    });
+    if (state.replacement) {
+      const confirmBox = element('div','confirm',null,content);
+      element('h3','', 'Review replacement',confirmBox);
+      const changes = state.replacement;
+      element('p','',`App ${changes.AppId}: +${changes.Added.length} depots, ${changes.Removed.length} removed, ${changes.ChangedPins.length} manifest pins changed.`,confirmBox);
+      element('p','','A backup of the existing Lua will be saved before replacement.',confirmBox);
+      const buttons = element('div','buttons',null,confirmBox);
+      button('Replace Lua','replace-lua',buttons,'primary');
+      button('Keep current Lua','cancel-import',buttons);
+    }
+  }
+
+  function renderVersions(content) {
+    const builds = game.SavedBuilds ?? [];
+    if (!builds.length) {
+      element('p','note','No saved versions yet. Import a build-specific Lua to save it here.',content);
+    } else {
+      const select = element('select','field',null,content);
+      select.setAttribute('aria-label','Saved game build');
+      for (const build of builds) {
+        const option = element('option','',build.Label,select);
+        option.value = build.Hash;
+        if (build.Hash === state.selectedBuild ||
+            (!state.selectedBuild && build.Active)) option.selected = true;
+      }
+      select.addEventListener('change',event => {
+        if (event.isTrusted) state.selectedBuild = select.value;
+      });
+      const buttons = element('div','buttons',null,content);
+      const apply = button('Use selected version','switch-build',buttons,'primary');
+      apply.addEventListener('click',event => {
+        if (!event.isTrusted) return;
+        const hash = select.value;
+        if (!/^[a-fA-F0-9]{64}$/.test(hash)) return;
+        enqueue('switch-build',{buildHash:hash});
+        state.message = 'Applying saved build…';
+      });
+    }
+    element('p','note','Switching versions updates LuaTools and the Steam integration together.',content);
+  }
+
+  function renderDepots(content) {
+    const depots = game.Depots ?? [];
+    if (!depots.length) element('p','note','No depot metadata yet. Import game files to view depot versions.',content);
+    else {
+      const list = element('div','list',null,content);
+      for (const depot of depots) {
+        const line = element('div','row',null,list);
+        element('span','row-title','Depot ' + depot.DepotId,line);
+        const display = depot.LuaState === 'Pinned' ? 'Pinned: ' + depot.LuaManifest :
+          depot.InstalledManifest ? 'Installed: ' + depot.InstalledManifest : depot.LuaState;
+        element('span','',display,line);
+        if (depot.CacheState) element('small','', 'Cache: ' + depot.CacheState,line);
+      }
+    }
+    if (game.CanFetchManifests) {
+      const actions = element('div','buttons',null,content);
+      button('Sync missing manifests','fetch-manifests',actions,'primary');
+    }
+  }
+
+  function renderFixes(content) {
+    const fixes = game.Fixes ?? [];
+    if (fixes.length) {
+      element('h3','','Installed fixes',content);
+      const list = element('div','list',null,content);
+      for (const fix of fixes) {
+        const item = element('div','row',null,list);
+        element('span','row-title',fix.Id,item);
+        button('Revert fix','revert:' + fix.Id,item);
+        actionHandlers['revert:' + fix.Id] = () => {
+          if (!confirm('Close the game first. Restore backed-up files for ' + fix.Id + '?')) return;
+          enqueue('revert-fix',{fixId:fix.Id});
+          state.message = 'Reverting fix…';
+        };
+      }
+    } else element('p','note','No local fix records for this game.',content);
+    element('p','note','Online fix downloads are still managed in the desktop client. Direct Steam installation is not enabled until fix rollback and download queues share the same backend.',content);
+    const actions = element('div','buttons',null,content);
+    button('Browse online fixes in LuaTools','open-fixes',actions);
+    actionHandlers['open-fixes'] = () => enqueue('fixes');
+  }
+
+  function renderDownloads(content) {
+    if (job) {
+      row(content,job.Title,job.Label);
+      if (job.Message) element('p','note',job.Message,content);
+      const actions = element('div','buttons',null,content);
+      if (['Queued','Downloading'].includes(job.Label)) button('Pause','pause-manifests',actions);
+      if (job.Label === 'Paused') button('Resume','resume-manifests',actions);
+      if (job.Pending && job.Label !== 'Cancelling') button('Cancel','cancel-manifests',actions);
+      if (!job.Pending) button('Remove','remove-manifests',actions);
+    } else element('p','note','No active manifest sync for this game.',content);
+    if (add?.Busy || add?.Phase === 'completed')
+      row(content,'Store import',add.Phase + (add.Progress !== null && add.Progress !== undefined
+        ? ' (' + Math.round(add.Progress) + '%)' : ''));
+    const actions = element('div','buttons',null,content);
+    button('Open Steam Downloads','open-downloads',actions);
+    element('p','note','Steam handles game downloads; LuaTools handles manifest imports.',content);
+  }
+
+  function renderSettings(content) {
+    element('p','',settings.HasSavedSession
+      ? 'Your lua.tools account is linked.' : 'Sign in to lua.tools to download manifests.',content);
+    const actions = element('div','buttons',null,content);
+    button(settings.HasSavedSession ? 'Sign in again' :
+      settings.SignInPending ? 'Signing in…' : 'Sign in','sign-in',actions,'primary')
+      .disabled = Boolean(settings.SignInPending);
+    element('p','note','The desktop app and Steam Store share the same login, files and saved builds.',content);
+  }
+
+  const renderers = {
+    add:renderAdd, versions:renderVersions, depots:renderDepots,
+    fixes:renderFixes, downloads:renderDownloads, account:renderSettings,
+  };
+  const snapshot = JSON.stringify({game,add,job,settings:{
+    HasSavedSession:settings.HasSavedSession,SignInPending:settings.SignInPending,
+  }});
+  function render(force = false) {
+    const key = state.tab + ':' + snapshot + ':' + (state.replacement ? JSON.stringify(state.replacement) : '');
+    if (!force && state.previous === key) return;
+    state.previous = key;
+    const card = state.card;
+    card.replaceChildren();
+    const head = element('div','heading',null,card);
+    const titles = element('div','',null,head);
+    element('div','brand','LuaTools',titles);
+    element('div','subtitle','Steam Store integration · App ' + appId,titles);
+    element('span','status',game.LuaImported ? 'Lua imported' : 'Not imported',head);
+    const tabs = element('div','tabs',null,card);
+    tabs.setAttribute('role','tablist');
+    for (const [id,label] of [
+      ['add','Add game'],['versions','Versions'],['depots','Depots'],
+      ['fixes','Fixes'],['downloads','Downloads'],['account','Account']
+    ]) {
+      const item = element('button','tab',label,tabs);
+      item.type = 'button';
+      item.setAttribute('role','tab');
+      item.setAttribute('aria-selected',String(id === state.tab));
+      item.addEventListener('click',event => {
+        if (!event.isTrusted) return;
+        state.tab = id;
+        render(true);
+        const active = Array.from(state.shadow.querySelectorAll('[role=tab]')).find(
+          b => b.textContent === label);
+        active?.focus({preventScroll:true});
+      });
+    }
+    const body = element('div','content',null,card);
+    renderers[state.tab](body);
+    const message = element('div','feedback',state.message,card);
+    message.hidden = !state.message;
+    message.setAttribute('role','status');
+  }
+  globalThis.luatoolsShowStatus = message => {
+    if (globalThis.luatoolsStoreNative?.root !== root) return;
+    state.message = message ?? '';
+    const status = state.card.querySelector('.feedback');
+    if (status) {status.textContent = state.message;status.hidden = !state.message;}
+  };
+  globalThis.luatoolsShowImportStatus = (message,review) => {
+    if (globalThis.luatoolsStoreNative?.root !== root) return;
+    state.message = message ?? '';
+    state.replacement = review ?? null;
+    render(true);
+  };
+  render();
+  return nextAction;
+})()
