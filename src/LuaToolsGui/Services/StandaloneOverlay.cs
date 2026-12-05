@@ -179,6 +179,7 @@ internal static class StandaloneOverlay
             : null;
         var storeAdds = new OverlayStoreAdd(steam, settings, stop.Token);
         var buildHistory = new OverlayBuildHistory(new SteamBuildHistory(), stop.Token);
+        var steamAccess = new OverlaySteamAccess(stop.Token);
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
         Console.WriteLine("LuaTools Steam overlay service running. Press Ctrl+C to stop.");
 
@@ -227,6 +228,7 @@ internal static class StandaloneOverlay
                                 ManifestJobs = manifestJobs.Snapshot(),
                                 StoreAdds = storeAdds.Snapshot(),
                                 BuildHistory = buildHistory.Snapshot(),
+                                SteamAccess = steamAccess.Snapshot(),
                             }),
                             StringComparison.Ordinal)
                             .Replace("__LUATOOLS_GAMES_JSON__", JsonSerializer.Serialize(games),
@@ -265,6 +267,19 @@ internal static class StandaloneOverlay
                             if (action is { Action: "load-build-history" } historyRequest)
                             {
                                 buildHistory.Load(historyRequest.AppId);
+                                continue;
+                            }
+                            if (action is { Action: "check-steam-license" } license)
+                            {
+                                steamAccess.Check(license.AppId);
+                                continue;
+                            }
+                            if (action is { Action: "install" } toInstall &&
+                                !steamAccess.IsLicensed(toInstall.AppId))
+                            {
+                                await connection.ShowStatusAsync(
+                                    "Steam access was not verified. Check your account license first.",
+                                    stop.Token);
                                 continue;
                             }
                             if (action is { Action: "lookup-sources" } lookup)
