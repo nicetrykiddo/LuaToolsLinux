@@ -83,7 +83,7 @@ class Node {
   focus() {}
 }
 
-function fixture(url, games = [], storeAdds = [], history = []) {
+function fixture(url, games = [], storeAdds = [], history = [], steamAccess = []) {
   const body = new Node('body');
   const product = new Node('div');
   body.append(product);
@@ -111,11 +111,12 @@ function fixture(url, games = [], storeAdds = [], history = []) {
     document,
     confirm: () => true,
   });
-  function evaluate(updatedGames = games, updatedAdds = storeAdds, updatedHistory = history) {
+  function evaluate(updatedGames = games, updatedAdds = storeAdds, updatedHistory = history,
+    updatedAccess = steamAccess) {
     const js = source.replace('__LUATOOLS_GAMES_JSON__', JSON.stringify(updatedGames))
       .replace('__LUATOOLS_SETTINGS_JSON__', JSON.stringify({
         HasSavedSession: false, SignInPending: false, StoreAdds: updatedAdds,
-        ManifestJobs: [], BuildHistory: updatedHistory,
+        ManifestJobs: [], BuildHistory: updatedHistory, SteamAccess: updatedAccess,
       }));
     return vm.runInContext(js, context);
   }
@@ -173,14 +174,22 @@ test('trusted click sends source lookup for this app, not another app', () => {
   assert.equal(next.action, 'lookup-sources');
   assert.equal(next.appId, 1888660);
 });
-test('a previously imported game offers Steam install without replacing purchases', () => {
+test('imported Lua never claims an unverified Steam install license', () => {
   const f = fixture('https://store.steampowered.com/app/2406770/Bodycam/');
   f.evaluate([{
     AppId:2406770,Name:'Bodycam',LuaImported:true,SteamInstallState:'NotStarted',
     Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false,
   }]);
   const control = f.document.getElementById('luatools-store-controls');
-  assert.ok(findButton(control.shadow,'Install in Steam'));
+  assert.ok(findButton(control.shadow,'Check install access'));
+  assert.equal(findButton(control.shadow,'Install in Steam'),undefined);
+  findButton(control.shadow,'Check install access').click();
+  const action = f.evaluate([{
+    AppId:2406770,Name:'Bodycam',LuaImported:true,SteamInstallState:'NotStarted',
+    Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false,
+  }]);
+  assert.equal(action.action,'check-steam-license');
+  assert.equal(action.appId,2406770);
   assert.ok(f.product.contains(f.purchase));
   assert.ok(f.product.contains(control));
 });
@@ -233,4 +242,32 @@ test('history lookup requests only the selected Steam App ID',()=>{
   const action=f.evaluate();
   assert.equal(action.action,'load-build-history');
   assert.equal(action.appId,2406770);
+});
+
+test('only a verified Steam subscription exposes Install in Steam', () => {
+  const game={AppId:1888660,Name:'Mini Pipes',LuaImported:true,
+    SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
+  const f=fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/',[game],[],[],
+    [{AppId:1888660,Phase:'unlicensed',Allowed:false,Message:'No active license.'}]);
+  f.evaluate();
+  let root=f.document.getElementById('luatools-store-controls');
+  assert.equal(findButton(root.shadow,'Install in Steam'),undefined);
+  assert.ok(findButton(root.shadow,'Check install access'));
+  f.evaluate([game],[],[],[{AppId:1888660,Phase:'licensed',Allowed:true,Message:'License confirmed.'}]);
+  assert.ok(findButton(root.shadow,'Install in Steam'));
+  findButton(root.shadow,'Install in Steam').click();
+  const action=f.evaluate([game],[],[],[{AppId:1888660,Phase:'licensed',Allowed:true,Message:'License confirmed.'}]);
+  assert.equal(action.action,'install');
+  assert.equal(action.appId,1888660);
+});
+
+test('source response clears stale request message and preserves failed status', () => {
+  const f=fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/');
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Add with LuaTools').click();
+  assert.ok(children(root.shadow).some(node => node.textContent==='Checking available sources…'));
+  f.evaluate([], [{AppId:1888660,Phase:'failed',Message:'Network error',Busy:false,Sources:[]}]);
+  assert.equal(children(root.shadow).filter(node => node.textContent==='Checking available sources…').length,0);
+  assert.ok(children(root.shadow).some(node => node.textContent==='Network error'));
 });
