@@ -307,6 +307,7 @@ public partial class DownloadViewModel : ObservableObject
             var result = await StmNativeInstall.RunAsync(appId, _steam, CancellationToken.None);
             InstallStatus = result.Message;
             InstallFailed = result.Phase == "failed";
+            SteamIntegrationWarning = result.Phase == "staged";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
