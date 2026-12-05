@@ -343,3 +343,26 @@ test('native install in progress is visible and its action cannot be pressed twi
   assert.ok(findButton(root.shadow,'Installation progress'));
   assert.ok(children(root.shadow).some(node=>node.textContent===native.Message));
 });
+
+test('old native failure can be dismissed in Store without deleting an imported Lua', () => {
+  const game={AppId:1888660,Name:'Mini Pipes',LuaImported:true,
+    SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
+  const native={AppId:1888660,Phase:'failed',Busy:false,
+    Message:'STM returned an error (exit 2).'};
+  const f=fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/',
+    [game],[],[],[],true,[native]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  const clear=findButton(root.shadow,'Clear install status');
+  assert.ok(clear);
+  clear.click();
+  const action=f.evaluate([game],[],[],[],true,[native]);
+  assert.equal(action.action,'clear-native-status');
+  assert.equal(action.appId,1888660);
+  f.context.luatoolsShowStatus('Previous native install status cleared.');
+  f.evaluate([game],[],[],[],true,[]);
+  assert.ok(!children(root.shadow).some(node => node.textContent===native.Message));
+  assert.equal(findButton(root.shadow,'Clear install status'),undefined);
+  assert.ok(findButton(root.shadow,'Install via STM'));
+  assert.ok(children(root.shadow).some(node => node.textContent==='Lua imported'));
+});
