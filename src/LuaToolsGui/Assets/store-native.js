@@ -170,12 +170,28 @@
           const pick = button('Add to LuaTools','source:' + source.Name,sourceRow);
           pick.disabled = add.Busy;
           actionHandlers['source:' + source.Name] = () => {
-            if (!confirm('Import ' + game.Name + ' using ' + source.Label + '?')) return;
-            enqueue('download-from-source',{sourceName:source.Name});
-            state.message = 'Requesting manifest bundle…';
-            render();
+            state.pendingSource = source;
+            render(true);
           };
         }
+      }
+      if (state.pendingSource) {
+        const confirmation = element('div','confirm',null,content);
+        element('h3','','Confirm game import',confirmation);
+        element('p','', 'Import ' + game.Name + ' from ' + state.pendingSource.Label + '?',confirmation);
+        const choices = element('div','buttons',null,confirmation);
+        button('Import game','confirm-source',choices,'primary');
+        button('Cancel','cancel-source',choices);
+        actionHandlers['confirm-source'] = () => {
+          enqueue('download-from-source',{sourceName:state.pendingSource.Name});
+          state.pendingSource = null;
+          state.message = 'Requesting manifest bundle…';
+          render(true);
+        };
+        actionHandlers['cancel-source'] = () => {
+          state.pendingSource = null;
+          render(true);
+        };
       }
       if (add?.Progress !== null && add?.Progress !== undefined) {
         const progress = element('div','progress',null,content);
@@ -273,9 +289,26 @@
         element('span','row-title',fix.Id,item);
         button('Revert fix','revert:' + fix.Id,item);
         actionHandlers['revert:' + fix.Id] = () => {
-          if (!confirm('Close the game first. Restore backed-up files for ' + fix.Id + '?')) return;
-          enqueue('revert-fix',{fixId:fix.Id});
+          state.pendingRevert = fix.Id;
+          render(true);
+        };
+      }
+      if (state.pendingRevert) {
+        const confirmation = element('div','confirm',null,content);
+        element('h3','','Confirm fix rollback',confirmation);
+        element('p','','Close the game first. Restore backups for ' + state.pendingRevert + '?',confirmation);
+        const actions = element('div','buttons',null,confirmation);
+        button('Restore backup','confirm-revert',actions,'primary');
+        button('Cancel','cancel-revert',actions);
+        actionHandlers['confirm-revert'] = () => {
+          enqueue('revert-fix',{fixId:state.pendingRevert});
+          state.pendingRevert = null;
           state.message = 'Reverting fix…';
+          render(true);
+        };
+        actionHandlers['cancel-revert'] = () => {
+          state.pendingRevert = null;
+          render(true);
         };
       }
     } else element('p','note','No local fix records for this game.',content);
