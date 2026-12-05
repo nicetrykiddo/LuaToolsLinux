@@ -1,0 +1,104 @@
+using System.Text.RegularExpressions;
+
+namespace LuaToolsGui.Services;
+
+/// <summary>Keep slsteam-moon's per-app version pins in sync with LuaTools' active Lua.</summary>
+internal static class SlsManifestPinSync
+{
+    internal static string ConfigPath
+    {
+        get
+        {
+            string? xdg = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+            string root = !string.IsNullOrWhiteSpace(xdg) && Path.IsPathRooted(xdg)
+                ? xdg : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config");
+            return Path.Combine(root, "SLSsteam", "config.yaml");
+        }
+    }
+
+    private static readonly Regex Pin = new(
+        @"^\s*setManifestid\s*\(\s*(\d+)\s*,\s*[""']?(\d+)[""']?",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    internal static IReadOnlyDictionary<long, ulong> ReadPins(string lua)
+    {
+        var pins = new Dictionary<long, ulong>();
+        foreach (string line in lua.Split('\n'))
+        {
+            if (line.TrimStart().StartsWith("--", StringComparison.Ordinal)) continue;
+            var match = Pin.Match(line);
+            if (match.Success && long.TryParse(match.Groups[1].Value, out long depot) &&
+                ulong.TryParse(match.Groups[2].Value, out ulong gid) && depot > 0 && gid > 0)
+                pins[depot] = gid;
+        }
+        return pins;
+    }
+
+    internal static void Sync(long appId, string? luaPath)
+    {
+        if (!File.Exists(ConfigPath)) throw new IOException("slsteam-moon config.yaml is missing.");
+        var pins = luaPath is not null && File.Exists(luaPath)
+            ? ReadPins(File.ReadAllText(luaPath)) : new Dictionary<long, ulong>();
+        UpdateConfig(ConfigPath, appId, pins);
+    }
+
+    internal static void UpdateConfig(string config, long appId, IReadOnlyDictionary<long, ulong> pins)
+    {
+        if (appId <= 0 || appId > uint.MaxValue) throw new ArgumentOutOfRangeException(nameof(appId));
+        var lines = File.ReadAllLines(config).ToList();
+        int header = lines.FindIndex(line => line.Trim() == "ManifestPins:" && !char.IsWhiteSpace(line[0]));
+        if (header < 0)
+        {
+            if (pins.Count == 0) return;
+            lines.Add("ManifestPins:");
+            header = lines.Count - 1;
+        }
+        int end = header + 1;
+        while (end < lines.Count &&
+            (lines[end].Length == 0 || char.IsWhiteSpace(lines[end][0]) ||
+             lines[end].TrimStart().StartsWith('#'))) end++;
+        string entry = "  " + appId + ":";
+        int start = lines.FindIndex(header + 1, end - header - 1, line => line == entry);
+        if (start >= 0)
+        {
+            int next = start + 1;
+            while (next < end && (lines[next].Length == 0 || lines[next].StartsWith("    "))) next++;
+            lines.RemoveRange(start, next - start);
+            end -= next - start;
+        }
+        if (pins.Count > 0)
+        {
+            var added = new List<string> { entry, "    locked: true", "    depots:" };
+            added.AddRange(pins.OrderBy(pin => pin.Key).Select(pin => $"      {pin.Key}: \"{pin.Value}\""));
+            lines.InsertRange(end, added);
+        }
+        WriteConfig(config, lines);
+    }
+
+    internal static void SetAutoUpdate(bool enabled)
+    {
+        string config = ConfigPath;
+        if (!File.Exists(config)) throw new IOException("slsteam-moon config.yaml is missing.");
+        var lines = File.ReadAllLines(config).ToList();
+        int index = lines.FindIndex(line => line.StartsWith("AutoUpdateApps:", StringComparison.Ordinal));
+        string value = "AutoUpdateApps: " + (enabled ? "yes" : "no");
+        if (index >= 0) lines[index] = value;
+        else lines.Add(value);
+        WriteConfig(config, lines);
+    }
+
+    private static void WriteConfig(string config, IReadOnlyCollection<string> lines)
+    {
+        // Stage next to the original so replacement is atomic on the same filesystem.
+        string target = string.Join(Environment.NewLine, lines) + Environment.NewLine;
+        if (File.ReadAllText(config) == target) return;
+        string temp = config + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temp, target);
+            if (OperatingSystem.IsLinux()) File.SetUnixFileMode(temp, File.GetUnixFileMode(config));
+            File.Move(temp, config, overwrite: true);
+        }
+        finally { try { File.Delete(temp); } catch { } }
+    }
+}
