@@ -150,7 +150,7 @@ internal static class StandaloneOverlay
         // Both connect to the same Steam client, so share one mutex across sessions.
         using var single = new Mutex(initiallyOwned: false, @"Global\LuaToolsGui.StandaloneOverlay", out bool isFirst);
         if (!isFirst || OverlayAutoStart.IsDisabled()) return;
-        string scriptPath = Path.Combine(AppContext.BaseDirectory, "Assets", "standalone-overlay.js");
+        string scriptPath = Path.Combine(AppContext.BaseDirectory, "Assets", "store-native.js");
         if (!File.Exists(scriptPath))
         {
             Console.Error.WriteLine("Overlay asset is missing: " + scriptPath);
@@ -167,6 +167,7 @@ internal static class StandaloneOverlay
         var library = new SteamLibraryService(steam);
         var vault = new LuaVault(steam);
         using var stop = new CancellationTokenSource();
+        var storeAdds = new OverlayStoreAdd(steam, settings, stop.Token);
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
         Console.WriteLine("LuaTools Steam overlay service running. Press Ctrl+C to stop.");
 
@@ -213,6 +214,7 @@ internal static class StandaloneOverlay
                                 SignInPending = signIn is { IsCompleted: false },
                                 SignInMessage = signIn is { IsCompletedSuccessfully: true } ? signIn.Result : null,
                                 ManifestJobs = manifestJobs.Snapshot(),
+                                StoreAdds = storeAdds.Snapshot(),
                             }),
                             StringComparison.Ordinal)
                             .Replace("__LUATOOLS_GAMES_JSON__", JsonSerializer.Serialize(games),
@@ -246,6 +248,21 @@ internal static class StandaloneOverlay
                                 try { await HandleImportAsync(action, connection, steam, settings, stop.Token); }
                                 catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
                                 catch (Exception ex) { Console.Error.WriteLine("Overlay import: " + ex.Message); }
+                                continue;
+                            }
+                            if (action is { Action: "lookup-sources" } lookup)
+                            {
+                                storeAdds.CheckSources(lookup.AppId);
+                                continue;
+                            }
+                            if (action is { Action: "download-from-source", SourceName: { } sourceName } source)
+                            {
+                                storeAdds.StartDownload(source.AppId, sourceName);
+                                continue;
+                            }
+                            if (action is { Action: "cancel-import-download" } cancelDownload)
+                            {
+                                storeAdds.Cancel(cancelDownload.AppId);
                                 continue;
                             }
                             if (action is { Action: "fetch-manifests" } fetch)
@@ -512,7 +529,7 @@ internal static class StandaloneOverlay
         catch (UnauthorizedAccessException) { return false; }
     }
 
-    private sealed record OverlayRequest(string Action, long AppId = 0, string? ImportPath = null, string? FixId = null, string? BuildHash = null, string? Setting = null, string? SettingValue = null);
+    private sealed record OverlayRequest(string Action, long AppId = 0, string? ImportPath = null, string? FixId = null, string? BuildHash = null, string? Setting = null, string? SettingValue = null, string? SourceName = null);
 
     internal static bool TryGetGameActionUri(string action, long id, IReadOnlyList<GameState> games, out string? uri)
     {
@@ -621,6 +638,11 @@ internal static class StandaloneOverlay
             if (action.GetString() == "revert-fix" && value.TryGetProperty("fixId", out var fixId) &&
                 fixId.ValueKind == JsonValueKind.String && fixId.GetString() is { Length: > 0 and <= 256 } idText)
                 return new OverlayRequest("revert-fix", numericId, FixId: idText);
+            if (action.GetString() == "download-from-source" &&
+                value.TryGetProperty("sourceName", out var source) &&
+                source.ValueKind == JsonValueKind.String &&
+                source.GetString() is { Length: > 0 and <= 128 } sourceName)
+                return new OverlayRequest("download-from-source", numericId, SourceName: sourceName);
             return new OverlayRequest(action.GetString()!, numericId);
         }
 
