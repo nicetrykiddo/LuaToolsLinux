@@ -27,13 +27,11 @@ The development build requires the .NET 8 SDK. To build the depot helper as well
 
 ### Steam overlay preview
 
-First-time setup on Linux (no desktop app needed):
+On Arch, the packaged overlay starts at login and prepares Steam's Store browser integration without opening the desktop window. Open a Steam **Store** page and click **LuaTools** at the bottom-right. If Steam was already running before integration was configured, restart Steam once. This is a **Store-page panel**, not the Shift+Tab in-game overlay.
 
-```sh
-luatools-linux --setup-overlay
-```
+The desktop app and Steam panel use the same installed Lua files, per-app version pins and settings. Steam still checks account access for downloads. For troubleshooting only, run `luatools-linux --doctor` or `luatools-linux --setup-overlay`. Ordinary users do not need the terminal for imports or manifest synchronization.
 
-This enables Steam Store browser integration, starts the standalone overlay service, and enables login autostart when the Arch package is installed. Restart Steam if prompted, then open the **Store** page and click **LuaTools** at the bottom-right. This is a Store-page panel, **not** the Shift+Tab in-game overlay. Run `luatools-linux --doctor` to diagnose a missing button. Steam downloads and game launch still require valid account access.
+The Linux **Mode** page now also offers opt-in **slsteam-moon v3.0** with SHA-256 verified download and current Steam hook pattern verification. Existing SteamFlipper installations are left unchanged rather than overwritten. The Mode installer and actual game launches still need end-to-end Steam testing.
 
 
 The repo now includes a standalone overlay process. It runs without opening the Avalonia app:
