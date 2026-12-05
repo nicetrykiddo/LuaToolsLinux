@@ -53,8 +53,8 @@ public sealed class OverlaySteamAccessTests
         bool? input, bool? visible, bool? expected, bool? expectedVisible)
     {
         string value = input is null ? "{}" :
-            "{\\\"sub\\\":" + (input == true ? "true" : "false") +
-            ",\\\"overview\\\":" + (visible == true ? "true" : "false") + "}";
+            "{\"sub\":" + (input == true ? "true" : "false") +
+            ",\"overview\":" + (visible == true ? "true" : "false") + "}";
         using var result = JsonDocument.Parse(JsonSerializer.Serialize(new
         {
             result = new { result = new { value } }
