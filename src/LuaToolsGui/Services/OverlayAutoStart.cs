@@ -64,7 +64,8 @@ internal static class OverlayAutoStart
         return args.Any(arg =>
         {
             string file = Path.GetFileName(arg);
-            return file is "luatools-linux" or "LuaToolsGui" or "LuaToolsGui.dll"
+            return file is "luatools-linux" or "LuaTools" or "LuaTools.dll" or
+                       "LuaToolsGui" or "LuaToolsGui.dll"
                 || arg.EndsWith("/LuaToolsGui.dll", StringComparison.Ordinal);
         });
     }
@@ -89,7 +90,7 @@ internal static class OverlayAutoStart
         try
         {
             using var process = Process.GetProcessById(pid);
-            var deployed = Path.Combine(AppContext.BaseDirectory, "LuaToolsGui.dll");
+            var deployed = typeof(Program).Assembly.Location;
             if (!File.Exists(deployed)) return false;
             return process.StartTime.ToUniversalTime() <
                 File.GetLastWriteTimeUtc(deployed).AddSeconds(-2);
