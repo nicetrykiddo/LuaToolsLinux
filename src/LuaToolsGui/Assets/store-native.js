@@ -168,15 +168,16 @@
         button('Play in Steam','play',controls,'primary');
       else if (game.SteamInstallState !== 'NotStarted')
         button('Open Steam Library','library',controls,'primary');
-      else if (access?.Allowed)
+      else {
         button('Install in Steam','install',controls,'primary');
-      else
-        button(access?.Phase === 'checking' ? 'Checking access…' : 'Check Steam install access',
-          'check-steam-license',controls,'primary').disabled = access?.Phase === 'checking';
-      if (access?.Message) element('p','note',access.Message,content);
+        button(access?.Phase === 'checking' ? 'Checking Steam status…' : 'Check Steam status',
+          'check-steam-license',controls,'subtle').disabled = access?.Phase === 'checking';
+      }
+      if (access?.Message)
+        element('p','note',access.Message + ' This status is informational and may differ from custom Steam integrations.',content);
       if (add?.Message) element('p','note',add.Message,content);
       if (add?.Busy) element('p','note','The import is still finishing. You can check Downloads.',content);
-      element('p','note','Steam downloads require valid account access. LuaTools cannot grant a game license.',content);
+      element('p','note','Install uses Steam’s normal install command. Other integrations may stage additional metadata or download requests.',content);
     } else {
       element('p','', 'Get the game manifest from a source and import it into LuaTools.',content);
       const controls = element('div','buttons',null,content);
@@ -446,13 +447,8 @@
           render(true);
         };
       } else {
-        if (game.SteamInstallState === 'NotStarted') {
-          if (access?.Allowed)
-            button('Install in Steam','install',quick,'primary');
-          else
-            button(access?.Phase === 'checking' ? 'Checking access…' : 'Check install access',
-              'check-steam-license',quick,'primary').disabled = access?.Phase === 'checking';
-        }
+        if (game.SteamInstallState === 'NotStarted')
+          button('Install in Steam','install',quick,'primary');
         const manageButton = button('Manage game','expand-manage',quick);
         actionHandlers['expand-manage'] = () => {
           state.expanded = true;
