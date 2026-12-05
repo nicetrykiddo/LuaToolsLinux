@@ -144,6 +144,20 @@ test('adds native controls before the Steam purchase block only on game pages', 
   f.evaluate();
   assert.equal(f.product.children.filter(node => node.id === 'luatools-store-controls').length,1);
 });
+test('removes legacy floating button before rendering in-page controls', () => {
+  const f = fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/');
+  const stale = f.document.createElement('div');
+  stale.id = 'luatools-local-overlay';
+  f.document.body.append(stale);
+  assert.ok(f.document.getElementById('luatools-local-overlay'));
+  f.evaluate();
+  assert.equal(f.document.getElementById('luatools-local-overlay'),null);
+  assert.ok(f.document.getElementById('luatools-store-controls'));
+  // No second popup may be created by the new script on repeated ticks.
+  f.evaluate();
+  assert.equal(f.document.getElementById('luatools-local-overlay'),null);
+  assert.equal(f.product.children.filter(node => node.id === 'luatools-store-controls').length,1);
+});
 test('does not inject a floating app into search pages', () => {
   const f = fixture('https://store.steampowered.com/search/?term=game');
   assert.equal(f.evaluate(), null);
