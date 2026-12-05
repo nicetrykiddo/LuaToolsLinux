@@ -1,0 +1,85 @@
+using LuaToolsGui.Platform;
+
+namespace LuaToolsGui.Services;
+
+/// <summary>
+/// First-run setup for Steam's built-in Store-page LuaTools panel.
+/// This only creates the CEF marker and starts the independent service.
+/// It never launches the Avalonia desktop window or restarts Steam.
+/// </summary>
+internal static class OverlaySetup
+{
+    internal const string BrowserMarker = ".cef-enable-remote-debugging";
+
+    internal static int Run(TextWriter output)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            output.WriteLine("Steam overlay setup is supported on Linux.");
+            return 1;
+        }
+
+        var platform = new LinuxPlatformService();
+        var steam = new SteamService(new SettingsService(), platform);
+        try
+        {
+            bool created = EnsureBrowserMarker(steam);
+            if (OverlayAutoStart.IsPackaged)
+                OverlayAutoStart.SetEnabled(true);
+
+            if (OverlayAutoStart.IsDisabled())
+            {
+                output.WriteLine("Overlay is disabled. Install the Arch package and enable overlay startup.");
+                return 1;
+            }
+
+            string? executable = File.Exists("/usr/bin/luatools-linux")
+                ? "/usr/bin/luatools-linux" : Environment.ProcessPath;
+            if (!OverlayAutoStart.Start(executable))
+            {
+                output.WriteLine("Steam is configured, but the overlay service could not be started.");
+                return 1;
+            }
+
+            output.WriteLine(created
+                ? "Enabled Steam Store browser integration."
+                : "Steam Store browser integration is already configured.");
+            if (StandaloneOverlay.FindCdpPortAsync(CancellationToken.None).GetAwaiter().GetResult() is not null)
+                output.WriteLine("Open a Steam Store page and click LuaTools at the bottom-right.");
+            else if (platform.IsSteamRunning())
+                output.WriteLine("Restart Steam, then open any Store page and click LuaTools.");
+            else
+                output.WriteLine("Start Steam, open any Store page, and click LuaTools.");
+
+            if (!OverlayAutoStart.IsPackaged)
+                output.WriteLine("This session is configured. Install the Arch package for login autostart.");
+            return 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            output.WriteLine("Steam overlay setup failed: " + ex.Message);
+            return 1;
+        }
+    }
+
+    /// <summary>
+    /// Add Steam's CEF opt-in file, without changing an existing file or launcher.
+    /// Returns true only when the marker was created by this call.
+    /// </summary>
+    internal static bool EnsureBrowserMarker(SteamService steam)
+    {
+        if (!steam.IsValid || steam.EffectivePath is not { } root)
+            throw new DirectoryNotFoundException("Native Steam was not found. Check the Steam path in Settings.");
+
+        string marker = Path.Combine(root, BrowserMarker);
+        if (File.Exists(marker)) return false;
+        if (Directory.Exists(marker))
+            throw new IOException("The Steam browser marker path is occupied by a directory.");
+        try
+        {
+            using var file = new FileStream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            return true;
+        }
+        catch (IOException) when (File.Exists(marker)) { return false; }
+    }
+}

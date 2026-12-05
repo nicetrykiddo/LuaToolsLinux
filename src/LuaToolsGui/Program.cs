@@ -17,6 +17,11 @@ public static class Program
             Services.StandaloneOverlay.RunAsync().GetAwaiter().GetResult();
             return;
         }
+        if (args.Contains("--setup-overlay", StringComparer.Ordinal))
+        {
+            Environment.ExitCode = Services.OverlaySetup.Run(Console.Out);
+            return;
+        }
         if (args.Contains("--doctor", StringComparer.Ordinal))
         {
             Services.LinuxDoctor.Print(Console.Out);
