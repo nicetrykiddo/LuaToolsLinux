@@ -18,8 +18,11 @@ internal static class SlsSteamHealthProbe
         if (!SteamService.IsSteamRunning()) return SteamFlipperHealth.NotRunning;
         try
         {
-            var (subscribed, visible) = await ProbeAsync(appId, ct);
-            return subscribed == true && visible == true
+            var (_, visible) = await ProbeAsync(appId, ct);
+            // Integration health means Steam sees the imported app in its library,
+            // not that its standard subscription query reports ownership. Install
+            // providers such as STM may prepare the install request separately.
+            return visible == true
                 ? SteamFlipperHealth.Ready : SteamFlipperHealth.ManifestPending;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
