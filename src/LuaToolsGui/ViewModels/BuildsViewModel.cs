@@ -268,6 +268,8 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
         // half-missing, which reads as a data bug rather than a leftover search.
         DepotSearchText = "";
         RefreshVariants();
+        NativeInstallStatus = StmNativeInstall.Read(value.AppId)?.Message;
+        OnPropertyChanged(nameof(CanNativeInstall));
         _ = LoadDepotsAsync();
         _ = LoadBuildHistoryAsync();
     }
@@ -489,6 +491,32 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     public bool CanRename => SelectedVariant is not null;
 
     [ObservableProperty] private string? _latestBuildLabel;
+
+    // Native install uses the exact same STM bridge and shared status as the Steam Store.
+    [ObservableProperty] private bool _nativeInstallBusy;
+    [ObservableProperty] private string? _nativeInstallStatus;
+    public bool CanNativeInstall => ActiveGame is { } game && StmNativeInstall.IsAvailable &&
+        StmNativeInstall.ImportedLuaPath(_steam, game.AppId) is not null && !NativeInstallBusy;
+
+    [RelayCommand]
+    private async Task NativeInstallAsync()
+    {
+        if (ActiveGame is not { } game || !CanNativeInstall) return;
+        long appId = game.AppId;
+        NativeInstallBusy = true;
+        OnPropertyChanged(nameof(CanNativeInstall));
+        NativeInstallStatus = "Preparing native install with STM…";
+        try
+        {
+            var result = await StmNativeInstall.RunAsync(appId, _steam, CancellationToken.None);
+            NativeInstallStatus = result.Message;
+        }
+        finally
+        {
+            NativeInstallBusy = false;
+            OnPropertyChanged(nameof(CanNativeInstall));
+        }
+    }
 
     // The same read-only build history source powers Steam Store → Versions.
     // A Build ID does not identify a downloadable depot manifest.
