@@ -148,6 +148,11 @@
       state.message = 'Preparing native Steam installation…';
       render(true);
     },
+    'clear-native-status':() => {
+      enqueue('clear-native-status');
+      state.message = 'Clearing old install status…';
+      render(true);
+    },
     'play':() => enqueue('play'),
     'library':() => enqueue('library'),
     'fetch-manifests':() => enqueue('fetch-manifests'),
@@ -185,6 +190,8 @@
           'check-steam-license',controls,'subtle').disabled = access?.Phase === 'checking';
       }
       if (native?.Message) element('p','note',native.Message,content);
+      if (native && !native.Busy) button('Clear install status',
+        'clear-native-status',controls,'subtle');
       if (access?.Message)
         element('p','note',access.Message + ' This status is informational and may differ from custom Steam integrations.',content);
       if (add?.Message) element('p','note',add.Message,content);
@@ -401,6 +408,8 @@
     if (native) {
       row(content,'Native STM installation',native.Phase);
       element('p','note',native.Message,content);
+      if (!native.Busy) button('Clear install status',
+        'clear-native-status',content,'subtle');
     }
     if (add) {
       row(content,'Store import',add.Phase + (add.Progress !== null && add.Progress !== undefined
@@ -435,8 +444,12 @@
     state.message = '';
   if (access && access.Phase !== 'checking' && state.message === 'Checking Steam account access…')
     state.message = '';
-  if (native && (state.message === 'Preparing native Steam installation…' ||
-      state.message === 'STM is preparing the native Steam download. See Downloads for status.'))
+  // A click acknowledgement is not persistent state. Remove it once the
+  // backend has accepted the operation, even when its status was deleted.
+  if (state.message === 'Preparing native Steam installation…' ||
+      state.message === 'STM is preparing the native Steam download. See Downloads for status.' ||
+      (!native && (state.message === 'Clearing old install status…' ||
+        state.message === 'Previous native install status cleared.')))
     state.message = '';
   const snapshot = JSON.stringify({game,add,job,history,access,native,stmAvailable,settings:{
     HasSavedSession:settings.HasSavedSession,SignInPending:settings.SignInPending,
