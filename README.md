@@ -25,22 +25,20 @@ The development build requires the .NET 8 SDK. To build the depot helper as well
 
 ## First run
 
-### Steam overlay preview
+### Steam Store integration
 
-On Arch, the packaged overlay starts at login and prepares Steam's Store browser integration without opening the desktop window. Open a Steam **Store** page and click **LuaTools** at the bottom-right. If Steam was already running before integration was configured, restart Steam once. This is a **Store-page panel**, not the Shift+Tab in-game overlay.
+On Arch, the installed background service integrates LuaTools **into each game's Steam Store page**, immediately above its purchase section. There is no floating LuaTools window or extra terminal setup. Open **Steam → Store → any game's page** and look for the LuaTools controls alongside Steam's purchase actions. A running Steam session may need one restart after installing the package.
 
-The desktop app and Steam panel use the same installed Lua files, per-app version pins and settings. Steam still checks account access for downloads. For troubleshooting only, run `luatools-linux --doctor` or `luatools-linux --setup-overlay`. Ordinary users do not need the terminal for imports or manifest synchronization.
+- **Add game** checks available manifest providers, lets you choose a source, downloads and imports the Lua and depot manifest files, and reports progress. A saved **lua.tools sign-in** is needed for downloads. You can also import a local Lua, ZIP, or depot manifest.
+- **Versions** switches saved Lua builds; **Depots** lists installed and pinned manifests, with missing-manifest synchronization.
+- **Fixes** shows applied local fixes and lets you revert them; the online fix catalog and patch application still require the desktop app.
+- **Downloads** shows this game's manifest import/synchronization and offers Steam's own Downloads view.
 
-The Linux **Mode** page now also offers opt-in **slsteam-moon v3.0** with SHA-256 verified download and current Steam hook pattern verification. Existing SteamFlipper installations are left unchanged rather than overwritten. The Mode installer and actual game launches still need end-to-end Steam testing.
+Steam remains responsible for account access, game installation and launching. The desktop app and Store integration share settings, installed Lua files, depot cache and saved builds. **Their active download queues are not yet a single shared live queue**, and Library page integration is still planned; this is specifically for game Store pages. These boundaries are deliberate rather than pretending the Steam client exposes an official customization API.
 
+For diagnostics only, use `luatools-linux --doctor` or `luatools-linux --setup-overlay`. Neither command is needed for everyday imports.
 
-The repo now includes a standalone overlay process. It runs without opening the Avalonia app:
-
-```sh
-luatools-linux --overlay-service
-```
-
-On Arch, the package starts the Steam overlay automatically at desktop login. Open the app once to start it immediately after installation; Settings has a switch to turn overlay startup on or off. No `systemctl` command is needed. The current preview lists local Steam games **and imported Lua files**, even when an app has not appeared in the Steam library. Expand **Game details** under a game to see its imported Lua file, the depot manifests Steam installed, Lua pins, whether the referenced manifests are in the cache, and local fix history. Search Steam by name or App ID. The panel checks local games first and shows additional Store matches as you type. Filter local games by installation, imported files, or missing manifests. Open **Game details** for Steam links, Fixes, and a copyable report. Play and Install links hand off to Steam, which checks account access. Use **Add files** for a local Lua file, depot manifest, or ZIP bundle. When a Lua file or ZIP bundle replaces an existing Lua, the overlay shows the changed app and depot IDs and manifest pins, then saves a backup before applying the confirmed replacement. Choose **Fixes** to browse and apply fixes in LuaTools. Revert a recorded fix directly under **Game details → Fix history**. Games with imported Lua automatically sync eligible manifests in the background. LuaTools restores valid local cache copies first and uses your saved lua.tools session for missing manifests that match Steam’s installed depot versions. Use **Game details** to check the result or retry, or to switch between saved Lua builds and presets. **Settings** shares the import version and DNS preferences and opens lua.tools sign-in in your browser. **Downloads** opens Steam’s native queue, where Steam handles pause and resume. The separate LuaTools download queue and fix catalog are available in the desktop app. It needs native Steam with browser debugging enabled. The desktop app remains available separately.
+The optional Linux **Mode** page offers verified slsteam-moon v3.0 integration and leaves SteamFlipper installations untouched. Game installation and launch still require a real Steam test.
 
 1. Start Steam and sign in with the account you intend to use.
 2. Start `luatools-linux` from the application menu or terminal. Use **Settings** to confirm the detected Steam directory.
