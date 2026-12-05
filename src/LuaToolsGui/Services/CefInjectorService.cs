@@ -12,6 +12,7 @@ public class CefInjectorService : IHostedService
 {
     private readonly ILogger<CefInjectorService> _log;
     private CancellationTokenSource? _cts;
+    internal bool LegacyStoreLoopStarted => _cts is not null;
     private string _luatoolsJs = "";
     private string _polyfillJs = "";
     private readonly HttpClient _http = AppHttp.Create(TimeSpan.FromSeconds(30));
