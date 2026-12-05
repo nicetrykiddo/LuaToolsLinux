@@ -154,7 +154,7 @@ test('trusted click sends source lookup for this app, not another app', () => {
   f.evaluate();
   const control = f.document.getElementById('luatools-store-controls');
   findButton(control.shadow, 'Add with LuaTools').click();
-  findButton(control.shadow, 'Find available sources').click();
+  // Source discovery starts with the primary Add action, without another prompt.
   const next = f.evaluate();
   assert.equal(next.action, 'lookup-sources');
   assert.equal(next.appId, 1888660);
