@@ -307,3 +307,39 @@ test('active native install disables duplicate STM requests and reports status i
   assert.ok(children(root.shadow).some(node =>
     node.textContent==='Preparing depots with STM…'));
 });
+
+test('collapsed Store shows final native status instead of the stale click acknowledgement', () => {
+  const game = { AppId:1888660, Name:'Mini Pipes', LuaImported:true,
+    SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false };
+  const f = fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/',
+    [game], [], [], [], true, []);
+  f.evaluate();
+  const root = f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Install via STM').click();
+  f.evaluate();
+  f.context.luatoolsShowStatus('STM is preparing the native Steam download. See Downloads for status.');
+  const native = { AppId:1888660, Phase:'staged',Busy:false,
+    Message:'Steam did not start the download; check native integration.' };
+  f.evaluate([game],[],[],[],true,[native]);
+  const texts = children(root.shadow).map(node => node.textContent);
+  assert.ok(texts.includes(native.Message));
+  assert.ok(!texts.includes('STM is preparing the native Steam download. See Downloads for status.'));
+  assert.ok(findButton(root.shadow,'Installation details'));
+  findButton(root.shadow,'Installation details').click();
+  assert.ok(children(root.shadow).some(node=>node.textContent===native.Message));
+});
+
+test('native install in progress is visible and its action cannot be pressed twice', () => {
+  const game = { AppId:1888660, Name:'Mini Pipes', LuaImported:true,
+    SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false };
+  const native = {AppId:1888660,Phase:'running',Busy:true,Message:'Checking the Steam session…'};
+  const f = fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/',
+    [game],[],[],[],true,[native]);
+  f.evaluate();
+  const root = f.document.getElementById('luatools-store-controls');
+  const control = findButton(root.shadow,'Preparing with STM…');
+  assert.ok(control);
+  assert.equal(control.disabled,true);
+  assert.ok(findButton(root.shadow,'Installation progress'));
+  assert.ok(children(root.shadow).some(node=>node.textContent===native.Message));
+});
