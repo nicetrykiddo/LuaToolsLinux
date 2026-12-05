@@ -380,6 +380,10 @@
         actionHandlers['expand-add'] = () => {
           state.expanded = true;
           state.tab = 'add';
+          if (!add) {
+            enqueue('lookup-sources');
+            state.message = 'Checking available sources…';
+          }
           render(true);
         };
       } else {
@@ -452,6 +456,10 @@
     if (globalThis.luatoolsStoreNative?.root !== root) return;
     state.message = message ?? '';
     state.replacement = review ?? null;
+    if (review) {
+      state.tab = 'add';
+      state.expanded = true;
+    }
     render(true);
   };
   render();
