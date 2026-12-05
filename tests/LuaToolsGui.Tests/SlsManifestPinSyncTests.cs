@@ -59,6 +59,28 @@ public sealed class SlsManifestPinSyncTests
     }
 
     [Fact]
+    public async Task SimultaneousGamePinUpdatesDoNotEraseEachOther()
+    {
+        string folder = Directory.CreateTempSubdirectory("sls-pin-race-").FullName;
+        string file = Path.Combine(folder, "config.yaml");
+        try
+        {
+            File.WriteAllText(file, "Notifications: yes\nManifestPins:\nAutoUpdateApps: yes\n");
+            await Task.WhenAll(Enumerable.Range(1, 12).Select(i => Task.Run(() =>
+                SlsManifestPinSync.UpdateConfig(file, 2406700 + i,
+                    new Dictionary<long, ulong> { [2406800 + i] = (ulong)(100 + i) }))));
+            string text = File.ReadAllText(file);
+            for (int i = 1; i <= 12; i++)
+            {
+                Assert.Contains($"  {2406700 + i}:\n", text);
+                Assert.Contains($"      {2406800 + i}: \"{100 + i}\"", text);
+            }
+            Assert.Contains("AutoUpdateApps: yes", text);
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    [Fact]
     public void InvalidAppIdCannotMutateConfig()
     {
         string folder = Directory.CreateTempSubdirectory("sls-pins-").FullName;
