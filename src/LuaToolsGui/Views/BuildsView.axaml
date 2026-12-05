@@ -501,6 +501,38 @@
                                     IsEnabled="{Binding CanDelete}"
                                     ToolTip.Tip="{x:Static res:Strings.Builds_Delete_ActiveTip}" />
                             </UniformGrid>
+
+                            <Expander Header="Recent Steam builds" Margin="0,12,0,0" IsExpanded="False">
+                                <StackPanel Spacing="7" Margin="4,8,4,4">
+                                    <TextBlock Text="{Binding HistoryMessage}"
+                                               TextWrapping="Wrap" FontSize="11" Foreground="#9ca3af" />
+                                    <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto">
+                                        <ItemsControl ItemsSource="{Binding HistoricalBuilds}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel LastChildFill="True" Margin="0,2,0,4">
+                                                        <Button DockPanel.Dock="Right"
+                                                                Content="Details"
+                                                                Command="{Binding DataContext.OpenHistoryBuildCommand, ElementName=Root}"
+                                                                CommandParameter="{Binding}"
+                                                                Padding="7,3" />
+                                                        <TextBlock Text="{Binding Description}"
+                                                                   VerticalAlignment="Center"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   Margin="0,0,8,0" FontSize="11" />
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button Content="Refresh" Command="{Binding LoadBuildHistoryCommand}"
+                                                IsEnabled="{Binding HistoryLoading, Converter={StaticResource InverseBoolToVis}}" />
+                                        <Button Content="Full build history"
+                                                Command="{Binding OpenFullBuildHistoryCommand}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Expander>
                         </StackPanel>
                     </Border>
 
