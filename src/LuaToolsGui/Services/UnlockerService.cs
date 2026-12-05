@@ -17,6 +17,117 @@ namespace LuaToolsGui.Services;
 /// </summary>
 public class UnlockerService(SteamService steam, SettingsService settings, CacheService cache, GithubProxy gh)
 {
+
+    // An explicit Mode-page choice. A background overlay must never install a Steam module.
+    private const string SlsVersion = "v3.0";
+    private const string SlsArchiveHash = "f65d3798576d9b21b5516ca1827a846b0b80227aa911470ee2a675b218ef707c";
+    private const string SlsModuleHash = "903ce441bb2da5b73f9fa610e55202be3d4251ebc6ae22a3242f58117f6d2946";
+    private static string SlsRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        ".local", "share", "SLSsteam");
+    private static bool SlsInstalled => File.Exists(Path.Combine(SlsRoot, "path", "steam")) &&
+        File.Exists(Path.Combine(SlsRoot, "SLSsteam.so"));
+
+    private static bool SlsCurrent(string root)
+    {
+        string module = Path.Combine(SlsRoot, "SLSsteam.so");
+        string client = Path.Combine(root, "steamrt64", "steamclient.so");
+        return File.Exists(module) && AssetHash.OfFile(module) == SlsModuleHash &&
+            File.Exists(client) && File.Exists(Path.Combine(
+                Path.GetDirectoryName(SlsManifestPinSync.ConfigPath)!, "patterns", "steamclient",
+                AssetHash.OfFile(client) + ".toml"));
+    }
+
+    private void SyncSlsSettings()
+    {
+        SlsManifestPinSync.SetAutoUpdate(settings.AutoUpdateApps);
+        if (steam.StPlugInDir is { } plugDir)
+            foreach (var (appId, luaPath) in LuaInstaller.EnumerateInstalled(plugDir))
+                SlsManifestPinSync.Sync(appId, luaPath);
+    }
+
+    private async Task<ModeInstallResult> InstallSlsAsync(CancellationToken ct)
+    {
+        if (steam.EffectivePath is not { } root || !steam.IsValid)
+            return ModeInstallResult.Fail(Resources.Strings.Err_SteamNotFound);
+        if (!File.Exists(Path.Combine(root, "steamrt64", "steam")))
+            return ModeInstallResult.Fail("Steam's 64-bit client is missing. Update Steam first.");
+        if (SlsInstalled && SlsCurrent(root))
+        {
+            try { SyncSlsSettings(); return ModeInstallResult.Ok(); }
+            catch (Exception ex) { return ModeInstallResult.Fail(ex.Message); }
+        }
+        // Existing SteamFlipper installs alter a 32-bit Steam library. Never overwrite that
+        // module from an unrelated installer or delete the user's own backup.
+        if (SteamFlipperInstalled(root))
+            return ModeInstallResult.Fail("SteamFlipper is installed. Switch it off before installing slsteam-moon.");
+
+        string work = Path.Combine(Path.GetTempPath(), "luatools-sls-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        try
+        {
+            using var response = await gh.SendAsync(
+                $"https://api.github.com/repos/swwayps/slsteam-moon/releases/tags/{SlsVersion}", ct);
+            if (response is null || !response.IsSuccessStatusCode)
+                return ModeInstallResult.Fail("Could not fetch the verified slsteam-moon release.");
+            var release = JsonSerializer.Deserialize<GithubRelease>(
+                await response.Content.ReadAsStringAsync(ct), JsonOpts);
+            var asset = release?.Assets.FirstOrDefault(a => a.Name == "slsteam-moon-linux-3.0-lumen.zip");
+            if (asset is null) return ModeInstallResult.Fail("The required slsteam-moon archive is missing.");
+            string zip = Path.Combine(work, "bundle.zip");
+            await gh.DownloadAsync(asset.DownloadUrl, zip, null, ct);
+            if (AssetHash.OfFile(zip) != SlsArchiveHash)
+                return ModeInstallResult.Fail("slsteam-moon archive SHA-256 verification failed.");
+
+            string extracted = Path.Combine(work, "extracted");
+            ZipFile.ExtractToDirectory(zip, extracted);
+            string setup = Directory.EnumerateFiles(extracted, "setup.sh", SearchOption.AllDirectories)
+                .FirstOrDefault() ?? "";
+            if (setup.Length == 0) return ModeInstallResult.Fail("The Linux integration setup script is missing.");
+            string payload = Path.Combine(Path.GetDirectoryName(setup)!, "bin", "SLSsteam.so");
+            if (!File.Exists(payload) || AssetHash.OfFile(payload) != SlsModuleHash)
+                return ModeInstallResult.Fail("slsteam-moon module SHA-256 verification failed.");
+
+            string config = SlsManifestPinSync.ConfigPath;
+            string configDir = Path.GetDirectoryName(config)!;
+            Directory.CreateDirectory(configDir);
+            if (!File.Exists(config))
+            {
+                string templatePath = Path.Combine(Path.GetDirectoryName(setup)!, "res", "config.yaml");
+                if (!File.Exists(templatePath))
+                    return ModeInstallResult.Fail("The slsteam-moon configuration template is missing.");
+                // Do not automatically enable telemetry/donation requests on a new install.
+                File.WriteAllText(config, File.ReadAllText(templatePath).Replace(
+                    "  Enabled: yes" + Environment.NewLine, "  Enabled: no" + Environment.NewLine));
+            }
+            var install = new ProcessStartInfo("bash")
+            {
+                UseShellExecute = false,
+                WorkingDirectory = Path.GetDirectoryName(setup)!,
+            };
+            install.ArgumentList.Add(setup);
+            install.ArgumentList.Add("install");
+            install.Environment["SLSM_SUDO_DENIED"] = "1";
+            var (code, error) = await RunLinuxInstallerStepAsync(install, ct);
+            if (code != 0) return ModeInstallResult.Fail("slsteam-moon setup failed: " + error);
+            SyncSlsSettings();
+            string refresher = Path.Combine(SlsRoot, "pattern-refresh");
+            if (!File.Exists(refresher))
+                return ModeInstallResult.Fail("slsteam-moon pattern refresher is missing.");
+            var refresh = new ProcessStartInfo(refresher) { UseShellExecute = false };
+            refresh.ArgumentList.Add("--steam-root");
+            refresh.ArgumentList.Add(root);
+            refresh.ArgumentList.Add("--config-root");
+            refresh.ArgumentList.Add(configDir);
+            var (refreshCode, refreshError) = await RunLinuxInstallerStepAsync(refresh, ct);
+            if (refreshCode != 0 || !SlsCurrent(root))
+                return ModeInstallResult.Fail("The installed Steam client hook could not be verified: " + refreshError);
+            return ModeInstallResult.Ok();
+        }
+        catch (OperationCanceledException) { return ModeInstallResult.Fail(Resources.Strings.Err_Cancelled); }
+        catch (Exception ex) { return ModeInstallResult.Fail(ex.Message); }
+        finally { try { Directory.Delete(work, recursive: true); } catch { } }
+    }
+
     private static string SteamFlipperModulePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
         ".local", "lib", "steamflipper", "32", "SteamFlipper.so");
@@ -108,6 +219,9 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
     public IReadOnlyList<ModeDefinition> Modes { get; } = OperatingSystem.IsLinux()
         ?
     [
+        new(UnlockerMode.SlsSteam, "slsteam-moon",
+            "Native 64-bit Steam integration for managed Lua files and depot manifests.",
+            ModeKind.Manual, "swwayps", "slsteam-moon", SlsVersion, [], null),
         new(UnlockerMode.SteamFlipper, "SteamFlipper",
             "Native Linux Steam integration for Lua apps, depot manifests, and depot keys.",
             ModeKind.Manual, "IPedrax", "SteamFlipper", null, [], null),
@@ -151,8 +265,9 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
     private ModeDefinition Def(UnlockerMode mode) => Modes.First(m => m.Mode == mode);
 
     /// <summary>The currently-active mode (the last one installed/selected), or null if none yet.</summary>
-    public UnlockerMode? SelectedMode =>
-        Enum.TryParse(settings.SelectedMode, out UnlockerMode m) && Modes.Any(d => d.Mode == m) ? m : null;
+    public UnlockerMode? SelectedMode => OperatingSystem.IsLinux() && SlsInstalled
+        ? UnlockerMode.SlsSteam
+        : Enum.TryParse(settings.SelectedMode, out UnlockerMode m) && Modes.Any(d => d.Mode == m) ? m : null;
 
     /// <summary>Short display name of the active mode for status UI; null if none selected/detected yet.</summary>
     public string? SelectedModeDisplayName =>
@@ -186,6 +301,14 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
     /// Cached briefly unless <paramref name="forceRefresh"/>.</summary>
     public async Task<ModeState> GetStateAsync(UnlockerMode mode, bool forceRefresh = false, CancellationToken ct = default)
     {
+        if (OperatingSystem.IsLinux() && mode == UnlockerMode.SlsSteam)
+        {
+            bool installed = SlsInstalled;
+            bool current = installed && steam.EffectivePath is { } root && SlsCurrent(root);
+            return new ModeState(mode, !installed ? ModeStatus.NotInstalled :
+                current ? ModeStatus.UpToDate : ModeStatus.UpdateAvailable,
+                SelectedMode == mode, SlsVersion);
+        }
         if (OperatingSystem.IsLinux() && mode == UnlockerMode.SteamFlipper)
         {
             bool installed = steam.EffectivePath is { } linuxRoot && SteamFlipperInstalled(linuxRoot);
@@ -302,6 +425,12 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
     public async Task<ModeInstallResult> InstallAsync(
         UnlockerMode mode, IProgress<double?>? progress = null, CancellationToken ct = default)
     {
+        if (OperatingSystem.IsLinux() && mode == UnlockerMode.SlsSteam)
+        {
+            var result = await InstallSlsAsync(ct);
+            if (result.Success) settings.SelectedMode = mode.ToString();
+            return result;
+        }
         if (OperatingSystem.IsLinux() && mode == UnlockerMode.SteamFlipper)
         {
             var result = await InstallSteamFlipperAsync(ct);
@@ -455,6 +584,11 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
     {
         if (OperatingSystem.IsLinux())
         {
+            if (SlsInstalled)
+            {
+                settings.SelectedMode = UnlockerMode.SlsSteam.ToString();
+                return UnlockerMode.SlsSteam;
+            }
             if (steam.EffectivePath is { } steamRoot && SteamFlipperInstalled(steamRoot))
             {
                 settings.SelectedMode = UnlockerMode.SteamFlipper.ToString();
