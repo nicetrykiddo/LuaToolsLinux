@@ -32,6 +32,8 @@
   const job = (settings.ManifestJobs ?? []).find(item => item.AppId === appId) ?? null;
   const history = (settings.BuildHistory ?? []).find(item => item.AppId === appId) ?? null;
   const access = (settings.SteamAccess ?? []).find(item => item.AppId === appId) ?? null;
+  const native = (settings.NativeInstalls ?? []).find(item => item.AppId === appId) ?? null;
+  const stmAvailable = Boolean(settings.StmAvailable);
 
   let root = existing;
   let state = globalThis.luatoolsStoreNative;
@@ -141,6 +143,11 @@
     'lookup-sources':() => { enqueue('lookup-sources'); state.message = 'Checking sources…'; render(); },
     'open-downloads':() => enqueue('open-downloads'),
     'install':() => enqueue('install'),
+    'native-install':() => {
+      enqueue('native-install');
+      state.message = 'Preparing native Steam installation…';
+      render(true);
+    },
     'play':() => enqueue('play'),
     'library':() => enqueue('library'),
     'fetch-manifests':() => enqueue('fetch-manifests'),
@@ -169,15 +176,22 @@
       else if (game.SteamInstallState !== 'NotStarted')
         button('Open Steam Library','library',controls,'primary');
       else {
-        button('Install in Steam','install',controls,'primary');
+        if (stmAvailable) {
+          button(native?.Busy ? 'Preparing with STM…' : 'Install via STM',
+            'native-install',controls,'primary').disabled = Boolean(native?.Busy);
+          button('Standard Steam install','install',controls,'subtle');
+        } else button('Install in Steam','install',controls,'primary');
         button(access?.Phase === 'checking' ? 'Checking Steam status…' : 'Check Steam status',
           'check-steam-license',controls,'subtle').disabled = access?.Phase === 'checking';
       }
+      if (native?.Message) element('p','note',native.Message,content);
       if (access?.Message)
         element('p','note',access.Message + ' This status is informational and may differ from custom Steam integrations.',content);
       if (add?.Message) element('p','note',add.Message,content);
       if (add?.Busy) element('p','note','The import is still finishing. You can check Downloads.',content);
-      element('p','note','Install uses Steam’s normal install command. Other integrations may stage additional metadata or download requests.',content);
+      element('p','note',stmAvailable
+        ? 'STM stages depots and sends a native Steam install request. A successful import does not guarantee the download started.'
+        : 'Standard Steam install may fail when extra native install metadata is required. STM integration is optional.',content);
     } else {
       element('p','', 'Get the game manifest from a source and import it into LuaTools.',content);
       const controls = element('div','buttons',null,content);
@@ -384,6 +398,10 @@
       if (job.Pending && job.Label !== 'Cancelling') button('Cancel','cancel-manifests',actions);
       if (!job.Pending) button('Remove','remove-manifests',actions);
     } else element('p','note','No active manifest sync for this game.',content);
+    if (native) {
+      row(content,'Native STM installation',native.Phase);
+      element('p','note',native.Message,content);
+    }
     if (add) {
       row(content,'Store import',add.Phase + (add.Progress !== null && add.Progress !== undefined
         ? ' (' + Math.round(add.Progress) + '%)' : ''));
@@ -417,7 +435,9 @@
     state.message = '';
   if (access && access.Phase !== 'checking' && state.message === 'Checking Steam account access…')
     state.message = '';
-  const snapshot = JSON.stringify({game,add,job,history,access,settings:{
+  if (native && state.message === 'Preparing native Steam installation…')
+    state.message = '';
+  const snapshot = JSON.stringify({game,add,job,history,access,native,stmAvailable,settings:{
     HasSavedSession:settings.HasSavedSession,SignInPending:settings.SignInPending,
   }});
   function render(force = false) {
@@ -447,8 +467,13 @@
           render(true);
         };
       } else {
-        if (game.SteamInstallState === 'NotStarted')
-          button('Install in Steam','install',quick,'primary');
+        if (game.SteamInstallState === 'NotStarted') {
+          if (stmAvailable)
+            button(native?.Busy ? 'Preparing with STM…' : 'Install via STM',
+              'native-install',quick,'primary').disabled = Boolean(native?.Busy);
+          else
+            button('Install in Steam','install',quick,'primary');
+        }
         const manageButton = button('Manage game','expand-manage',quick);
         actionHandlers['expand-manage'] = () => {
           state.expanded = true;
