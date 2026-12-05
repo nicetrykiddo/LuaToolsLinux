@@ -16,13 +16,13 @@ public partial class PluginViewModel : ObservableObject
     private readonly PluginInstallerService _installer;
     private readonly ToastService _toast;
     public string Subtitle => OperatingSystem.IsLinux()
-        ? "Add the LuaTools button to Steam store pages through Steam's browser debugging bridge."
+        ? "LuaTools now integrates into each game’s Store page. No floating popup or desktop window is required."
         : Resources.Strings.Plugin_Subtitle;
     public string LoaderLabel => OperatingSystem.IsLinux()
-        ? "Steam browser bridge"
+        ? "Built-in Store integration"
         : Resources.Strings.Plugin_Row_Loader;
     public string Footer => OperatingSystem.IsLinux()
-        ? "The frontend lives in your app data. Keep LuaTools running for its backend actions."
+        ? "Runs at login. The desktop app and Steam Store share the same game files and versions."
         : Resources.Strings.Plugin_Footer;
     public string MillenniumText => OperatingSystem.IsLinux()
         ? "Millennium detected. LuaTools can run alongside it."
