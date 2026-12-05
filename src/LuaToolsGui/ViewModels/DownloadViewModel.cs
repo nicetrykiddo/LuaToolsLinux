@@ -795,7 +795,7 @@ public partial class DownloadViewModel : ObservableObject
 
     private async Task CheckSteamIntegrationAsync(long appId)
     {
-        if (!_steam.HasSteamFlipper)
+        if (!_steam.HasSlsSteam && !_steam.HasSteamFlipper)
         {
             SetSteamIntegrationNote(appId, Resources.Strings.Add_Steam_NotInstalled, warning: true);
             return;
@@ -803,11 +803,13 @@ public partial class DownloadViewModel : ObservableObject
 
         // The file watcher may run a moment after LuaInstaller finishes writing the Lua.
         SteamFlipperHealth state = SteamFlipperHealth.ManifestPending;
-        for (int attempt = 0; attempt < 5; attempt++)
+        for (int attempt = 0; attempt < 12; attempt++)
         {
-            state = await SteamFlipperHealthProbe.CheckAsync(appId);
+            state = _steam.HasSlsSteam
+                ? await SlsSteamHealthProbe.CheckAsync(appId)
+                : await SteamFlipperHealthProbe.CheckAsync(appId);
             if (state != SteamFlipperHealth.ManifestPending) break;
-            await Task.Delay(400);
+            await Task.Delay(500);
         }
         string note = state switch
         {
