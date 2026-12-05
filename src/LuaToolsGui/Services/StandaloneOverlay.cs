@@ -271,6 +271,16 @@ internal static class StandaloneOverlay
                                 buildHistory.Load(historyRequest.AppId);
                                 continue;
                             }
+                            if (action is { Action: "clear-native-status" } clearNative)
+                            {
+                                var selected = games.FirstOrDefault(game => game.AppId == clearNative.AppId);
+                                bool cleared = selected is not null &&
+                                    StmNativeInstall.ClearStatus(clearNative.AppId);
+                                await connection.ShowStatusAsync(cleared
+                                    ? "Previous native install status cleared."
+                                    : "Could not clear install status while an install is active.", stop.Token);
+                                continue;
+                            }
                             if (action is { Action: "native-install" } native)
                             {
                                 var selected = games.FirstOrDefault(game => game.AppId == native.AppId);
