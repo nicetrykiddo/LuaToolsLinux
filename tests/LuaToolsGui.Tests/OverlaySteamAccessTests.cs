@@ -34,13 +34,13 @@ public sealed class OverlaySteamAccessTests
     }
 
     [Theory]
-    [InlineData(true, SteamFlipperHealth.Ready)]
-    [InlineData(false, SteamFlipperHealth.ManifestPending)]
-    [InlineData(null, SteamFlipperHealth.ManifestPending)]
+    [InlineData(true, "Ready")]
+    [InlineData(false, "ManifestPending")]
+    [InlineData(null, "ManifestPending")]
     public void SteamIntegrationTracksLibraryVisibilityNotSubscription(
-        bool? appearsInLibrary, SteamFlipperHealth expected)
+        bool? appearsInLibrary, string expected)
     {
-        Assert.Equal(expected, SlsSteamHealthProbe.IntegrationStatus(appearsInLibrary));
+        Assert.Equal(expected, SlsSteamHealthProbe.IntegrationStatus(appearsInLibrary).ToString());
     }
 
     [Fact]
