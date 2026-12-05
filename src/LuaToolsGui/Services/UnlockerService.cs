@@ -304,7 +304,7 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
         if (OperatingSystem.IsLinux() && mode == UnlockerMode.SlsSteam)
         {
             bool installed = SlsInstalled;
-            bool current = installed && steam.EffectivePath is { } root && SlsCurrent(root);
+            bool current = installed && steam.EffectivePath is { } slsRoot && SlsCurrent(slsRoot);
             return new ModeState(mode, !installed ? ModeStatus.NotInstalled :
                 current ? ModeStatus.UpToDate : ModeStatus.UpdateAvailable,
                 SelectedMode == mode, SlsVersion);
