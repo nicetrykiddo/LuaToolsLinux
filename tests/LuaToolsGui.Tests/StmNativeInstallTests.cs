@@ -22,6 +22,39 @@ public sealed class StmNativeInstallTests
     }
 
     [Fact]
+    public void ReportsActualBlockingSetupReasonInsteadOfGenericExitCode()
+    {
+        const string output = "Setup readiness:\n  x 1. Native Steam API unavailable\n" +
+            "       Running Steam cannot receive native install commands.\n" +
+            "  ✖ Setup incomplete; native install was not started.\n";
+        var result = StmNativeInstall.Interpret(1888660, 2, output, "");
+        Assert.Equal("failed", result.Phase);
+        Assert.Contains("Native Steam API unavailable", result.Message);
+        Assert.Contains("cannot receive native install commands", result.Message);
+        Assert.DoesNotContain("Check the STM diagnostics", result.Message);
+    }
+
+    [Fact]
+    public void RedactsSensitiveValuesInNativeFailureStatus()
+    {
+        string failure = "  ✖ Authentication failed: token=super_secret123 password:secret";
+        var result = StmNativeInstall.Interpret(1888660, 2, failure, "");
+        Assert.Equal("failed", result.Phase);
+        Assert.DoesNotContain("super_secret123", result.Message);
+        Assert.DoesNotContain("password:secret", result.Message);
+        Assert.Contains("[redacted]", result.Message);
+    }
+
+    [Fact]
+    public void RecognizesAnsiColoredSetupBlocker()
+    {
+        string output = "  \\u001b[31mx\\u001b[0m 1. Steam integration is missing\\n" +
+            "      Restart with the configured wrapper.\\n";
+        output = output.Replace("\\u001b", "\u001b").Replace("\\n", "\n");
+        Assert.Contains("Steam integration is missing", StmNativeInstall.FailureReason(output, ""));
+    }
+
+    [Fact]
     public async Task StagesExactlyInstalledLuaThroughArgumentListAndSharesStatus()
     {
         if (!OperatingSystem.IsLinux()) return;
