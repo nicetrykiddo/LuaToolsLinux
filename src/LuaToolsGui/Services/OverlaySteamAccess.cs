@@ -9,9 +9,13 @@ namespace LuaToolsGui.Services;
 internal sealed class OverlaySteamAccess(CancellationToken stop,
     Func<long, CancellationToken, Task<bool?>>? check = null)
 {
-    internal sealed record State(long AppId, string Phase, string Message)
+    internal sealed record State(long AppId, string Phase, string Message,
+        DateTimeOffset? CheckedAtUtc = null)
     {
-        public bool Allowed => Phase == "licensed";
+        // A changed Steam account invalidates stale UI checks. Steam performs its own
+        // independent license verification when an installation is actually requested.
+        public bool Allowed => Phase == "licensed" && CheckedAtUtc is { } checkedAt &&
+            DateTimeOffset.UtcNow - checkedAt < TimeSpan.FromSeconds(90);
     }
 
     private readonly ConcurrentDictionary<long, State> _entries = [];
@@ -38,7 +42,8 @@ internal sealed class OverlaySteamAccess(CancellationToken stop,
                 _entries[appId] = subscribed switch
                 {
                     true => new(appId, "licensed",
-                        "Steam reports an active subscription. You can request installation."),
+                        "Steam reports an active subscription. You can request installation.",
+                        DateTimeOffset.UtcNow),
                     false => new(appId, "unlicensed",
                         "Steam reports no active license for this app. Importing a Lua does not grant ownership."),
                     null => new(appId, "unknown",
