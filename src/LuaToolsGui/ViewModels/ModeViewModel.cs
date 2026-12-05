@@ -29,7 +29,7 @@ public partial class ModeCardViewModel(UnlockerMode mode, string title, string d
     public bool ShowActionButton => !(Mode == UnlockerMode.Custom && IsActive);
 
     /// <summary>Our own fork is the steer-here option.</summary>
-    public bool IsRecommended => Mode == (OperatingSystem.IsLinux() ? UnlockerMode.SteamFlipper : UnlockerMode.Bst);
+    public bool IsRecommended => Mode == (OperatingSystem.IsLinux() ? UnlockerMode.SlsSteam : UnlockerMode.Bst);
 
     /// <summary>OST is the nightly channel, so it carries the amber warning.</summary>
     public bool IsExperimental => !OperatingSystem.IsLinux() && Mode == UnlockerMode.Ost;
@@ -394,7 +394,7 @@ public partial class ModeViewModel : ObservableObject
             //  Steam itself, but stopping first is harmless and keeps all modes consistent.)
             bool wasRunning = SteamService.IsSteamRunning();
             bool needsRestart = mode != UnlockerMode.Custom &&
-                !(mode == UnlockerMode.SteamFlipper &&
+                !(mode == UnlockerMode.SlsSteam &&
                   (await _unlocker.GetStateAsync(mode)).Status == ModeStatus.UpToDate);
             if (needsRestart && wasRunning) await Task.Run(_steam.StopSteam);
 
