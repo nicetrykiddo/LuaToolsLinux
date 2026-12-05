@@ -113,7 +113,7 @@ public partial class OnboardingViewModel : ObservableObject
             {
                 _settings.FastFetch = true;
                 var result = await _unlocker.InstallAsync(OperatingSystem.IsLinux()
-                    ? UnlockerMode.SteamFlipper : UnlockerMode.Bst);
+                    ? UnlockerMode.SlsSteam : UnlockerMode.Bst);
                 if (!result.Success)
                     _toast.Show(Resources.Strings.Onboarding_Title, result.Error ?? "", error: true);
             }
