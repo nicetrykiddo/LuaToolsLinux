@@ -49,7 +49,10 @@
       button:disabled{opacity:.55;cursor:default}
       :where(button,select,input,summary):focus-visible{outline:2px solid #66c0f4;outline-offset:2px}
       .card{background:linear-gradient(100deg,#233b4c,#142331);
-        border:1px solid #324b5d;box-shadow:0 2px 6px #0004;padding:12px 16px}
+        border:1px solid #324b5d;box-shadow:0 2px 6px #0004;padding:9px 14px}
+      .card.expanded{padding:12px 16px}
+      .quick{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:7px}
+      .quick .btn{padding:5px 12px}
       .heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
       .brand{font-size:17px;font-weight:bold;color:#e6f5fc}
       .subtitle{font-size:12px;color:#a5c3d7}
@@ -91,7 +94,7 @@
     card.setAttribute('aria-label', 'LuaTools game controls');
     shadow.append(styles, card);
     purchase.parentElement?.insertBefore(root, purchase);
-    state = {root, shadow, card, tab:'add', previous:'',
+    state = {root, shadow, card, tab:'add', expanded:false, previous:'',
       message:'', replacement:null, appId, sourceName:'', lastSource:''};
     globalThis.luatoolsStoreNative = state;
   } else {
@@ -358,16 +361,62 @@
     HasSavedSession:settings.HasSavedSession,SignInPending:settings.SignInPending,
   }});
   function render(force = false) {
-    const key = state.tab + ':' + snapshot + ':' + state.message + ':' + (state.replacement ? JSON.stringify(state.replacement) : '');
+    const key = state.tab + ':' + state.expanded + ':' + snapshot + ':' + state.message + ':' +
+      (state.replacement ? JSON.stringify(state.replacement) : '');
     if (!force && state.previous === key) return;
     state.previous = key;
     const card = state.card;
     card.replaceChildren();
+    card.className = state.expanded ? 'card expanded' : 'card';
     const head = element('div','heading',null,card);
     const titles = element('div','',null,head);
     element('div','brand','LuaTools',titles);
-    element('div','subtitle','Steam Store integration · App ' + appId,titles);
-    element('span','status',game.LuaImported ? 'Lua imported' : 'Not imported',head);
+    if (state.expanded) element('div','subtitle','Store tools · App ' + appId,titles);
+    element('span','status',game.LuaImported ? 'Lua imported' : 'Ready to add',head);
+    if (!state.expanded) {
+      const quick = element('div','quick',null,card);
+      if (!game.LuaImported) {
+        const addButton = button('Add with LuaTools','expand-add',quick,'primary');
+        actionHandlers['expand-add'] = () => {
+          state.expanded = true;
+          state.tab = 'add';
+          render(true);
+        };
+      } else {
+        if (game.SteamInstallState === 'NotStarted')
+          button('Install in Steam','install',quick,'primary');
+        const manageButton = button('Manage game','expand-manage',quick);
+        actionHandlers['expand-manage'] = () => {
+          state.expanded = true;
+          state.tab = 'versions';
+          render(true);
+        };
+      }
+      const showTools = button('More LuaTools options','expand-options',quick,'subtle');
+      actionHandlers['expand-options'] = () => {
+        state.expanded = true;
+        state.tab = game.LuaImported ? 'depots' : 'add';
+        render(true);
+      };
+      if (job?.Pending || add?.Busy) {
+        button('Download status','expand-downloads',quick);
+        actionHandlers['expand-downloads'] = () => {
+          state.expanded = true;
+          state.tab = 'downloads';
+          render(true);
+        };
+      }
+      const note = element('div','feedback',state.message,card);
+      note.hidden = !state.message;
+      note.setAttribute('role','status');
+      return;
+    }
+    const close = element('div','buttons',null,card);
+    button('Show less','collapse',close,'subtle');
+    actionHandlers['collapse'] = () => {
+      state.expanded = false;
+      render(true);
+    };
     const tabs = element('div','tabs',null,card);
     tabs.setAttribute('role','tablist');
     for (const [id,label] of [
