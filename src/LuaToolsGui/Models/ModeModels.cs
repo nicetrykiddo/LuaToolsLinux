@@ -19,6 +19,7 @@ public enum UnlockerMode
     Bst,     // BetterSteamTools: the fork (madoiscool/BetterSteamTools)
     Custom,  // the user manages their own unlocker; the app places nothing
     SteamFlipper, // Linux native Steam module
+    SlsSteam, // Linux SteamRT64 integration
 }
 
 /// <summary>How a mode's files are delivered/installed.</summary>
