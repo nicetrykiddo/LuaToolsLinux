@@ -79,6 +79,26 @@ internal static class StmNativeInstall
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
     }
 
+    /// <summary>Dismiss only LuaTools' per-game UI status; never touch Steam files or STM registration.</summary>
+    internal static bool ClearStatus(long appId)
+    {
+        if (appId <= 0 || appId > uint.MaxValue || InFlight.ContainsKey(appId)) return false;
+        try
+        {
+            Directory.CreateDirectory(StatusRoot);
+            // Avoid deleting a record while another LuaTools process is installing.
+            using var exclusive = new FileStream(Path.Combine(StatusRoot, ".install.lock"),
+                FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            if (Read(appId)?.Busy == true) return false;
+            File.Delete(Path.Combine(StatusRoot, $"{appId}.json"));
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     internal static Status BuildStatus(long appId, string phase, string message) =>
         new(appId, phase, message, DateTimeOffset.UtcNow);
 
