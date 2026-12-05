@@ -292,15 +292,14 @@ public partial class DownloadViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanInstallWithStm))]
     private bool _stmInstallBusy;
 
-    public bool CanInstallWithStm => !StmInstallBusy && _installedAppId > 0 &&
+    public bool CanInstallWithStm => !StmInstallBusy && _installedAppId is long id && id > 0 &&
         StmNativeInstall.IsAvailable &&
-        StmNativeInstall.ImportedLuaPath(_steam, _installedAppId) is not null;
+        StmNativeInstall.ImportedLuaPath(_steam, id) is not null;
 
     [RelayCommand]
     private async Task InstallWithStmAsync()
     {
-        if (!CanInstallWithStm) return;
-        long appId = _installedAppId;
+        if (!CanInstallWithStm || _installedAppId is not long appId) return;
         StmInstallBusy = true;
         InstallStatus = "STM is staging depots and preparing the native Steam download…";
         try
