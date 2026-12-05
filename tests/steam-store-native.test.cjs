@@ -1,0 +1,180 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+
+const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'LuaToolsGui',
+  'Assets', 'store-native.js'), 'utf8');
+
+class Node {
+  constructor(tag) {
+    this.tagName = tag;
+    this.children = [];
+    this.style = {};
+    this.dataset = {};
+    this.attrs = {};
+    this.events = {};
+    this.parentElement = null;
+    this.textContent = '';
+    this.className = '';
+    this.id = '';
+    this.hidden = false;
+  }
+  append(...nodes) {
+    for (const node of nodes) {
+      if (typeof node !== 'object') continue;
+      if (node.parentElement) node.remove();
+      this.children.push(node);
+      node.parentElement = this;
+    }
+  }
+  insertBefore(node, reference) {
+    if (node.parentElement) node.remove();
+    const index = this.children.indexOf(reference);
+    if (index < 0) throw new Error('Reference node not found');
+    this.children.splice(index, 0, node);
+    node.parentElement = this;
+  }
+  remove() {
+    if (this.parentElement) {
+      const siblings = this.parentElement.children;
+      const index = siblings.indexOf(this);
+      if (index >= 0) siblings.splice(index, 1);
+    }
+    this.parentElement = null;
+  }
+  contains(target) {
+    return this === target || this.children.some(child => child.contains(target));
+  }
+  attachShadow() {
+    this.shadow = new Node('shadow');
+    return this.shadow;
+  }
+  addEventListener(type, handler) {
+    (this.events[type] ??= []).push(handler);
+  }
+  click() {
+    for (const handler of this.events.click ?? []) handler({isTrusted: true});
+  }
+  setAttribute(key, value) { this.attrs[key] = value; }
+  querySelectorAll(selector) {
+    const out = [];
+    function walk(node) {
+      for (const child of node.children) {
+        if (selector === '[role=tab]' && child.attrs.role === 'tab') out.push(child);
+        else if (selector === '.feedback' && child.className.includes('feedback')) out.push(child);
+        walk(child);
+      }
+    }
+    walk(this);
+    return out;
+  }
+  querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
+  replaceChildren(...nodes) {
+    for (const child of this.children) child.parentElement = null;
+    this.children = [];
+    this.append(...nodes);
+  }
+  get nextSibling() {
+    if (!this.parentElement) return null;
+    return this.parentElement.children[this.parentElement.children.indexOf(this) + 1] ?? null;
+  }
+  focus() {}
+}
+
+function fixture(url, games = [], storeAdds = []) {
+  const body = new Node('body');
+  const product = new Node('div');
+  body.append(product);
+  const purchase = new Node('div');
+  purchase.id = 'game_area_purchase';
+  product.append(purchase);
+  const title = new Node('div');
+  title.className = 'apphub_AppName';
+  title.textContent = 'Mini Pipes';
+  product.append(title);
+  const find = (root, id) => root.id === id ? root :
+    root.children.map(child => find(child, id)).find(Boolean) ?? null;
+  const document = {
+    body,
+    createElement: tag => new Node(tag),
+    getElementById: id => find(body,id),
+    querySelector: selector => {
+      if (selector === '#game_area_purchase') return purchase;
+      if (selector === '.apphub_AppName') return title;
+      return null;
+    },
+  };
+  const context = vm.createContext({
+    location: new URL(url),
+    document,
+    confirm: () => true,
+  });
+  function evaluate(updatedGames = games, updatedAdds = storeAdds) {
+    const js = source.replace('__LUATOOLS_GAMES_JSON__', JSON.stringify(updatedGames))
+      .replace('__LUATOOLS_SETTINGS_JSON__', JSON.stringify({
+        HasSavedSession: false, SignInPending: false, StoreAdds: updatedAdds,
+        ManifestJobs: [],
+      }));
+    return vm.runInContext(js, context);
+  }
+  return {context, document, product, purchase, evaluate};
+}
+function children(node) {
+  return node.children.flatMap(child => [child,...children(child)]);
+}
+function findButton(shadow,label) {
+  return children(shadow).find(node => node.tagName === 'button' &&
+    node.textContent === label);
+}
+test('adds native controls before the Steam purchase block only on game pages', () => {
+  const f = fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/');
+  f.evaluate();
+  const control = f.document.getElementById('luatools-store-controls');
+  assert.ok(control);
+  assert.equal(control.nextSibling, f.purchase);
+  assert.equal(children(control.shadow).filter(node => node.tagName === 'button'
+    && node.textContent === 'LuaTools').length, 0);
+  assert.ok(findButton(control.shadow, 'Find available sources'));
+  assert.equal(children(control.shadow).filter(node => node.attrs.role === 'tab').length,6);
+  f.evaluate();
+  assert.equal(f.product.children.filter(node => node.id === 'luatools-store-controls').length,1);
+});
+test('does not inject a floating app into search pages', () => {
+  const f = fixture('https://store.steampowered.com/search/?term=game');
+  assert.equal(f.evaluate(), null);
+  assert.equal(f.document.getElementById('luatools-store-controls'),null);
+});
+test('trusted click sends source lookup for this app, not another app', () => {
+  const f = fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/');
+  f.evaluate();
+  const control = f.document.getElementById('luatools-store-controls');
+  findButton(control.shadow, 'Find available sources').click();
+  const next = f.evaluate();
+  assert.equal(next.action, 'lookup-sources');
+  assert.equal(next.appId, 1888660);
+});
+test('a previously imported game offers Steam install without replacing purchases', () => {
+  const f = fixture('https://store.steampowered.com/app/2406770/Bodycam/');
+  f.evaluate([{
+    AppId:2406770,Name:'Bodycam',LuaImported:true,SteamInstallState:'NotStarted',
+    Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false,
+  }]);
+  const control = f.document.getElementById('luatools-store-controls');
+  assert.ok(findButton(control.shadow,'Install in Steam'));
+  assert.ok(f.product.contains(f.purchase));
+  assert.ok(f.product.contains(control));
+});
+test('source buttons use checked server availability before queuing a download', () => {
+  const f = fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/');
+  const sources=[{AppId:1888660,Phase:'ready',Message:'Select a source.',Busy:false,
+    Sources:[{Name:'source-one',Label:'Source One'}]}];
+  f.evaluate([],sources);
+  const control=f.document.getElementById('luatools-store-controls');
+  findButton(control.shadow,'Add to LuaTools').click();
+  const action=f.evaluate([],sources);
+  assert.equal(action.action,'download-from-source');
+  assert.equal(action.appId,1888660);
+  assert.equal(action.sourceName,'source-one');
+});
