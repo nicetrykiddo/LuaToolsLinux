@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -18,6 +19,7 @@ internal static class StmNativeInstall
         public bool Busy => Phase is "preparing" or "running";
     }
 
+    private static readonly ConcurrentDictionary<long, byte> InFlight = [];
     private static string StatusRoot => Path.Combine(AppPaths.DataDir, "native-installs");
 
     internal static string? FindExecutable()
@@ -51,7 +53,9 @@ internal static class StmNativeInstall
             var result = JsonSerializer.Deserialize<Status>(File.ReadAllText(path));
             if (result?.AppId != appId || DateTimeOffset.UtcNow - result.UpdatedUtc > TimeSpan.FromDays(7))
                 return null;
-            return result;
+            return result.Busy && DateTimeOffset.UtcNow - result.UpdatedUtc > TimeSpan.FromMinutes(6)
+                ? result with { Phase = "failed", Message = "Previous native installer stopped unexpectedly." }
+                : result;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -96,8 +100,18 @@ internal static class StmNativeInstall
     {
         if (!IsAvailable || ImportedLuaPath(steam, appId) is null || stopping.IsCancellationRequested)
             return false;
-        if (Read(appId)?.Busy == true) return false;
-        _ = Task.Run(() => RunAsync(appId, steam, stopping), CancellationToken.None);
+        if (Read(appId)?.Busy == true || !InFlight.TryAdd(appId, 0)) return false;
+        try { Save(BuildStatus(appId, "preparing", "Starting STM native install…")); }
+        catch
+        {
+            InFlight.TryRemove(appId, out _);
+            return false;
+        }
+        _ = Task.Run(async () =>
+        {
+            try { await RunAsync(appId, steam, stopping); }
+            finally { InFlight.TryRemove(appId, out _); }
+        }, CancellationToken.None);
         return true;
     }
 
