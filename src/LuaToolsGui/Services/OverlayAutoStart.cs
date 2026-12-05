@@ -21,6 +21,8 @@ internal static class OverlayAutoStart
     internal static bool IsEnabled(string? configRoot = null, string? packageEntry = null) =>
         File.Exists(packageEntry ?? PackageEntry) && !IsDisabled(configRoot);
 
+    internal static bool IsPackaged => File.Exists(PackageEntry);
+
     internal static void SetEnabled(bool enabled, string? configRoot = null, string? packageEntry = null)
     {
         string path = UserEntry(configRoot ?? AppPaths.ConfigRoot);
@@ -42,15 +44,22 @@ internal static class OverlayAutoStart
         if (!OperatingSystem.IsLinux() || !IsEnabled()) return;
         string? exe = File.Exists("/usr/bin/luatools-linux")
             ? "/usr/bin/luatools-linux" : Environment.ProcessPath;
-        if (exe is null) return;
+        Start(exe);
+    }
+
+    /// <summary>Start only the headless overlay, never the Avalonia desktop window.</summary>
+    internal static bool Start(string? exe)
+    {
+        if (exe is null) return false;
         try
         {
             var start = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true };
             if (Path.GetFileName(exe) == "dotnet")
                 start.ArgumentList.Add(typeof(Program).Assembly.Location);
             start.ArgumentList.Add("--overlay-service");
-            Process.Start(start)?.Dispose();
+            using var process = Process.Start(start);
+            return process is not null;
         }
-        catch { /* the next login autostart still works; doctor reports browser readiness */ }
+        catch { return false; }
     }
 }
