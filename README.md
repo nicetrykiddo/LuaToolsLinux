@@ -27,6 +27,15 @@ The development build requires the .NET 8 SDK. To build the depot helper as well
 
 ### Steam overlay preview
 
+First-time setup on Linux (no desktop app needed):
+
+```sh
+luatools-linux --setup-overlay
+```
+
+This enables Steam Store browser integration, starts the standalone overlay service, and enables login autostart when the Arch package is installed. Restart Steam if prompted, then open the **Store** page and click **LuaTools** at the bottom-right. This is a Store-page panel, **not** the Shift+Tab in-game overlay. Run `luatools-linux --doctor` to diagnose a missing button. Steam downloads and game launch still require valid account access.
+
+
 The repo now includes a standalone overlay process. It runs without opening the Avalonia app:
 
 ```sh
