@@ -127,14 +127,40 @@ public class SteamService(SettingsService settings, IPlatformService platform)
         {
             try
             {
-                var launcher = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                // A running Steam session must never be killed unexpectedly by STM's
+                // launcher. RestartSteam() is the deliberate stop-then-start operation.
+                if (IsSteamRunning()) return true;
+                var slsLauncher = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                     ".local", "share", "SLSsteam", "path", "steam");
-                using var started = Process.Start(new ProcessStartInfo(launcher) { UseShellExecute = false });
-                return started is not null;
+                var launch = BuildNativeLauncher(StmNativeInstall.FindExecutable(), slsLauncher);
+                using var started = Process.Start(launch);
+                if (started is null) return false;
+                // STM starts its hook-aware wrapper in the background and exits.
+                // Detect a quick failure instead of treating any spawned PID as success.
+                if (started.WaitForExit(8000)) return started.ExitCode == 0;
+                return true;
             }
             catch { return false; }
         }
         return platform.StartSteam(path);
+    }
+
+    /// <summary>
+    /// Keep the user's existing native Steam integration intact. When installed, STM's
+    /// launch command wraps the SLSsteam launcher and loads the required session hooks.
+    /// Running the SLSsteam launcher directly bypasses that extra initialization.
+    /// </summary>
+    internal static ProcessStartInfo BuildNativeLauncher(string? stmExecutable, string slsLauncher)
+    {
+        var configured = !string.IsNullOrWhiteSpace(stmExecutable);
+        var start = new ProcessStartInfo(configured ? stmExecutable! : slsLauncher)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        if (configured) start.ArgumentList.Add("launch");
+        return start;
     }
 
     public bool RestartSteam()
