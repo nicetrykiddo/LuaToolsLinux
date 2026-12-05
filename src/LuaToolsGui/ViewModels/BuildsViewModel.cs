@@ -269,6 +269,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
         DepotSearchText = "";
         RefreshVariants();
         _ = LoadDepotsAsync();
+        _ = LoadBuildHistoryAsync();
     }
 
     /// <summary>In-flight load, so concurrent callers JOIN it instead of racing past an empty list.</summary>
@@ -488,6 +489,50 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     public bool CanRename => SelectedVariant is not null;
 
     [ObservableProperty] private string? _latestBuildLabel;
+
+    // The same read-only build history source powers Steam Store → Versions.
+    // A Build ID does not identify a downloadable depot manifest.
+    private readonly SteamBuildHistory _buildHistory = new();
+    private long _buildHistoryRequest;
+    public ObservableCollection<SteamBuildHistory.Build> HistoricalBuilds { get; } = [];
+    [ObservableProperty] private string _historyMessage =
+        "Recent build records from SteamDB. Build IDs are not depot manifest IDs.";
+    [ObservableProperty] private bool _historyLoading;
+
+    [RelayCommand]
+    private async Task LoadBuildHistoryAsync()
+    {
+        long request = Interlocked.Increment(ref _buildHistoryRequest);
+        var appId = ActiveGame?.AppId;
+        HistoricalBuilds.Clear();
+        if (appId is null) return;
+        HistoryLoading = true;
+        HistoryMessage = "Loading recent SteamDB build records…";
+        var history = await _buildHistory.GetAsync(appId.Value);
+        if (request != Interlocked.Read(ref _buildHistoryRequest) || ActiveGame?.AppId != appId)
+            return;
+        OnUi(() =>
+        {
+            HistoricalBuilds.Clear();
+            foreach (var build in history.Builds) HistoricalBuilds.Add(build);
+            HistoryMessage = history.Error ??
+                "Recent SteamDB records (RSS may omit older builds). Build IDs are not depot manifests.";
+            HistoryLoading = false;
+        });
+    }
+
+    [RelayCommand]
+    private void OpenFullBuildHistory()
+    {
+        if (ActiveGame is { } game)
+            SteamService.OpenUrl(SteamBuildHistory.HistoryUrl(game.AppId));
+    }
+
+    [RelayCommand]
+    private static void OpenHistoryBuild(SteamBuildHistory.Build? build)
+    {
+        if (build is not null) SteamService.OpenUrl(build.Url);
+    }
 
     /// <summary>
     /// Re-entrancy guard. The capture calls below raise <see cref="LuaVault.VaultChanged"/>, whose handler
