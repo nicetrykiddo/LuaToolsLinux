@@ -42,7 +42,10 @@ internal static class SlsManifestPinSync
         UpdateConfig(ConfigPath, appId, pins);
     }
 
-    internal static void UpdateConfig(string config, long appId, IReadOnlyDictionary<long, ulong> pins)
+    internal static void UpdateConfig(string config, long appId, IReadOnlyDictionary<long, ulong> pins) =>
+        WithConfigLock(() => UpdateConfigCore(config, appId, pins));
+
+    private static void UpdateConfigCore(string config, long appId, IReadOnlyDictionary<long, ulong> pins)
     {
         if (appId <= 0 || appId > uint.MaxValue) throw new ArgumentOutOfRangeException(nameof(appId));
         var lines = File.ReadAllLines(config).ToList();
@@ -75,7 +78,9 @@ internal static class SlsManifestPinSync
         WriteConfig(config, lines);
     }
 
-    internal static void SetAutoUpdate(bool enabled)
+    internal static void SetAutoUpdate(bool enabled) => WithConfigLock(() => SetAutoUpdateCore(enabled));
+
+    private static void SetAutoUpdateCore(bool enabled)
     {
         string config = ConfigPath;
         if (!File.Exists(config)) throw new IOException("slsteam-moon config.yaml is missing.");
@@ -85,6 +90,22 @@ internal static class SlsManifestPinSync
         if (index >= 0) lines[index] = value;
         else lines.Add(value);
         WriteConfig(config, lines);
+    }
+
+    // Two independent LuaTools interfaces can write the same YAML file. Serialize the
+    // complete read/modify/write operation across processes so a concurrent edit isn't lost.
+    private static void WithConfigLock(Action write)
+    {
+        using var gate = new Mutex(false, "LuaToolsGui.SlsConfig");
+        bool acquired = false;
+        try
+        {
+            try { acquired = gate.WaitOne(TimeSpan.FromSeconds(10)); }
+            catch (AbandonedMutexException) { acquired = true; }
+            if (!acquired) throw new IOException("slsteam-moon configuration is busy. Retry the action.");
+            write();
+        }
+        finally { if (acquired) gate.ReleaseMutex(); }
     }
 
     private static void WriteConfig(string config, IReadOnlyCollection<string> lines)
