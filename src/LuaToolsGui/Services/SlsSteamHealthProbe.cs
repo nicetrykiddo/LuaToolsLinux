@@ -19,15 +19,16 @@ internal static class SlsSteamHealthProbe
         try
         {
             var (_, visible) = await ProbeAsync(appId, ct);
-            // Integration health means Steam sees the imported app in its library,
-            // not that its standard subscription query reports ownership. Install
-            // providers such as STM may prepare the install request separately.
-            return visible == true
-                ? SteamFlipperHealth.Ready : SteamFlipperHealth.ManifestPending;
+            return IntegrationStatus(visible);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch { return SteamFlipperHealth.InjectionFailed; }
     }
+
+    // A game present in Steam's Library is an integration success even when Steam's
+    // regular subscription probe disagrees with a custom installer.
+    internal static SteamFlipperHealth IntegrationStatus(bool? visible) =>
+        visible == true ? SteamFlipperHealth.Ready : SteamFlipperHealth.ManifestPending;
 
     /// <summary>
     /// true = Steam reports an active subscription, false = Steam explicitly denied it,
