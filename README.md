@@ -30,7 +30,7 @@ The development build requires the .NET 8 SDK. To build the depot helper as well
 On Arch, the installed background service integrates LuaTools **into each game's Steam Store page**, immediately above its purchase section. There is no floating LuaTools window or extra terminal setup. Open **Steam → Store → any game's page** and look for the LuaTools controls alongside Steam's purchase actions. A running Steam session may need one restart after installing the package.
 
 - **Add game** checks available manifest providers, lets you choose a source, downloads and imports the Lua and depot manifest files, and reports progress. A saved **lua.tools sign-in** is needed for downloads. You can also import a local Lua, ZIP, or depot manifest.
-- **Versions** switches saved Lua builds; **Depots** lists installed and pinned manifests, with missing-manifest synchronization.
+- **Versions** switches saved Lua builds and shows recent dated build IDs from SteamDB's read-only RSS; the desktop **Builds** page uses the exact same feed. Open full history when older records are absent. Build IDs alone are not depot manifest IDs, so downloading arbitrary historical builds is not yet automated. **Depots** lists installed and pinned manifests, with missing-manifest synchronization.
 - **Fixes** shows applied local fixes and lets you revert them; the online fix catalog and patch application still require the desktop app.
 - **Downloads** shows this game's manifest import/synchronization and offers Steam's own Downloads view.
 
