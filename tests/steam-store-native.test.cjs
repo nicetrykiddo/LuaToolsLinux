@@ -83,7 +83,8 @@ class Node {
   focus() {}
 }
 
-function fixture(url, games = [], storeAdds = [], history = [], steamAccess = []) {
+function fixture(url, games = [], storeAdds = [], history = [], steamAccess = [],
+    stmAvailable = false, nativeInstalls = []) {
   const body = new Node('body');
   const product = new Node('div');
   body.append(product);
@@ -112,11 +113,12 @@ function fixture(url, games = [], storeAdds = [], history = [], steamAccess = []
     confirm: () => true,
   });
   function evaluate(updatedGames = games, updatedAdds = storeAdds, updatedHistory = history,
-    updatedAccess = steamAccess) {
+    updatedAccess = steamAccess, available = stmAvailable, installs = nativeInstalls) {
     const js = source.replace('__LUATOOLS_GAMES_JSON__', JSON.stringify(updatedGames))
       .replace('__LUATOOLS_SETTINGS_JSON__', JSON.stringify({
         HasSavedSession: false, SignInPending: false, StoreAdds: updatedAdds,
         ManifestJobs: [], BuildHistory: updatedHistory, SteamAccess: updatedAccess,
+        StmAvailable: available, NativeInstalls: installs,
       }));
     return vm.runInContext(js, context);
   }
@@ -270,4 +272,38 @@ test('source response clears stale request message and preserves failed status',
   f.evaluate([], [{AppId:1888660,Phase:'failed',Message:'Network error',Busy:false,Sources:[]}]);
   assert.equal(children(root.shadow).filter(node => node.textContent==='Checking available sources…').length,0);
   assert.ok(children(root.shadow).some(node => node.textContent==='Network error'));
+});
+
+test('STM option appears in Store when installed and submits native install per game', () => {
+  const game = { AppId:2406770, Name:'Bodycam', LuaImported:true,
+    SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false };
+  const f = fixture('https://store.steampowered.com/app/2406770/Bodycam/',
+    [game], [], [], [], true, []);
+  f.evaluate();
+  const root = f.document.getElementById('luatools-store-controls');
+  assert.ok(findButton(root.shadow, 'Install via STM'));
+  findButton(root.shadow, 'Install via STM').click();
+  const request = f.evaluate();
+  assert.equal(request.action, 'native-install');
+  assert.equal(request.appId, 2406770);
+});
+
+test('active native install disables duplicate STM requests and reports status in Downloads', () => {
+  const game = { AppId:2406770, Name:'Bodycam', LuaImported:true,
+    SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false };
+  const native = { AppId:2406770, Phase:'running',Busy:true,
+    Message:'Preparing depots with STM…' };
+  const f = fixture('https://store.steampowered.com/app/2406770/Bodycam/',
+    [game], [], [], [], true, [native]);
+  f.evaluate();
+  const root = f.document.getElementById('luatools-store-controls');
+  const button = findButton(root.shadow, 'Preparing with STM…');
+  assert.ok(button);
+  assert.equal(button.disabled,true);
+  findButton(root.shadow,'Manage game').click();
+  const downloadsTab = children(root.shadow).find(node =>
+    node.attrs.role==='tab' && node.textContent==='Downloads');
+  downloadsTab.click();
+  assert.ok(children(root.shadow).some(node =>
+    node.textContent==='Preparing depots with STM…'));
 });
