@@ -136,6 +136,9 @@ test('adds native controls before the Steam purchase block only on game pages', 
   assert.equal(control.nextSibling, f.purchase);
   assert.equal(children(control.shadow).filter(node => node.tagName === 'button'
     && node.textContent === 'LuaTools').length, 0);
+  assert.ok(findButton(control.shadow, 'Add with LuaTools'));
+  assert.equal(children(control.shadow).filter(node => node.attrs.role === 'tab').length,0);
+  findButton(control.shadow, 'Add with LuaTools').click();
   assert.ok(findButton(control.shadow, 'Find available sources'));
   assert.equal(children(control.shadow).filter(node => node.attrs.role === 'tab').length,6);
   f.evaluate();
@@ -150,6 +153,7 @@ test('trusted click sends source lookup for this app, not another app', () => {
   const f = fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/');
   f.evaluate();
   const control = f.document.getElementById('luatools-store-controls');
+  findButton(control.shadow, 'Add with LuaTools').click();
   findButton(control.shadow, 'Find available sources').click();
   const next = f.evaluate();
   assert.equal(next.action, 'lookup-sources');
@@ -173,6 +177,7 @@ test('source buttons use checked server availability before queuing a download',
       {Name:'nope',Label:'Not available',CanDownload:false,Hint:'unavailable'}]}];
   f.evaluate([],sources);
   const control=f.document.getElementById('luatools-store-controls');
+  findButton(control.shadow, 'Add with LuaTools').click();
   const unavailable=findButton(control.shadow,'Unavailable');
   assert.ok(unavailable);
   assert.equal(unavailable.disabled,true);
