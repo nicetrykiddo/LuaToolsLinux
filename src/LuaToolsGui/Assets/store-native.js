@@ -27,6 +27,7 @@
   };
   const add = (settings.StoreAdds ?? []).find(item => item.AppId === appId) ?? null;
   const job = (settings.ManifestJobs ?? []).find(item => item.AppId === appId) ?? null;
+  const history = (settings.BuildHistory ?? []).find(item => item.AppId === appId) ?? null;
 
   let root = existing;
   let state = globalThis.luatoolsStoreNative;
@@ -263,7 +264,35 @@
         state.message = 'Applying saved build…';
       });
     }
-    element('p','note','Switching versions updates LuaTools and the Steam integration together.',content);
+    element('p','note','Switching saved versions updates the same Lua files in Steam and on desktop.',content);
+    const catalog = element('section','',null,content);
+    element('h3','','Recent Steam builds',catalog);
+    element('p','note','Build IDs identify releases, not depot manifest IDs. Dates are from SteamDB RSS.',catalog);
+    const commands = element('div','buttons',null,catalog);
+    button(history?.Loading ? 'Loading history…' :
+      history ? 'Refresh recent history' : 'Find older builds',
+      'load-build-history',commands).disabled = Boolean(history?.Loading);
+    actionHandlers['load-build-history'] = () => enqueue('load-build-history');
+    const complete = element('a','btn subtle','Full build history (SteamDB)',commands);
+    complete.href = 'https://steamdb.info/app/' + appId + '/patchnotes/';
+    complete.target = '_blank';
+    complete.rel = 'noopener noreferrer';
+    if (history?.Builds?.length) {
+      const records = element('div','list',null,catalog);
+      for (const item of history.Builds) {
+        const record = element('div','row',null,records);
+        const description = element('div','',null,record);
+        element('span','row-title','Build ' + item.Id,description);
+        element('small','', ' · ' + item.DateLabel,description);
+        if (item.Title) element('p','',item.Title,description);
+        const link = element('a','btn subtle','Details',record);
+        link.href = item.Url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+      }
+    } else if (history?.Message) element('p','note',history.Message,catalog);
+    if (history?.Builds?.length && history.Message)
+      element('p','note',history.Message,catalog);
   }
 
   function renderDepots(content) {
@@ -357,7 +386,7 @@
     add:renderAdd, versions:renderVersions, depots:renderDepots,
     fixes:renderFixes, downloads:renderDownloads, account:renderSettings,
   };
-  const snapshot = JSON.stringify({game,add,job,settings:{
+  const snapshot = JSON.stringify({game,add,job,history,settings:{
     HasSavedSession:settings.HasSavedSession,SignInPending:settings.SignInPending,
   }});
   function render(force = false) {
