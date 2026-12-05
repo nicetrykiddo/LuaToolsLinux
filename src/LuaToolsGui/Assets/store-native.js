@@ -166,9 +166,13 @@
         const sourceList = element('div','list',null,content);
         for (const source of add.Sources) {
           const sourceRow = element('div','row',null,sourceList);
-          element('span','row-title',source.Label,sourceRow);
-          const pick = button('Add to LuaTools','source:' + source.Name,sourceRow);
-          pick.disabled = add.Busy;
+          const provider = element('div','',null,sourceRow);
+          element('span','row-title',source.Label,provider);
+          if (!source.CanDownload && source.Hint)
+            element('small','', ' · ' + source.Hint,provider);
+          const pick = button(source.CanDownload ? 'Add to LuaTools' : 'Unavailable',
+            'source:' + source.Name,sourceRow);
+          pick.disabled = add.Busy || !source.CanDownload;
           actionHandlers['source:' + source.Name] = () => {
             state.pendingSource = source;
             render(true);
