@@ -70,12 +70,30 @@ internal static class OverlayAutoStart
         });
     }
 
+    [DllImport("libc")]
+    private static extern uint getuid();
+
+    private static bool IsOwnedByCurrentUser(string procDir)
+    {
+        try
+        {
+            string? uid = File.ReadLines(Path.Combine(procDir, "status"))
+                .FirstOrDefault(line => line.StartsWith("Uid:", StringComparison.Ordinal));
+            if (uid is null) return false;
+            string? owner = uid[4..].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+                .FirstOrDefault();
+            return uint.TryParse(owner, out var value) && value == getuid();
+        }
+        catch { return false; }
+    }
+
     private static IEnumerable<int> RunningOverlayIds()
     {
         if (!OperatingSystem.IsLinux()) yield break;
         foreach (string entry in Directory.EnumerateDirectories("/proc"))
         {
-            if (!int.TryParse(Path.GetFileName(entry), out int pid) || pid == Environment.ProcessId)
+            if (!int.TryParse(Path.GetFileName(entry), out int pid) || pid == Environment.ProcessId ||
+                !IsOwnedByCurrentUser(entry))
                 continue;
             string[] args;
             try { args = File.ReadAllText(Path.Combine(entry, "cmdline")).Split('\0',
@@ -102,27 +120,25 @@ internal static class OverlayAutoStart
     private static extern int kill(int pid, int signal);
 
     /// <summary>Send SIGTERM and allow the host to cancel downloads and dispose CEF sockets.</summary>
-    internal static void StopRunning()
+    internal static bool StopRunning()
     {
-        if (!OperatingSystem.IsLinux()) return;
+        if (!OperatingSystem.IsLinux()) return true;
         foreach (int pid in RunningOverlayIds())
         {
-            if (kill(pid, 15) != 0) continue;
+            if (kill(pid, 15) != 0) return false;
             try
             {
                 using var process = Process.GetProcessById(pid);
-                process.WaitForExit(4000);
+                if (!process.WaitForExit(4000)) return false;
             }
             catch (ArgumentException) { /* already exited */ }
             catch (InvalidOperationException) { /* already exited */ }
         }
+        return !RunningOverlayIds().Any();
     }
 
-    internal static bool Restart(string? exe)
-    {
-        StopRunning();
-        return Start(exe);
-    }
+    internal static bool Restart(string? exe) =>
+        StopRunning() && Start(exe);
 
     /// <summary>Start only the headless overlay, never the Avalonia desktop window.</summary>
     internal static bool Start(string? exe)
