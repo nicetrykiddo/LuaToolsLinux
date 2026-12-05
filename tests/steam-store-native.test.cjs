@@ -83,7 +83,7 @@ class Node {
   focus() {}
 }
 
-function fixture(url, games = [], storeAdds = []) {
+function fixture(url, games = [], storeAdds = [], history = []) {
   const body = new Node('body');
   const product = new Node('div');
   body.append(product);
@@ -111,11 +111,11 @@ function fixture(url, games = [], storeAdds = []) {
     document,
     confirm: () => true,
   });
-  function evaluate(updatedGames = games, updatedAdds = storeAdds) {
+  function evaluate(updatedGames = games, updatedAdds = storeAdds, updatedHistory = history) {
     const js = source.replace('__LUATOOLS_GAMES_JSON__', JSON.stringify(updatedGames))
       .replace('__LUATOOLS_SETTINGS_JSON__', JSON.stringify({
         HasSavedSession: false, SignInPending: false, StoreAdds: updatedAdds,
-        ManifestJobs: [],
+        ManifestJobs: [], BuildHistory: updatedHistory,
       }));
     return vm.runInContext(js, context);
   }
@@ -189,4 +189,34 @@ test('source buttons use checked server availability before queuing a download',
   assert.equal(action.action,'download-from-source');
   assert.equal(action.appId,1888660);
   assert.equal(action.sourceName,'source-one');
+});
+
+test('Steam and desktop versions use dated history without treating Build IDs as manifests', () => {
+  const game={AppId:2406770,Name:'Bodycam',LuaImported:true,
+    SteamInstallState:'Installed',SavedBuilds:[],Depots:[],Fixes:[],
+    CanFetchManifests:false};
+  const record={AppId:2406770,Loading:false,Message:'SteamDB feed may omit older builds.',
+    Builds:[{Id:'26707677',DateLabel:'2026-11-16 16:55 UTC',
+      Title:'Bodycam V0.9.1',Url:'https://steamdb.info/patchnotes/26707677/'}]};
+  const f=fixture('https://store.steampowered.com/app/2406770/Bodycam/',[game],[],[record]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Manage game').click();
+  const all=children(root.shadow);
+  assert.ok(all.some(node=>node.textContent==='Build 26707677'));
+  assert.ok(all.some(node=>node.textContent.includes('2026-11-16 16:55 UTC')));
+  assert.ok(all.some(node=>node.tagName==='a' &&
+    node.href==='https://steamdb.info/patchnotes/26707677/'));
+  assert.equal(findButton(root.shadow,'Download Build 26707677'),undefined);
+});
+test('history lookup requests only the selected Steam App ID',()=>{
+  const game={AppId:2406770,Name:'Bodycam',LuaImported:true,SteamInstallState:'Installed',
+    SavedBuilds:[],Depots:[],Fixes:[],CanFetchManifests:false};
+  const f=fixture('https://store.steampowered.com/app/2406770/Bodycam/',[game]);
+  f.evaluate();
+  findButton(f.document.getElementById('luatools-store-controls').shadow,'Manage game').click();
+  findButton(f.document.getElementById('luatools-store-controls').shadow,'Find older builds').click();
+  const action=f.evaluate();
+  assert.equal(action.action,'load-build-history');
+  assert.equal(action.appId,2406770);
 });
