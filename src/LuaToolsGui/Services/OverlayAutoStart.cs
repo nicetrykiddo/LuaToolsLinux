@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace LuaToolsGui.Services;
 
@@ -44,7 +45,82 @@ internal static class OverlayAutoStart
         if (!OperatingSystem.IsLinux() || !IsEnabled()) return;
         string? exe = File.Exists("/usr/bin/luatools-linux")
             ? "/usr/bin/luatools-linux" : Environment.ProcessPath;
-        Start(exe);
+        // After a package upgrade, a previous LuaTools host may still own the mutex
+        // and keep injecting the removed popup from its old in-memory script.
+        // Do not interrupt an up-to-date host whenever the desktop window opens.
+        if (RunningOverlayIds().Any(id => IsFromPreviousInstall(id)))
+            Restart(exe);
+        else Start(exe);
+    }
+
+    /// <summary>
+    /// Match only our own --overlay-service command line, never Steam, its renderer,
+    /// or an unrelated process. /proc is used only on Linux.
+    /// </summary>
+    internal static bool IsOverlayCommandLine(string[] args)
+    {
+        if (args.Length < 2 || !args.Contains("--overlay-service", StringComparer.Ordinal))
+            return false;
+        return args.Any(arg =>
+        {
+            string file = Path.GetFileName(arg);
+            return file is "luatools-linux" or "LuaToolsGui" or "LuaToolsGui.dll"
+                || arg.EndsWith("/LuaToolsGui.dll", StringComparison.Ordinal);
+        });
+    }
+
+    private static IEnumerable<int> RunningOverlayIds()
+    {
+        if (!OperatingSystem.IsLinux()) yield break;
+        foreach (string entry in Directory.EnumerateDirectories("/proc"))
+        {
+            if (!int.TryParse(Path.GetFileName(entry), out int pid) || pid == Environment.ProcessId)
+                continue;
+            string[] args;
+            try { args = File.ReadAllText(Path.Combine(entry, "cmdline")).Split('\0',
+                StringSplitOptions.RemoveEmptyEntries); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            if (IsOverlayCommandLine(args)) yield return pid;
+        }
+    }
+
+    private static bool IsFromPreviousInstall(int pid)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            var deployed = Path.Combine(AppContext.BaseDirectory, "LuaToolsGui.dll");
+            if (!File.Exists(deployed)) return false;
+            return process.StartTime.ToUniversalTime() <
+                File.GetLastWriteTimeUtc(deployed).AddSeconds(-2);
+        }
+        catch { return false; }
+    }
+
+    [DllImport("libc", SetLastError = true)]
+    private static extern int kill(int pid, int signal);
+
+    /// <summary>Send SIGTERM and allow the host to cancel downloads and dispose CEF sockets.</summary>
+    internal static void StopRunning()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        foreach (int pid in RunningOverlayIds())
+        {
+            if (kill(pid, 15) != 0) continue;
+            try
+            {
+                using var process = Process.GetProcessById(pid);
+                process.WaitForExit(4000);
+            }
+            catch (ArgumentException) { /* already exited */ }
+            catch (InvalidOperationException) { /* already exited */ }
+        }
+    }
+
+    internal static bool Restart(string? exe)
+    {
+        StopRunning();
+        return Start(exe);
     }
 
     /// <summary>Start only the headless overlay, never the Avalonia desktop window.</summary>
