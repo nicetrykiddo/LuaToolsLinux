@@ -267,6 +267,12 @@
                     IsVisible="{Binding IsBrowseMode, Converter={StaticResource BoolToVis}}" />
                 <Button
                     Margin="8,0,0,0"
+                    Command="{Binding NativeInstallCommand}"
+                    Content="Install via STM"
+                    ToolTip.Tip="Use your installed STM backend to stage depots and request a native Steam download."
+                    IsVisible="{Binding CanNativeInstall, Converter={StaticResource BoolToVis}}" />
+                <Button
+                    Margin="8,0,0,0"
                     Command="{Binding OpenInManageCommand}"
                     Content="{x:Static res:Strings.Nav_Manage}"
                     IsEnabled="{Binding HasSelection}" />
@@ -276,6 +282,11 @@
                     Content="{x:Static res:Strings.Manage_Refresh}" />
             </StackPanel>
         </Grid>
+
+        <TextBlock Grid.Row="0" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                   Margin="0,0,0,-11" Text="{Binding NativeInstallStatus}"
+                   Foreground="#9ca3af" FontSize="10"
+                   IsVisible="{Binding NativeInstallStatus, Converter={StaticResource NullToCollapsed}}" />
 
         <Grid Grid.Row="1" Margin="0,14,0,0">
             <Grid.ColumnDefinitions>
