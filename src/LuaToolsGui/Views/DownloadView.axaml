@@ -383,6 +383,12 @@
                             Command="{Binding RestartSteamForInstallCommand}"
                             Content="{x:Static res:Strings.Nav_RestartSteam}"
                             IsVisible="{Binding CanRestartSteamForInstall}" />
+                        <Button
+                            Margin="8,0,0,0"
+                            Command="{Binding InstallWithStmCommand}"
+                            Content="Install via STM"
+                            ToolTip.Tip="Stage the installed Lua and request a native Steam download through STM."
+                            IsVisible="{Binding CanInstallWithStm, Converter={StaticResource BoolToVis}}" />
                     </StackPanel>
                 </Grid>
             </Border>
