@@ -264,7 +264,7 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
             bool markerPresent = CdpMarkerPath is { } p && File.Exists(p);
             var installedManifest = ReadManifest();
             var newest = await FetchLatestAsync(force, ct);
-            bool busy = await IsPort8080BusyAsync();
+            bool busy = !steam.HasSlsSteam && await IsPort8080BusyAsync();
             return new PluginStatus(frontendPresent, markerPresent, markerPresent,
                 installedManifest?.Tag, newest?.TagName,
                 frontendPresent && markerPresent && newest is not null && installedManifest?.Tag != newest.TagName,
