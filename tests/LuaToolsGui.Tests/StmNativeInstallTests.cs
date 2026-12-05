@@ -84,6 +84,9 @@ public sealed class StmNativeInstallTests
             Assert.Equal(new[] { "add", lua, "--lock", "--install" }, File.ReadAllLines(outputFile));
             Assert.Equal("started", StmNativeInstall.Read(appId)?.Phase);
             Assert.Contains(StmNativeInstall.Snapshot(), x => x.AppId == appId);
+            Assert.True(StmNativeInstall.ClearStatus(appId));
+            Assert.Null(StmNativeInstall.Read(appId));
+            Assert.DoesNotContain(StmNativeInstall.Snapshot(), x => x.AppId == appId);
         }
         finally
         {
