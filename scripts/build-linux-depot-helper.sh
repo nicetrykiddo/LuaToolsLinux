@@ -9,8 +9,8 @@ if [[ -x "$destination/DepotDownloaderMod" && "${2:-}" != "--rebuild" ]]; then
   printf 'Native depot helper is already built at %s\n' "$destination/DepotDownloaderMod"
   exit 0
 fi
-if ! dotnet --list-sdks | grep -Eq '^9\.'; then
-  printf 'Building the depot helper requires the .NET 9 SDK. Install it, then rerun this script.\n' >&2
+if ! dotnet --list-sdks | awk -F. '$1 >= 9 { found=1 } END { exit !found }'; then
+  printf 'Building the depot helper requires a .NET SDK version 9 or newer. Install it, then rerun this script.\n' >&2
   exit 1
 fi
 scratch="$(mktemp -d)"
