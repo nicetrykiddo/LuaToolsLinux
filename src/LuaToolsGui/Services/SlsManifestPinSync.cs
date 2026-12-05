@@ -49,7 +49,13 @@ internal static class SlsManifestPinSync
     {
         if (appId <= 0 || appId > uint.MaxValue) throw new ArgumentOutOfRangeException(nameof(appId));
         var lines = File.ReadAllLines(config).ToList();
-        int header = lines.FindIndex(line => line.Trim() == "ManifestPins:" && !char.IsWhiteSpace(line[0]));
+        // Do not append a duplicate YAML key if a user has an inline or annotated map.
+        var matching = Enumerable.Range(0, lines.Count)
+            .Where(index => lines[index].StartsWith("ManifestPins:", StringComparison.Ordinal)).ToArray();
+        if (matching.Length > 1 ||
+            (matching.Length == 1 && lines[matching[0]].Trim() != "ManifestPins:"))
+            throw new IOException("ManifestPins must be a single top-level YAML mapping.");
+        int header = matching.Length == 1 ? matching[0] : -1;
         if (header < 0)
         {
             if (pins.Count == 0) return;
