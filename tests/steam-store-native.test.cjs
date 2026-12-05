@@ -169,9 +169,13 @@ test('a previously imported game offers Steam install without replacing purchase
 test('source buttons use checked server availability before queuing a download', () => {
   const f = fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/');
   const sources=[{AppId:1888660,Phase:'ready',Message:'Select a source.',Busy:false,
-    Sources:[{Name:'source-one',Label:'Source One'}]}];
+    Sources:[{Name:'source-one',Label:'Source One',CanDownload:true},
+      {Name:'nope',Label:'Not available',CanDownload:false,Hint:'unavailable'}]}];
   f.evaluate([],sources);
   const control=f.document.getElementById('luatools-store-controls');
+  const unavailable=findButton(control.shadow,'Unavailable');
+  assert.ok(unavailable);
+  assert.equal(unavailable.disabled,true);
   findButton(control.shadow,'Add to LuaTools').click();
   // Store confirms inside the page rather than opening a blocking browser dialog.
   assert.ok(findButton(control.shadow,'Import game'));
