@@ -274,14 +274,6 @@ internal static class StandaloneOverlay
                                 steamAccess.Check(license.AppId);
                                 continue;
                             }
-                            if (action is { Action: "install" } toInstall &&
-                                !steamAccess.IsLicensed(toInstall.AppId))
-                            {
-                                await connection.ShowStatusAsync(
-                                    "Steam access was not verified. Check your account license first.",
-                                    stop.Token);
-                                continue;
-                            }
                             if (action is { Action: "lookup-sources" } lookup)
                             {
                                 storeAdds.CheckSources(lookup.AppId);
