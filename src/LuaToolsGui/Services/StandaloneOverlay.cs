@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.WebSockets;
 using System.Text.Json;
+using System.Runtime.InteropServices;
 using LuaToolsGui.Platform;
 using LuaToolsGui.Services.Downloads;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -167,6 +168,15 @@ internal static class StandaloneOverlay
         var library = new SteamLibraryService(steam);
         var vault = new LuaVault(steam);
         using var stop = new CancellationTokenSource();
+        // SIGTERM is the documented shutdown path when an updated service replaces
+        // an earlier process. Cancel work and close CDP sockets before releasing the mutex.
+        using var termination = OperatingSystem.IsLinux()
+            ? PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
+            {
+                context.Cancel = true;
+                stop.Cancel();
+            })
+            : null;
         var storeAdds = new OverlayStoreAdd(steam, settings, stop.Token);
         var buildHistory = new OverlayBuildHistory(new SteamBuildHistory(), stop.Token);
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
