@@ -244,6 +244,12 @@
                     Foreground="#9ca3af"
                     Text="{x:Static res:Strings.Builds_Subtitle}"
                     TextWrapping="Wrap" />
+                <TextBlock Margin="0,5,0,0"
+                           Text="{Binding NativeInstallStatus}"
+                           FontSize="11"
+                           Foreground="#93c5fd"
+                           TextWrapping="Wrap"
+                           IsVisible="{Binding NativeInstallStatus, Converter={StaticResource NullToCollapsed}}" />
             </StackPanel>
             <StackPanel
                 Grid.Column="1"
@@ -282,11 +288,6 @@
                     Content="{x:Static res:Strings.Manage_Refresh}" />
             </StackPanel>
         </Grid>
-
-        <TextBlock Grid.Row="0" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                   Margin="0,0,0,-11" Text="{Binding NativeInstallStatus}"
-                   Foreground="#9ca3af" FontSize="10"
-                   IsVisible="{Binding NativeInstallStatus, Converter={StaticResource NullToCollapsed}}" />
 
         <Grid Grid.Row="1" Margin="0,14,0,0">
             <Grid.ColumnDefinitions>
