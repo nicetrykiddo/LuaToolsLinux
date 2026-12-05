@@ -31,6 +31,9 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
     internal View? ForGame(long appId) =>
         _entries.TryGetValue(appId, out var entry) ? Volatile.Read(ref entry.Current) : null;
 
+    internal View[] Snapshot() => _entries.Values
+        .Select(entry => Volatile.Read(ref entry.Current)).ToArray();
+
     internal bool CheckSources(long appId)
     {
         if (!ValidAppId(appId) || stop.IsCancellationRequested) return false;
