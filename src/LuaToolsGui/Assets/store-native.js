@@ -321,7 +321,7 @@
     HasSavedSession:settings.HasSavedSession,SignInPending:settings.SignInPending,
   }});
   function render(force = false) {
-    const key = state.tab + ':' + snapshot + ':' + (state.replacement ? JSON.stringify(state.replacement) : '');
+    const key = state.tab + ':' + snapshot + ':' + state.message + ':' + (state.replacement ? JSON.stringify(state.replacement) : '');
     if (!force && state.previous === key) return;
     state.previous = key;
     const card = state.card;
