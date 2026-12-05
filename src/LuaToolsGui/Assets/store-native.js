@@ -435,7 +435,8 @@
     state.message = '';
   if (access && access.Phase !== 'checking' && state.message === 'Checking Steam account access…')
     state.message = '';
-  if (native && state.message === 'Preparing native Steam installation…')
+  if (native && (state.message === 'Preparing native Steam installation…' ||
+      state.message === 'STM is preparing the native Steam download. See Downloads for status.'))
     state.message = '';
   const snapshot = JSON.stringify({game,add,job,history,access,native,stmAvailable,settings:{
     HasSavedSession:settings.HasSavedSession,SignInPending:settings.SignInPending,
@@ -487,16 +488,20 @@
         state.tab = game.LuaImported ? 'depots' : 'add';
         render(true);
       };
-      if (job?.Pending || add?.Busy) {
-        button('Download status','expand-downloads',quick);
+      if (job?.Pending || add?.Busy || native) {
+        button(native?.Busy ? 'Installation progress' : 'Installation details',
+          'expand-downloads',quick);
         actionHandlers['expand-downloads'] = () => {
           state.expanded = true;
           state.tab = 'downloads';
           render(true);
         };
       }
-      const note = element('div','feedback',state.message,card);
-      note.hidden = !state.message;
+      // The native job is asynchronous. Show the latest persisted result, not
+      // the one-time acknowledgement from the button click.
+      const visibleStatus = native?.Message || state.message;
+      const note = element('div','feedback',visibleStatus,card);
+      note.hidden = !visibleStatus;
       note.setAttribute('role','status');
       return;
     }
