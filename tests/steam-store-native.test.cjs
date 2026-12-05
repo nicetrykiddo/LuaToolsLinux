@@ -173,6 +173,9 @@ test('source buttons use checked server availability before queuing a download',
   f.evaluate([],sources);
   const control=f.document.getElementById('luatools-store-controls');
   findButton(control.shadow,'Add to LuaTools').click();
+  // Store confirms inside the page rather than opening a blocking browser dialog.
+  assert.ok(findButton(control.shadow,'Import game'));
+  findButton(control.shadow,'Import game').click();
   const action=f.evaluate([],sources);
   assert.equal(action.action,'download-from-source');
   assert.equal(action.appId,1888660);
