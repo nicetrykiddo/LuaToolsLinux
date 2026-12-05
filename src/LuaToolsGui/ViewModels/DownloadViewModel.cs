@@ -801,16 +801,6 @@ public partial class DownloadViewModel : ObservableObject
             return;
         }
 
-        // A Lua entry isn't a Steam entitlement. Report a negative subscription result
-        // explicitly instead of waiting six seconds and calling it "manifest pending".
-        if (_steam.HasSlsSteam && await SlsSteamHealthProbe.GetSubscriptionAsync(appId) == false)
-        {
-            LuaToolsGui.Platform.UiThread.Post(() => SetSteamIntegrationNote(appId,
-                "Steam reports no active license for this app. Lua import does not grant ownership.",
-                warning: true));
-            return;
-        }
-
         // The file watcher may run a moment after LuaInstaller finishes writing the Lua.
         SteamFlipperHealth state = SteamFlipperHealth.ManifestPending;
         for (int attempt = 0; attempt < 12; attempt++)
