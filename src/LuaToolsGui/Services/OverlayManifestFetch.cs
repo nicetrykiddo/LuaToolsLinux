@@ -1,3 +1,4 @@
+using LuaToolsGui.Services.Downloads;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace LuaToolsGui.Services;
@@ -11,13 +12,13 @@ internal static class OverlayManifestFetch
         (depot.HasLegacyCopy || (game.SteamInstallState == "Installed" &&
             depot.InstalledManifest == depot.CacheManifest));
 
-    internal static async Task<string> RunAsync(StandaloneOverlay.GameState game, SteamService steam,
+    internal static async Task<JobResult> RunAsync(StandaloneOverlay.GameState game, SteamService steam,
         CancellationToken ct)
     {
         string? cache = steam.DepotCacheDir;
-        if (cache is null) return "Steam’s manifest cache wasn’t found.";
+        if (cache is null) return new(false, "Steam’s manifest cache wasn’t found.");
         var candidates = game.Depots.Where(depot => NeedsFetch(game, depot)).ToArray();
-        if (candidates.Length == 0) return "No eligible manifests need fetching.";
+        if (candidates.Length == 0) return new(true, "No eligible manifests need fetching.");
 
         int saved = 0, failed = 0, needsSignIn = 0;
         var auth = new AuthService();
@@ -83,6 +84,6 @@ internal static class OverlayManifestFetch
         string summary = $"Saved {saved} of {candidates.Length} manifest(s).";
         if (needsSignIn > 0) summary += " A valid lua.tools sign-in is needed. LuaTools will check again automatically.";
         if (failed > 0) summary += $" {failed} could not be saved. LuaTools will retry.";
-        return summary;
+        return new(saved == candidates.Length, summary);
     }
 }
