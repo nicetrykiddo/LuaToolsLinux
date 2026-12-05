@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace LuaToolsGui.Services;
 
@@ -222,6 +223,55 @@ internal static class StmNativeInstall
             stdout.Contains("native install command could not be sent", StringComparison.OrdinalIgnoreCase) ||
             stderr.Contains("SLSsteam API", StringComparison.OrdinalIgnoreCase)
                 ? "STM could not reach SLSsteam's native install API. Check STM setup and Steam."
-                : $"STM returned an error (exit {exitCode}). Check the STM diagnostics.");
+                : $"STM failed (exit {exitCode}): {FailureReason(stdout, stderr)}");
+    }
+
+    /// <summary>
+    /// Surface a short, useful part of STM's output instead of discarding its
+    /// error and telling people to run unrelated diagnostics. Do not persist
+    /// complete process output: it may contain user-specific configuration.
+    /// </summary>
+    internal static string FailureReason(string stdout, string stderr)
+    {
+        string plain = Regex.Replace(stdout + "\n" + stderr,
+            @"\x1B\[[0-9;]*[A-Za-z]", "");
+        string[] lines = plain.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Trim()).Where(line => line.Length > 0).ToArray();
+
+        // STM setup checks print 'x 1. <reason>' and their explanation
+        // directly beneath it. Report both parts when available.
+        for (int i = 0; i < lines.Length; i++)
+        {
+            Match blocker = Regex.Match(lines[i], @"^x\s+\d+\.\s+(.+)$",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            if (!blocker.Success) continue;
+            string title = blocker.Groups[1].Value;
+            string detail = i + 1 < lines.Length && !lines[i + 1].StartsWith('→')
+                ? lines[i + 1] : "";
+            return SafeDiagnostic(title + (detail.Length > 0 ? ": " + detail : ""));
+        }
+
+        // Handoff/assurance failures are emitted as UI error or warning lines.
+        string? issue = lines.LastOrDefault(line => line.StartsWith("✖", StringComparison.Ordinal) &&
+            !line.Contains("Setup incomplete", StringComparison.OrdinalIgnoreCase));
+        issue ??= lines.LastOrDefault(line =>
+            line.Contains("Setup incomplete", StringComparison.OrdinalIgnoreCase) ||
+            line.Contains("native install did not start", StringComparison.OrdinalIgnoreCase) ||
+            line.Contains("Handoff failed", StringComparison.OrdinalIgnoreCase));
+        issue ??= lines.LastOrDefault(line => line.StartsWith('!') &&
+            !line.Contains("Cloud saves are local-only", StringComparison.OrdinalIgnoreCase));
+        return issue is null
+            ? "STM gave no specific failure reason. Check its setup readiness and download status."
+            : SafeDiagnostic(issue.TrimStart('✖', '!', ' ', '\t'));
+    }
+
+    private static string SafeDiagnostic(string message)
+    {
+        // Never persist API tokens or credentials in the shared UI status JSON.
+        string cleaned = Regex.Replace(message,
+            @"(?i)\b(token|api[_ -]?key|password|secret|authorization)\s*[:=]\s*\S+",
+            "$1=[redacted]");
+        cleaned = Regex.Replace(cleaned, @"[\r\n\t]+", " ").Trim();
+        return cleaned.Length > 260 ? cleaned[..260] + "…" : cleaned;
     }
 }
