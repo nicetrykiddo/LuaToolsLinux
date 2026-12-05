@@ -288,6 +288,34 @@ public partial class DownloadViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(InstallBannerIcon))]
     private bool _steamIntegrationWarning;
     [ObservableProperty] private bool _canRestartSteamForInstall;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanInstallWithStm))]
+    private bool _stmInstallBusy;
+
+    public bool CanInstallWithStm => !StmInstallBusy && _installedAppId > 0 &&
+        StmNativeInstall.IsAvailable &&
+        StmNativeInstall.ImportedLuaPath(_steam, _installedAppId) is not null;
+
+    [RelayCommand]
+    private async Task InstallWithStmAsync()
+    {
+        if (!CanInstallWithStm) return;
+        long appId = _installedAppId;
+        StmInstallBusy = true;
+        InstallStatus = "STM is staging depots and preparing the native Steam download…";
+        try
+        {
+            var result = await StmNativeInstall.RunAsync(appId, _steam, CancellationToken.None);
+            InstallStatus = result.Message;
+            InstallFailed = result.Phase == "failed";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            InstallFailed = true;
+            InstallStatus = "STM could not prepare the native install: " + ex.Message;
+        }
+        finally { StmInstallBusy = false; }
+    }
     private bool HasInstallWarning => InstallFailed || SteamIntegrationWarning;
     public Avalonia.Media.IBrush InstallBannerBackground => new Avalonia.Media.SolidColorBrush(
         Avalonia.Media.Color.Parse(HasInstallWarning ? "#19f59e0b" : "#1422c55e"));
@@ -767,6 +795,7 @@ public partial class DownloadViewModel : ObservableObject
     private void OnManifestFinished(DownloadItem item, JobResult? result, bool needsKey)
     {
         _installedAppId = item.AppId; // the banner's "Reveal" target, even after the search is cleared
+        OnPropertyChanged(nameof(CanInstallWithStm));
         SteamIntegrationWarning = false;
         CanRestartSteamForInstall = false;
 
