@@ -124,14 +124,13 @@ internal static class StmNativeInstall
         if (lua is null || executable is null)
             return BuildStatus(appId, "failed", "STM is not installed or this game has no imported Lua.");
 
-        using var singleInstall = new Mutex(false, "LuaToolsGui.NativeStmInstall");
-        bool acquired = false;
         try
         {
-            try { acquired = singleInstall.WaitOne(TimeSpan.FromSeconds(2)); }
-            catch (AbandonedMutexException) { acquired = true; }
-            if (!acquired)
-                return BuildStatus(appId, "failed", "Another STM installation is in progress.");
+            // A FileStream lock survives async thread switches; Mutex ownership does not.
+            // Keep the lock for the entire native install so both frontends cannot race STM.
+            Directory.CreateDirectory(StatusRoot);
+            using var exclusive = new FileStream(Path.Combine(StatusRoot, ".install.lock"),
+                FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 
             Save(BuildStatus(appId, "running", "Preparing this game's depots with STM…"));
             var psi = new ProcessStartInfo(executable)
@@ -178,7 +177,7 @@ internal static class StmNativeInstall
             Save(failed);
             return failed;
         }
-        finally { if (acquired) singleInstall.ReleaseMutex(); }
+
     }
 
     private static async Task<string> ReadBoundedAsync(StreamReader reader, CancellationToken ct)
