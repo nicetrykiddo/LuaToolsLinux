@@ -1,4 +1,7 @@
 (() => {
+  // Remove the deprecated floating LuaTools button from previously injected builds.
+  // The only supported Linux UI is the inline control on individual Store app pages.
+  document.getElementById('luatools-local-overlay')?.remove();
   // Runs every few seconds in an isolated Steam CEF world; no page-level globals or
   // framework hooks are modified. Store routes are the only supported surface.
   const match = /^\/app\/([1-9]\d{0,9})(?:\/|$)/.exec(location.pathname);
