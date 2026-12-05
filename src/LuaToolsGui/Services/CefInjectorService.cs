@@ -70,6 +70,15 @@ public class CefInjectorService : IHostedService
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
+        // Linux Store integration belongs exclusively to StandaloneOverlay's in-page
+        // controls. The older luatools.js injector creates the floating LuaTools
+        // button and races the new host. Keep this legacy bridge on Windows only.
+        if (OperatingSystem.IsLinux())
+        {
+            _log.LogInformation("Legacy Steam Store popup injector disabled on Linux.");
+            return;
+        }
+
         _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
         await ReloadPluginFilesAsync();
