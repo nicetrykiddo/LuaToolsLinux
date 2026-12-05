@@ -229,6 +229,8 @@ internal static class StandaloneOverlay
                                 StoreAdds = storeAdds.Snapshot(),
                                 BuildHistory = buildHistory.Snapshot(),
                                 SteamAccess = steamAccess.Snapshot(),
+                                StmAvailable = StmNativeInstall.IsAvailable,
+                                NativeInstalls = StmNativeInstall.Snapshot(),
                             }),
                             StringComparison.Ordinal)
                             .Replace("__LUATOOLS_GAMES_JSON__", JsonSerializer.Serialize(games),
@@ -267,6 +269,16 @@ internal static class StandaloneOverlay
                             if (action is { Action: "load-build-history" } historyRequest)
                             {
                                 buildHistory.Load(historyRequest.AppId);
+                                continue;
+                            }
+                            if (action is { Action: "native-install" } native)
+                            {
+                                var selected = games.FirstOrDefault(game => game.AppId == native.AppId);
+                                string message = selected is { LuaImported: true } &&
+                                    StmNativeInstall.Start(native.AppId, steam, stop.Token)
+                                    ? "STM is preparing the native Steam download. See Downloads for status."
+                                    : "STM is unavailable, already running, or no imported Lua exists for this game.";
+                                await connection.ShowStatusAsync(message, stop.Token);
                                 continue;
                             }
                             if (action is { Action: "check-steam-license" } license)
