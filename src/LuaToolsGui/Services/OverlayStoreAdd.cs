@@ -1,0 +1,169 @@
+using System.Collections.Concurrent;
+using LuaToolsGui.Models;
+using LuaToolsGui.Services.Downloads;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace LuaToolsGui.Services;
+
+/// <summary>
+/// Headless Store-page add flow. Steam's Store webview and Avalonia share LuaTools' 
+/// Steam directory, login and build vault; neither window is required for the other.
+/// One operation per App ID prevents double downloads from multiple Steam tabs.
+/// </summary>
+internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settings, CancellationToken stop)
+{
+    internal sealed record Source(string Name, string Label);
+    internal sealed record View(long AppId, string Phase, string? Message, Source[] Sources,
+        double? Progress = null)
+    {
+        public bool Busy => Phase is "checking" or "downloading" or "installing";
+    }
+
+    private sealed class Entry(View initial)
+    {
+        internal View Current = initial;
+        internal CancellationTokenSource? Cancellation;
+    }
+
+    private readonly ConcurrentDictionary<long, Entry> _entries = [];
+    private readonly SemaphoreSlim _installGate = new(1, 1);
+
+    internal View? ForGame(long appId) =>
+        _entries.TryGetValue(appId, out var entry) ? Volatile.Read(ref entry.Current) : null;
+
+    internal bool CheckSources(long appId)
+    {
+        if (!ValidAppId(appId) || stop.IsCancellationRequested) return false;
+        var entry = _entries.GetOrAdd(appId, id =>
+            new Entry(new View(id, "idle", null, [])));
+        if (Volatile.Read(ref entry.Current).Busy) return false;
+        var current = new View(appId, "checking", "Checking available sources…", []);
+        Volatile.Write(ref entry.Current, current);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
+                timeout.CancelAfter(TimeSpan.FromSeconds(25));
+                var auth = new AuthService();
+                var api = CreateApi(auth);
+                var statuses = await api.CheckSourcesAsync(appId.ToString(), timeout.Token);
+                var available = statuses.Where(kv =>
+                        kv.Value == "available" && !SourceMeta.Get(kv.Key).RequiresUserKey)
+                    .Select(kv => new Source(kv.Key, SourceMeta.Get(kv.Key).DisplayName ?? kv.Key))
+                    .OrderBy(source => source.Label, StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+                Volatile.Write(ref entry.Current, new View(appId, "ready",
+                    available.Length > 0
+                        ? "Select a source to import this game."
+                        : "No available sources were reported for this game.",
+                    available));
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested)
+            {
+                Volatile.Write(ref entry.Current, new View(appId, "cancelled", "Stopped.", []));
+            }
+            catch (Exception ex)
+            {
+                Volatile.Write(ref entry.Current, new View(appId, "failed",
+                    "Source lookup failed: " + ex.Message, []));
+            }
+        }, stop);
+        return true;
+    }
+
+    internal bool StartDownload(long appId, string source)
+    {
+        if (!ValidAppId(appId) || string.IsNullOrWhiteSpace(source) ||
+            !_entries.TryGetValue(appId, out var entry)) return false;
+        var prior = Volatile.Read(ref entry.Current);
+        if (prior.Phase != "ready" || !prior.Sources.Any(x => x.Name == source)) return false;
+
+        var cancellation = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        entry.Cancellation?.Dispose();
+        entry.Cancellation = cancellation;
+        Volatile.Write(ref entry.Current, new View(appId, "downloading", "Connecting to lua.tools…",
+            prior.Sources));
+        _ = Task.Run(async () =>
+        {
+            string? staged = null;
+            try
+            {
+                var auth = new AuthService();
+                if (!await auth.InitializeAsync())
+                {
+                    Volatile.Write(ref entry.Current, new View(appId, "failed",
+                        "Sign in to lua.tools in the Account section, then retry.", prior.Sources));
+                    return;
+                }
+                var api = CreateApi(auth);
+                var progress = new ProgressRelay<DownloadProgress>(value =>
+                {
+                    var percent = value.Fraction is { } fraction
+                        ? Math.Clamp(fraction * 100, 0, 100) : (double?)null;
+                    Volatile.Write(ref entry.Current, new View(appId, "downloading",
+                        "Downloading manifest bundle…", prior.Sources, percent));
+                });
+                var file = await api.DownloadManifestAsync(appId.ToString(), source, null,
+                    progress, cancellation.Token);
+                staged = file.FilePath;
+                Volatile.Write(ref entry.Current, new View(appId, "installing",
+                    "Importing Lua and depot manifests…", prior.Sources));
+                await _installGate.WaitAsync(cancellation.Token);
+                try
+                {
+                    var installer = new LuaInstaller(steam, settings, new CacheService(), new LuaVault(steam));
+                    if (installer.ReadInstalledLua(appId) is not null)
+                    {
+                        Volatile.Write(ref entry.Current, new View(appId, "failed",
+                            "This game already has a Lua file. Use Versions or import a reviewed replacement.",
+                            prior.Sources));
+                        return;
+                    }
+                    InstallResult result = ManifestJobFactory.IsZip(staged)
+                        ? installer.InstallZip(staged, appId, source: "Steam Store", allowLuaOverwrite: false)
+                        : installer.InstallLua(staged, appId, source: "Steam Store", allowOverwrite: false);
+                    string? error = result.Error ?? (result.AnyFailed
+                        ? "Some manifest files could not be installed." : null);
+                    if (error is null && !result.LuaInstalled)
+                        error = "No game Lua was installed. The bundle may only contain depot manifests.";
+                    Volatile.Write(ref entry.Current, new View(appId,
+                        error is null ? "completed" : "failed",
+                        error ?? "Game files imported. Steam will check installation and account access.",
+                        prior.Sources, error is null ? 100 : null));
+                }
+                finally { _installGate.Release(); }
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                Volatile.Write(ref entry.Current, new View(appId, "cancelled",
+                    "Download cancelled; installed game files were not removed.", prior.Sources));
+            }
+            catch (Exception ex)
+            {
+                Volatile.Write(ref entry.Current, new View(appId, "failed",
+                    "Import failed: " + ex.Message, prior.Sources));
+            }
+            finally
+            {
+                if (staged is not null)
+                    ManifestJobFactory.DeleteStaged(staged);
+            }
+        }, cancellation.Token);
+        return true;
+    }
+
+    internal bool Cancel(long appId)
+    {
+        if (!_entries.TryGetValue(appId, out var entry)) return false;
+        if (Volatile.Read(ref entry.Current).Phase != "downloading") return false;
+        entry.Cancellation?.Cancel();
+        return true;
+    }
+
+    internal static bool ValidAppId(long id) => id > 0 && id <= uint.MaxValue;
+
+    private static LuaToolsApiClient CreateApi(AuthService auth) =>
+        new(auth, new SteamAppInfoCache(new CacheService(),
+            NullLogger<SteamAppInfoCache>.Instance), new CoverCache());
+}
