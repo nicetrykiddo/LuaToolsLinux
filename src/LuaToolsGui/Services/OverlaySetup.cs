@@ -35,7 +35,7 @@ internal static class OverlaySetup
 
             string? executable = File.Exists("/usr/bin/luatools-linux")
                 ? "/usr/bin/luatools-linux" : Environment.ProcessPath;
-            if (!OverlayAutoStart.Start(executable))
+            if (!OverlayAutoStart.Restart(executable))
             {
                 output.WriteLine("Steam is configured, but the overlay service could not be started.");
                 return 1;
@@ -45,11 +45,11 @@ internal static class OverlaySetup
                 ? "Enabled Steam Store browser integration."
                 : "Steam Store browser integration is already configured.");
             if (StandaloneOverlay.FindCdpPortAsync(CancellationToken.None).GetAwaiter().GetResult() is not null)
-                output.WriteLine("Open a Steam Store page and click LuaTools at the bottom-right.");
+                output.WriteLine("Open a Steam game Store page and use the inline LuaTools controls above the purchase area.");
             else if (platform.IsSteamRunning())
-                output.WriteLine("Restart Steam, then open any Store page and click LuaTools.");
+                output.WriteLine("Restart Steam, then open a game Store page for the inline LuaTools controls.");
             else
-                output.WriteLine("Start Steam, open any Store page, and click LuaTools.");
+                output.WriteLine("Start Steam, then open a game Store page for the inline LuaTools controls.");
 
             if (!OverlayAutoStart.IsPackaged)
                 output.WriteLine("This session is configured. Install the Arch package for login autostart.");
