@@ -42,6 +42,10 @@ The development working tree has an slsteam-moon Mode option. It needs native 64
 
 The Plugin page installs the store overlay into the user's Linux config directory and enables Steam's Chromium debugging port. The mode and plugin installations need a Steam restart to take effect.
 
+## Standalone Steam overlay setup
+
+After installing the package, run `luatools-linux --setup-overlay`. This adds Steam's local browser debugging marker (if missing), enables the packaged XDG login startup entry, and starts the overlay service without launching the Avalonia window. If Steam is already running, restart Steam when prompted. Use `luatools-linux --doctor` to inspect the Steam path, marker and browser connection. The overlay currently lives in Steam's **Store** page, not the Shift+Tab in-game overlay. The independent overlay and desktop app share the same local settings and Steam data; neither requires the other's window to stay open.
+
 ## Overlay and desktop coverage
 
 | Workflow | Steam overlay | Desktop app |
