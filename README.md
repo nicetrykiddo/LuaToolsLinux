@@ -32,7 +32,7 @@ On Arch, the installed background service integrates LuaTools **into each game's
 - **Add game** checks available manifest providers, lets you choose a source, downloads and imports the Lua and depot manifest files, and reports progress. A saved **lua.tools sign-in** is needed for downloads. You can also import a local Lua, ZIP, or depot manifest.
 - **Versions** switches saved Lua builds and shows recent dated build IDs from SteamDB's read-only RSS; the desktop **Builds** page uses the exact same feed. Open full history when older records are absent. Build IDs alone are not depot manifest IDs, so downloading arbitrary historical builds is not yet automated. **Depots** lists installed and pinned manifests, with missing-manifest synchronization.
 - **Fixes** shows applied local fixes and lets you revert them; the online fix catalog and patch application still require the desktop app.
-- **Downloads** shows this game's manifest import/synchronization and offers Steam's own Downloads view.
+- **Downloads** shows this game's manifest import/synchronization and offers Steam's own Downloads view. If the optional [STM](https://gitlab.com/stmproject/stm) CLI is installed, the **Install via STM** button in Steam Store or the desktop Add/Builds pages sends the currently imported Lua to the native STM handoff without showing a terminal. The same small status record is visible in both interfaces. STM must already be configured with its SLSsteam backend; **staging isn't proof that the Steam download started**.
 
 Steam remains responsible for account access, game installation and launching. The desktop app and Store integration share settings, installed Lua files, depot cache and saved builds. **Their active download queues are not yet a single shared live queue**, and Library page integration is still planned; this is specifically for game Store pages. These boundaries are deliberate rather than pretending the Steam client exposes an official customization API.
 
@@ -54,7 +54,7 @@ This fork keeps a full desktop client and has a local Arch package recipe, a nat
 
 ## Current limits
 
-- A complete add → Steam install → game launch test has not passed on this port.
+- The optional STM native-install bridge has mock-process and UI tests. A complete add → Steam install → game launch test has not passed on this port. STM's source is AGPL-3.0, so this bridge invokes the separately installed executable instead of vendoring its code or native plugins.
 - The AUR recipe is local; no `yay -S` package exists until it is submitted.
 - CloudRedirect is hidden on Linux. Wine is needed for Windows-only helper programs.
 - The published folder has no automatic in-place updater. See [LINUX.md](LINUX.md) for the detailed record.
