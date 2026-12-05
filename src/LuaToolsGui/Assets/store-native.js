@@ -31,6 +31,7 @@
   const add = (settings.StoreAdds ?? []).find(item => item.AppId === appId) ?? null;
   const job = (settings.ManifestJobs ?? []).find(item => item.AppId === appId) ?? null;
   const history = (settings.BuildHistory ?? []).find(item => item.AppId === appId) ?? null;
+  const access = (settings.SteamAccess ?? []).find(item => item.AppId === appId) ?? null;
 
   let root = existing;
   let state = globalThis.luatoolsStoreNative;
@@ -132,6 +133,11 @@
     return item;
   }
   const actionHandlers = {
+    'check-steam-license':() => {
+      enqueue('check-steam-license');
+      state.message = 'Checking Steam account access…';
+      render(true);
+    },
     'lookup-sources':() => { enqueue('lookup-sources'); state.message = 'Checking sources…'; render(); },
     'open-downloads':() => enqueue('open-downloads'),
     'install':() => enqueue('install'),
@@ -156,14 +162,21 @@
   }
   function renderAdd(content) {
     if (game.LuaImported) {
-      element('p','',game.Name + ' has a Lua file imported into Steam.',content);
+      element('p','',game.Name + ' has imported Lua metadata. This does not verify a Steam license.',content);
       const controls = element('div','buttons',null,content);
-      button(game.SteamInstallState === 'Installed' ? 'Play in Steam' :
-        game.SteamInstallState === 'NotStarted' ? 'Install in Steam' : 'Open Steam Library',
-        game.SteamInstallState === 'Installed' ? 'play' :
-        game.SteamInstallState === 'NotStarted' ? 'install' : 'library',
-        controls,'primary');
-      element('p','note','Installing a game still depends on Steam account access.',content);
+      if (game.SteamInstallState === 'Installed')
+        button('Play in Steam','play',controls,'primary');
+      else if (game.SteamInstallState !== 'NotStarted')
+        button('Open Steam Library','library',controls,'primary');
+      else if (access?.Allowed)
+        button('Install in Steam','install',controls,'primary');
+      else
+        button(access?.Phase === 'checking' ? 'Checking access…' : 'Check Steam install access',
+          'check-steam-license',controls,'primary').disabled = access?.Phase === 'checking';
+      if (access?.Message) element('p','note',access.Message,content);
+      if (add?.Message) element('p','note',add.Message,content);
+      if (add?.Busy) element('p','note','The import is still finishing. You can check Downloads.',content);
+      element('p','note','Steam downloads require valid account access. LuaTools cannot grant a game license.',content);
     } else {
       element('p','', 'Get the game manifest from a source and import it into LuaTools.',content);
       const controls = element('div','buttons',null,content);
@@ -309,7 +322,10 @@
         const display = depot.LuaState === 'Pinned' ? 'Pinned: ' + depot.LuaManifest :
           depot.InstalledManifest ? 'Installed: ' + depot.InstalledManifest : depot.LuaState;
         element('span','',display,line);
-        if (depot.CacheState) element('small','', 'Cache: ' + depot.CacheState,line);
+        if (depot.CacheState && (depot.LuaState === 'Pinned' || depot.InstalledManifest))
+          element('small','', 'Cache: ' + depot.CacheState,line);
+        else if (depot.LuaState === 'Unpinned')
+          element('small','', 'No active manifest pin; missing old cached versions are optional.',line);
       }
     }
     if (game.CanFetchManifests) {
@@ -367,9 +383,13 @@
       if (job.Pending && job.Label !== 'Cancelling') button('Cancel','cancel-manifests',actions);
       if (!job.Pending) button('Remove','remove-manifests',actions);
     } else element('p','note','No active manifest sync for this game.',content);
-    if (add?.Busy || add?.Phase === 'completed')
+    if (add) {
       row(content,'Store import',add.Phase + (add.Progress !== null && add.Progress !== undefined
         ? ' (' + Math.round(add.Progress) + '%)' : ''));
+      if (add.Message) element('p','note',add.Message,content);
+      if (add.Phase === 'downloading')
+        button('Cancel manifest download','cancel-import-download',content);
+    }
     const actions = element('div','buttons',null,content);
     button('Open Steam Downloads','open-downloads',actions);
     element('p','note','Steam handles game downloads; LuaTools handles manifest imports.',content);
@@ -389,7 +409,14 @@
     add:renderAdd, versions:renderVersions, depots:renderDepots,
     fixes:renderFixes, downloads:renderDownloads, account:renderSettings,
   };
-  const snapshot = JSON.stringify({game,add,job,history,settings:{
+  if (add && ['ready','downloading','installing','completed','failed','cancelled'].includes(add.Phase) &&
+      (state.message === 'Requesting manifest bundle…' ||
+       state.message === 'Checking available sources…' ||
+       state.message === 'Checking sources…'))
+    state.message = '';
+  if (access && access.Phase !== 'checking' && state.message === 'Checking Steam account access…')
+    state.message = '';
+  const snapshot = JSON.stringify({game,add,job,history,access,settings:{
     HasSavedSession:settings.HasSavedSession,SignInPending:settings.SignInPending,
   }});
   function render(force = false) {
@@ -419,8 +446,13 @@
           render(true);
         };
       } else {
-        if (game.SteamInstallState === 'NotStarted')
-          button('Install in Steam','install',quick,'primary');
+        if (game.SteamInstallState === 'NotStarted') {
+          if (access?.Allowed)
+            button('Install in Steam','install',quick,'primary');
+          else
+            button(access?.Phase === 'checking' ? 'Checking access…' : 'Check install access',
+              'check-steam-license',quick,'primary').disabled = access?.Phase === 'checking';
+        }
         const manageButton = button('Manage game','expand-manage',quick);
         actionHandlers['expand-manage'] = () => {
           state.expanded = true;
