@@ -160,6 +160,10 @@ internal static class StandaloneOverlay
         var settings = new SettingsService();
         AppHttp.ModeProvider = () => settings.DnsMode;
         var steam = new SteamService(settings, new LinuxPlatformService());
+        // First login configures Steam automatically. The desktop app is never needed for setup.
+        try { OverlaySetup.EnsureBrowserMarker(steam); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        { Console.Error.WriteLine("Steam browser setup: " + ex.Message); }
         var library = new SteamLibraryService(steam);
         var vault = new LuaVault(steam);
         using var stop = new CancellationTokenSource();
@@ -167,16 +171,12 @@ internal static class StandaloneOverlay
         Console.WriteLine("LuaTools Steam overlay service running. Press Ctrl+C to stop.");
 
         var connections = new Dictionary<Uri, OverlayConnection>();
-        var manifestJobs = new Dictionary<long, (Task<string> Work, DateTimeOffset Started)>();
+        await using var manifestJobs = new OverlayManifestQueue(
+            (game, ct) => OverlayManifestFetch.RunAsync(game, steam, ct), stop.Token);
         Task<string>? signIn = null;
         CancellationTokenSource? signInStop = null;
         bool hadSavedSession = AuthService.HasSavedSession;
 
-        void StartManifestFetch(GameState game)
-        {
-            manifestJobs[game.AppId] = (Task.Run(() =>
-                OverlayManifestFetch.RunAsync(game, steam, stop.Token), stop.Token), DateTimeOffset.UtcNow);
-        }
         try
         {
             while (!stop.IsCancellationRequested && !OverlayAutoStart.IsDisabled())
@@ -192,28 +192,18 @@ internal static class StandaloneOverlay
                         settings.Reload();
                         bool hasSavedSession = AuthService.HasSavedSession;
                         if (hasSavedSession && !hadSavedSession)
-                            foreach (var appId in manifestJobs.Where(pair => pair.Value.Work.IsCompleted)
-                                .Select(pair => pair.Key).ToArray())
-                                manifestJobs.Remove(appId);
+                            manifestJobs.RetryAfterSignIn();
                         hadSavedSession = hasSavedSession;
                         var games = ReadGames(steam, library, vault);
-                        if (manifestJobs.Values.All(job => job.Work.IsCompleted))
-                        {
-                            var candidate = games.FirstOrDefault(game =>
-                                game.LuaImported && game.CanFetchManifests &&
-                                (!manifestJobs.TryGetValue(game.AppId, out var previous) ||
-                                 DateTimeOffset.UtcNow - previous.Started >= TimeSpan.FromMinutes(5)));
-                            if (candidate is not null) StartManifestFetch(candidate);
-                        }
+                        manifestJobs.Advance(games, DateTimeOffset.UtcNow);
                         for (int index = 0; index < games.Length; index++)
                         {
                             var game = games[index];
-                            if (manifestJobs.TryGetValue(game.AppId, out var job))
+                            if (manifestJobs.ForGame(game.AppId) is { } job)
                                 games[index] = game with
                                 {
-                                    ManifestFetchRunning = !job.Work.IsCompleted,
-                                    ManifestFetchStatus = job.Work.IsCompletedSuccessfully ? job.Work.Result :
-                                        job.Work.IsCompleted ? "Could not fetch the manifests." : "Syncing manifests…",
+                                    ManifestFetchRunning = job.Pending,
+                                    ManifestFetchStatus = job.Message ?? $"Manifest sync: {job.Label}",
                                 };
                         }
                         string expression = script.Replace("__LUATOOLS_SETTINGS_JSON__",
@@ -222,6 +212,7 @@ internal static class StandaloneOverlay
                                 settings.AutoUpdateApps, settings.DnsMode, HasSavedSession = hasSavedSession,
                                 SignInPending = signIn is { IsCompleted: false },
                                 SignInMessage = signIn is { IsCompletedSuccessfully: true } ? signIn.Result : null,
+                                ManifestJobs = manifestJobs.Snapshot(),
                             }),
                             StringComparison.Ordinal)
                             .Replace("__LUATOOLS_GAMES_JSON__", JsonSerializer.Serialize(games),
@@ -260,9 +251,15 @@ internal static class StandaloneOverlay
                             if (action is { Action: "fetch-manifests" } fetch)
                             {
                                 var game = games.FirstOrDefault(candidate => candidate.AppId == fetch.AppId);
-                                if (game is { CanFetchManifests: true } &&
-                                    (!manifestJobs.TryGetValue(game.AppId, out var active) || active.Work.IsCompleted))
-                                    StartManifestFetch(game);
+                                if (game is not null && manifestJobs.Enqueue(game))
+                                    manifestJobs.Advance(games, DateTimeOffset.UtcNow);
+                                continue;
+                            }
+                            if (action is { Action: "pause-manifests" or "resume-manifests" or
+                                "cancel-manifests" or "remove-manifests" } control)
+                            {
+                                if (manifestJobs.Control(control.AppId, control.Action))
+                                    manifestJobs.Advance(games, DateTimeOffset.UtcNow);
                                 continue;
                             }
                             if (action is { Action: "set-overlay-setting", Setting: { } option, SettingValue: { } value })
@@ -340,7 +337,6 @@ internal static class StandaloneOverlay
         {
             stop.Cancel();
             foreach (var connection in connections.Values) connection.Dispose();
-            try { await Task.WhenAll(manifestJobs.Values.Select(job => job.Work)); } catch { /* failures appear in the overlay */ }
             if (signIn is not null) await signIn;
             signInStop?.Dispose();
         }
