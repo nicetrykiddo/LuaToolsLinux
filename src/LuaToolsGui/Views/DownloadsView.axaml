@@ -22,11 +22,11 @@
         <DataTemplate x:Key="QueueItemTemplate">
             <Border
                 Margin="0,0,0,8"
-                Padding="12"
-                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                Padding="12,14"
+                Background="Transparent"
                 BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8">
+                BorderThickness="0,0,0,1"
+                CornerRadius="0">
 
                 <Border.Tag>
                     <Binding Path="DataContext" RelativeSource="{RelativeSource AncestorType=UserControl}" />
@@ -295,8 +295,8 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock
-                FontSize="22"
-                FontWeight="Bold"
+                Classes="pageTitle"
+                
                 Text="{x:Static res:Strings.Downloads_Title}" />
             <!--  Fetches SteamAutoCrack (and the .NET runtime it needs) and opens its window. Their GUI
                   takes no arguments, so nothing is passed to it — the user drives it from there.  -->
