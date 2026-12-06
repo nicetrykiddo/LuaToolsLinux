@@ -65,6 +65,28 @@ public sealed class SlsNativeInstallTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Theory]
+    [InlineData("AdditionalApps: [123]", "unsupported inline YAML")]
+    [InlineData("API: no\\nAPI: no", "repeats setting API")]
+    [InlineData("AdditionalApps:\\nAdditionalApps:", "repeats section AdditionalApps")]
+    public void RejectsAmbiguousSlssteamYamlWithoutSilentlyDuplicatingKeys(
+        string source, string reason)
+    {
+        string root = Directory.CreateTempSubdirectory("luatools-yaml-").FullName;
+        try
+        {
+            string luaFile = Path.Combine(root, $"{GameId}.lua");
+            File.WriteAllText(luaFile,
+                $"addappid({GameId})\\naddappid(42424556, 1, \\"{new string('a', 64)}\\")\\n"
+                    .Replace("\\\\n", "\\n"));
+            var lua = Assert.IsType<LuaContents>(LuaFileParser.Parse(luaFile, GameId));
+            var error = Assert.Throws<InvalidDataException>(() =>
+                SlsGameRegistration.Prepare(source.Replace("\\\\n", "\\n"), GameId, lua));
+            Assert.Contains(reason, error.Message);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Fact]
     public async Task HandoffUsesSlssteamCommandsAndOnlyReportsObservedDownloadProgress()
     {
