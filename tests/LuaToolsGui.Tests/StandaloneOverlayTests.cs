@@ -174,6 +174,58 @@ public sealed class StandaloneOverlayTests
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EmptySteamAppmanifestIsNotAnInstalledGameEvenWithGhostFolder(bool folderExists)
+    {
+        string root = Directory.CreateTempSubdirectory("luatools-empty-appmanifest-").FullName;
+        try
+        {
+            string steamRoot = Path.Combine(root, "steam");
+            string steamapps = Path.Combine(steamRoot, "steamapps");
+            Directory.CreateDirectory(steamapps);
+            File.WriteAllText(Path.Combine(steamRoot, "steam.sh"), "#!/bin/sh\n");
+            if (folderExists)
+                Directory.CreateDirectory(Path.Combine(steamapps, "common", "Newton Farmer Kitten"));
+            string luaDir = Path.Combine(steamRoot, "config", "stplug-in");
+            Directory.CreateDirectory(luaDir);
+            File.WriteAllText(Path.Combine(luaDir, "1888660.lua"), "addappid(1888660)\n");
+            File.WriteAllText(Path.Combine(steamapps, "appmanifest_1888660.acf"), """
+                "AppState"
+                {
+                    "appid" "1888660"
+                    "name" "Mini Pipes"
+                    "installdir" "Newton Farmer Kitten"
+                    "StateFlags" "4"
+                    "SizeOnDisk" "0"
+                    "LastUpdated" "0"
+                    "BytesToDownload" "0"
+                    "BytesDownloaded" "0"
+                    "BytesToStage" "0"
+                    "BytesStaged" "0"
+                    "InstalledDepots"
+                    {
+                    }
+                }
+                """);
+
+            var settings = new SettingsService(root) { SteamPathOverride = steamRoot };
+            var steam = new SteamService(settings, new LinuxPlatformService());
+            var library = new SteamLibraryService(steam);
+            var state = Assert.Single(StandaloneOverlay.ReadGames(steam, library));
+            Assert.Equal("NotStarted", state.SteamInstallState);
+            Assert.True(state.LuaImported);
+            Assert.DoesNotContain(library.EnumerateInstalled(), game => game.AppId == 1888660);
+            Assert.False(StandaloneOverlay.TryGetGameActionUri("play", 1888660,
+                [state], out _));
+            Assert.True(StandaloneOverlay.TryGetGameActionUri("install", 1888660,
+                [state], out string? uri));
+            Assert.Equal("steam://install/1888660", uri);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Fact]
     public void ShowsImportedLuaEvenBeforeSteamHasAnInstall()
     {
