@@ -150,7 +150,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                         error = "No game Lua was installed. The bundle may only contain depot manifests.";
                     Volatile.Write(ref entry.Current, new View(appId,
                         error is null ? "completed" : "failed",
-                        error ?? "Game files imported. Steam will check installation and account access.",
+                        error ?? "Lua metadata imported.",
                         prior.Sources, error is null ? 100 : null));
                 }
                 finally { _installGate.Release(); }
