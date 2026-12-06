@@ -353,6 +353,11 @@ test('old native failure can be dismissed in Store without deleting an imported 
     [game],[],[],[],true,[native]);
   f.evaluate();
   const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Manage game').click();
+  const addTab=children(root.shadow).find(node =>
+    node.attrs.role==='tab' && node.textContent==='Add game');
+  assert.ok(addTab);
+  addTab.click();
   const clear=findButton(root.shadow,'Clear install status');
   assert.ok(clear);
   clear.click();
