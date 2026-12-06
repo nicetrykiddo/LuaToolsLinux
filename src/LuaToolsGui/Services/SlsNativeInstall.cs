@@ -117,7 +117,8 @@ internal static class SlsNativeInstall
         Func<CancellationToken, Task<string?>>? readinessCheck = null,
         Action<string>? commandSender = null,
         Func<long, SteamLibraryService.InstallState?>? stateReader = null,
-        TimeSpan? verificationWindow = null)
+        TimeSpan? verificationWindow = null,
+        Func<long, CancellationToken, Task<bool?>>? subscriptionReader = null)
     {
         string? luaPath = ImportedLuaPath(steam, appId);
         if (luaPath is null)
@@ -150,7 +151,8 @@ internal static class SlsNativeInstall
             // New SLSsteam registrations require asynchronous Steam app-info/license
             // callbacks. A fixed 750 ms sleep can race that update.
             bool? subscribed = await AwaitSubscriptionAsync(appId,
-                (id, token) => SlsSteamHealthProbe.GetSubscriptionAsync(id, token), ct);
+                subscriptionReader ?? ((id, token) =>
+                    SlsSteamHealthProbe.GetSubscriptionAsync(id, token)), ct);
             if (subscribed == false)
                 return Finish(BuildStatus(appId, "failed",
                     "Steam reports no subscription for this game."));
