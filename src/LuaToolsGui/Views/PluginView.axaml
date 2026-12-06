@@ -20,7 +20,7 @@
     </UserControl.Styles>
 
     <Grid x:Name="Root">
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <ctrls:SmoothScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel MaxWidth="760" Margin="28,28,28,24">
 
                 <!-- Header -->
@@ -240,6 +240,6 @@
                     TextWrapping="Wrap" />
 
             </StackPanel>
-        </ScrollViewer>
+        </ctrls:SmoothScrollViewer>
     </Grid>
 </UserControl>
