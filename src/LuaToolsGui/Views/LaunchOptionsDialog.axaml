@@ -145,7 +145,7 @@
             </Border>
 
             <!-- Fields for the selected entry -->
-            <ScrollViewer
+            <ctrls:SmoothScrollViewer
                 Grid.Column="1"
                 Margin="14,0,0,0"
                 VerticalScrollBarVisibility="Auto">
@@ -238,7 +238,7 @@
                         </StackPanel>
                     </Grid>
                 </StackPanel>
-            </ScrollViewer>
+            </ctrls:SmoothScrollViewer>
         </Grid>
 
         <!-- Footer -->
