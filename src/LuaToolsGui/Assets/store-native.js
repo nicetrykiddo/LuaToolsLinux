@@ -463,7 +463,7 @@
       (!native && (state.message === 'Clearing old install status…' ||
         state.message === 'Previous native install status cleared.')))
     state.message = '';
-  const snapshot = JSON.stringify({game,add,job,history,access,native,stmAvailable,settings:{
+  const snapshot = JSON.stringify({game,add,job,history,access,native,nativeAvailable,settings:{
     HasSavedSession:settings.HasSavedSession,SignInPending:settings.SignInPending,
   }});
   function render(force = false) {
