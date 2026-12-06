@@ -37,6 +37,16 @@
                 
                 Text="{x:Static res:Strings.Settings_Title}" />
 
+            <Border Margin="0,16,0,0" Padding="12" Background="#202020" BorderBrush="#343434" BorderThickness="1" CornerRadius="8">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="4" Margin="0,0,12,0">
+                        <TextBlock Classes="sectionTitle" Text="Setup &amp; dependencies"/>
+                        <TextBlock Classes="muted" FontSize="12" Text="Check local requirements and review setup." TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" VerticalAlignment="Center" Content="Open setup" Command="{Binding OpenSetupCommand}"/>
+                </Grid>
+            </Border>
+
             <!-- Account -->
             <TextBlock
                 Margin="0,20,0,8"
