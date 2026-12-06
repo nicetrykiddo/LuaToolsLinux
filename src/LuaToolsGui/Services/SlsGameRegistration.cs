@@ -118,9 +118,12 @@ internal static class SlsGameRegistration
         int start = -1;
         for (int i = 0; i < lines.Count; i++)
         {
-            if (!Regex.IsMatch(lines[i], "^" + Regex.Escape(name) + ":\\s*(?:#.*)?$"))
-                continue;
+            var match = Regex.Match(lines[i], "^" + Regex.Escape(name) + ":(.*)$");
+            if (!match.Success) continue;
             if (start >= 0) throw new InvalidDataException($"SLSsteam config repeats section {name}.");
+            string inline = match.Groups[1].Value.Trim();
+            if (inline.Length > 0 && !inline.StartsWith('#'))
+                throw new InvalidDataException($"SLSsteam section {name} uses unsupported inline YAML.");
             start = i;
         }
         if (start < 0) return (-1, -1);
@@ -133,10 +136,11 @@ internal static class SlsGameRegistration
 
     private static void SetScalar(List<string> lines, string key, string value)
     {
-        int index = lines.FindIndex(line => Regex.IsMatch(line,
-            "^" + Regex.Escape(key) + ":"));
-        if (index < 0) lines.Add(key + ": " + value);
-        else lines[index] = key + ": " + value;
+        var matches = Enumerable.Range(0, lines.Count).Where(i =>
+            Regex.IsMatch(lines[i], "^" + Regex.Escape(key) + ":")).ToArray();
+        if (matches.Length > 1) throw new InvalidDataException($"SLSsteam config repeats setting {key}.");
+        if (matches.Length == 0) lines.Add(key + ": " + value);
+        else lines[matches[0]] = key + ": " + value;
     }
 
     private static void AddListItem(List<string> lines, string section, long value)
