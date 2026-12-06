@@ -14,7 +14,7 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
-            <StackPanel MaxWidth="760" Margin="8,16,16,8">
+            <StackPanel MaxWidth="760" Margin="28,28,28,20">
 
                 <!-- Header -->
                 <Grid>
@@ -24,13 +24,13 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock
-                            FontSize="22"
-                            FontWeight="Bold"
+                            Classes="pageTitle"
+                            
                             Text="{x:Static res:Strings.Mode_Title}" />
                         <TextBlock
                             Margin="0,2,0,0"
                             FontSize="13"
-                            Foreground="#9ca3af"
+                            Foreground="#a5a5a5"
                             Text="{Binding Subtitle}" />
                     </StackPanel>
                     <Button
@@ -48,8 +48,8 @@
                             <Border
                                 Margin="0,0,0,12"
                                 Padding="18"
-                                Background="#0DFFFFFF"
-                                BorderBrush="#1FFFFFFF"
+                                Background="#202020"
+                                BorderBrush="#303030"
                                 BorderThickness="1"
                                 CornerRadius="10">
                                 <Grid>
@@ -61,7 +61,7 @@
                                         <StackPanel Orientation="Horizontal">
                                             <ctrls:SymbolIcon
                                                 VerticalAlignment="Center"
-                                                Foreground="#a78bfa"
+                                                Foreground="#80b5e6"
                                                 Glyph="&#xE753;" />
                                             <TextBlock
                                                 Margin="10,0,0,0"
@@ -143,21 +143,21 @@
                                                 Margin="6,0,0,0"
                                                 Padding="7,2"
                                                 VerticalAlignment="Center"
-                                                Background="#207c3aed"
+                                                Background="#203449"
                                                 CornerRadius="4"
                                                 IsVisible="{Binding SupportsCloudRedirect, Converter={StaticResource BoolToVis}}">
                                                 <StackPanel Orientation="Horizontal">
                                                     <ctrls:SymbolIcon
                                                         VerticalAlignment="Center"
                                                         FontSize="10"
-                                                        Foreground="#c4b5fd"
+                                                        Foreground="#a1c9ec"
                                                         Glyph="&#xE753;" />
                                                     <TextBlock
                                                         Margin="4,0,0,0"
                                                         VerticalAlignment="Center"
                                                         FontSize="10.5"
                                                         FontWeight="SemiBold"
-                                                        Foreground="#c4b5fd"
+                                                        Foreground="#a1c9ec"
                                                         Text="{x:Static res:Strings.Mode_CloudRedirectSupport}" />
                                                 </StackPanel>
                                             </Border>
@@ -165,13 +165,13 @@
                                         <TextBlock
                                             Margin="0,6,0,0"
                                             FontSize="12"
-                                            Foreground="#7c8593"
+                                            Foreground="#9d9d9d"
                                             Text="{Binding Description}"
                                             TextWrapping="Wrap" />
                                         <TextBlock
                                             Margin="0,6,0,0"
                                             FontSize="12.5"
-                                            Foreground="#9ca3af"
+                                            Foreground="#a5a5a5"
                                             Text="{Binding StatusText}"
                                             TextWrapping="Wrap" />
                                     </StackPanel>
@@ -201,7 +201,7 @@
         <StackPanel Grid.Row="1" MaxWidth="760" Margin="8,0,16,16">
 
                 <!-- Divider between the scrolling mode cards and the docked add-on. -->
-                <Border Height="1" Margin="0,0,0,14" Background="#1FFFFFFF"
+                <Border Height="1" Margin="0,0,0,14" Background="#303030"
                         IsVisible="{Binding ShowCloudRedirectPanel}" />
 
                 <!-- CloudRedirect add-on: a feature of the Nightly BST build. Locked (dimmed, buttons
@@ -209,8 +209,8 @@
                 <Border
                     Margin="0,0,0,0"
                     Padding="18"
-                    Background="#0DFFFFFF"
-                    BorderBrush="#1FFFFFFF"
+                    Background="#202020"
+                    BorderBrush="#303030"
                     BorderThickness="1"
                     CornerRadius="10"
                     IsVisible="{Binding ShowCloudRedirectPanel}">
@@ -237,13 +237,13 @@
                             <TextBlock
                                 Margin="0,6,0,0"
                                 FontSize="12"
-                                Foreground="#7c8593"
+                                Foreground="#9d9d9d"
                                 Text="{x:Static res:Strings.Mode_CloudRedirect_AddonDesc}"
                                 TextWrapping="Wrap" />
                             <TextBlock
                                 Margin="0,6,0,0"
                                 FontSize="12.5"
-                                Foreground="#9ca3af"
+                                Foreground="#a5a5a5"
                                 Text="{Binding CloudRedirectStatusText}"
                                 TextWrapping="Wrap" />
                         </StackPanel>
@@ -298,8 +298,8 @@
                 Padding="20"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
-                Background="#1c1c22"
-                BorderBrush="#33FFFFFF"
+                Background="#232323"
+                BorderBrush="#414141"
                 BorderThickness="1"
                 CornerRadius="12">
                 <StackPanel>
@@ -311,7 +311,7 @@
                     <TextBlock
                         Margin="0,8,0,0"
                         FontSize="12.5"
-                        Foreground="#9ca3af"
+                        Foreground="#a5a5a5"
                         Text="{x:Static res:Strings.Mode_Confirm_Body}"
                         TextWrapping="Wrap" />
                     <StackPanel
