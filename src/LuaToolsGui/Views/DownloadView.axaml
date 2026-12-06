@@ -125,7 +125,7 @@
     </UserControl.Resources>
 
     <Grid x:Name="Root">
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <ctrls:SmoothScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel MaxWidth="640" Margin="28,28,28,24">
 
             <TextBlock
@@ -203,7 +203,7 @@
                         FontWeight="SemiBold"
                         Foreground="#cdcdcd"
                         Text="{x:Static res:Strings.Add_Featured_TopSellers}" />
-                    <ScrollViewer
+                    <ctrls:SmoothScrollViewer
                         Margin="0,8,0,0"
                         HorizontalScrollBarVisibility="Auto"
                         PointerWheelChanged="FeaturedStrip_PreviewMouseWheel"
@@ -219,7 +219,7 @@
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                         </ItemsControl>
-                    </ScrollViewer>
+                    </ctrls:SmoothScrollViewer>
                 </StackPanel>
 
                 
@@ -229,7 +229,7 @@
                         FontWeight="SemiBold"
                         Foreground="#cdcdcd"
                         Text="{x:Static res:Strings.Add_Featured_NewReleases}" />
-                    <ScrollViewer
+                    <ctrls:SmoothScrollViewer
                         Margin="0,8,0,0"
                         HorizontalScrollBarVisibility="Auto"
                         PointerWheelChanged="FeaturedStrip_PreviewMouseWheel"
@@ -245,7 +245,7 @@
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                         </ItemsControl>
-                    </ScrollViewer>
+                    </ctrls:SmoothScrollViewer>
                 </StackPanel>
             </StackPanel>
 
@@ -625,10 +625,10 @@
                     ItemsSource="{Binding DlcDepots}">
                     <ItemsControl.Template>
                         <ControlTemplate TargetType="ItemsControl">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ctrls:SmoothScrollViewer VerticalScrollBarVisibility="Auto">
                                 
                                 <ItemsPresenter Margin="0,0,12,0" />
-                            </ScrollViewer>
+                            </ctrls:SmoothScrollViewer>
                         </ControlTemplate>
                     </ItemsControl.Template>
                     <ItemsControl.ItemTemplate>
@@ -700,7 +700,7 @@
                 Text="{x:Static res:Strings.Add_AlreadyHaveFiles}" />
             <views:DropZone Margin="0,8,0,0" DataContext="{Binding Drop}" />
         </StackPanel>
-    </ScrollViewer>
+    </ctrls:SmoothScrollViewer>
 
     
     <Grid
@@ -736,7 +736,7 @@
                     Foreground="#a5a5a5"
                     Text="{x:Static res:Strings.Confirm_ReviewChanges}" />
 
-                <ScrollViewer
+                <ctrls:SmoothScrollViewer
                     Grid.Row="2"
                     Margin="0,14,0,0"
                     VerticalScrollBarVisibility="Auto">
@@ -776,7 +776,7 @@
                                 ItemsSource="{Binding DiffRemoved}" />
                         </StackPanel>
                     </StackPanel>
-                </ScrollViewer>
+                </ctrls:SmoothScrollViewer>
 
                 
                 <StackPanel
