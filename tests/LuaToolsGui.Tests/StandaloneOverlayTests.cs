@@ -43,6 +43,27 @@ public sealed class StandaloneOverlayTests
 
 
     [Theory]
+    [InlineData("desktop-downloads", "downloads")]
+    [InlineData("desktop-settings", "settings")]
+    [InlineData("desktop-mode", "mode")]
+    [InlineData("desktop-plugin", "plugin")]
+    public void GlobalDesktopNavigationWorksWithoutTrackedGame(string action, string target)
+    {
+        Assert.True(StandaloneOverlay.TryGetGameActionUri(action, 1888660, [], out var uri));
+        Assert.Equal($"luatools://{target}/1888660", uri);
+        Assert.False(StandaloneOverlay.TryGetGameActionUri(action, 0, [], out _));
+    }
+
+    [Theory]
+    [InlineData("library")]
+    [InlineData("play")]
+    [InlineData("install")]
+    public void GameActionsRemainUnavailableForUnknownGame(string action)
+    {
+        Assert.False(StandaloneOverlay.TryGetGameActionUri(action, 1888660, [], out _));
+    }
+
+    [Theory]
     [InlineData("--type=renderer\0--remote-debugging-port=43111\0", 43111)]
     [InlineData("--remote-debugging-port=8080\0", 8080)]
     public void DiscoversOnlyExplicitSteamWebhelperDebugPort(string raw, int expected)
