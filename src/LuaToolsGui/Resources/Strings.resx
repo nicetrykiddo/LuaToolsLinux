@@ -257,7 +257,7 @@
   <data name="Manage_Filter_SortBy" xml:space="preserve"><value>Sort by</value></data>
   <data name="Manage_ClearFilters" xml:space="preserve"><value>Clear filters</value></data>
   <data name="Manage_Select" xml:space="preserve"><value>Select</value></data>
-  <data name="Manage_DeleteThisLua" xml:space="preserve"><value>Delete this lua</value></data>
+  <data name="Manage_DeleteThisLua" xml:space="preserve"><value>Remove from LuaTools</value></data>
   <data name="Manage_ResultsPerPage" xml:space="preserve"><value>Results per page</value></data>
   <data name="Manage_Action_ViewDetails" xml:space="preserve"><value>View details</value></data>
   <data name="Manage_Action_Update" xml:space="preserve"><value>Update / re-download</value></data>
@@ -312,11 +312,11 @@
   <data name="Manage_Depot" xml:space="preserve"><value>Depot</value></data>
   <data name="Manage_SharedDepot" xml:space="preserve"><value>Shared depot</value></data>
   <data name="Manage_DlcName" xml:space="preserve"><value>DLC {0}</value></data>
-  <data name="Manage_Delete_Title" xml:space="preserve"><value>Remove lua file</value></data>
+  <data name="Manage_Delete_Title" xml:space="preserve"><value>Remove from LuaTools</value></data>
   <data name="Manage_Delete_Body" xml:space="preserve"><value>Remove "{0}" (App ID {1}) from LuaTools?
 
 This removes the imported Lua, saved builds and app registration. Steam game files are kept. Restart Steam to refresh Library.</value></data>
-  <data name="Manage_DeleteMany_Title" xml:space="preserve"><value>Remove lua files</value></data>
+  <data name="Manage_DeleteMany_Title" xml:space="preserve"><value>Remove from LuaTools</value></data>
   <data name="Manage_DeleteMany_Body" xml:space="preserve"><value>Remove {0} games from LuaTools?
 
 This deletes their imported Lua files, saved builds and app registrations. Steam game files are kept.</value></data>
