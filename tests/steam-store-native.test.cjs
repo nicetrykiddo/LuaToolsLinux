@@ -412,3 +412,20 @@ test('advanced overlay settings are exposed without displaying secrets', () => {
   assert.ok(findButton(root.shadow,'Plugin management'));
   assert.ok(findButton(root.shadow,'All settings'));
 });
+
+test('DLC metadata generation requires confirmation and sends the Store App ID', () => {
+  const f=fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/');
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Add with LuaTools').click();
+  assert.equal(findButton(root.shadow,'Confirm DLC generation'),undefined);
+  findButton(root.shadow,'Generate DLC metadata').click();
+  assert.ok(findButton(root.shadow,'Confirm DLC generation'));
+  findButton(root.shadow,'Cancel').click();
+  assert.equal(findButton(root.shadow,'Confirm DLC generation'),undefined);
+  findButton(root.shadow,'Generate DLC metadata').click();
+  findButton(root.shadow,'Confirm DLC generation').click();
+  const request=f.evaluate();
+  assert.equal(request.action,'generate-dlc');
+  assert.equal(request.appId,1888660);
+});

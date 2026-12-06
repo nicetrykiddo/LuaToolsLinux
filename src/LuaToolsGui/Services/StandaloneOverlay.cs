@@ -299,6 +299,13 @@ internal static class StandaloneOverlay
                                 storeAdds.StartDownload(source.AppId, sourceName);
                                 continue;
                             }
+                            if (action is { Action: "generate-dlc" } generate)
+                            {
+                                if (!storeAdds.GenerateDlc(generate.AppId))
+                                    await connection.ShowStatusAsync(
+                                        "A metadata operation is already running for this game.", stop.Token);
+                                continue;
+                            }
                             if (action is { Action: "cancel-import-download" } cancelDownload)
                             {
                                 storeAdds.Cancel(cancelDownload.AppId);

@@ -117,7 +117,7 @@
     state = {root, shadow, card, tab:'add', expanded:false, previous:'',
       message:'', replacement:null, appId, sourceName:'', lastSource:'',
       filePending:false,filePendingSince:0,luaImportedBefore:game.LuaImported,
-      removing:false,confirmRemove:false,selectedBuild:'',
+      removing:false,confirmRemove:false,confirmDlc:false,selectedBuild:'',
       renameBuild:false,deleteBuildHash:null,statusAt:0};
     globalThis.luatoolsStoreNative = state;
   } else {
@@ -193,6 +193,12 @@
     'library':() => enqueue('library'),
     'fetch-manifests':() => enqueue('fetch-manifests'),
     'cancel-import-download':() => enqueue('cancel-import-download'),
+    'generate-dlc':() => {
+      enqueue('generate-dlc');
+      state.confirmDlc = false;
+      state.message = 'Checking DLC metadata…';
+      render(true);
+    },
     'pause-manifests':() => enqueue('pause-manifests'),
     'resume-manifests':() => enqueue('resume-manifests'),
     'cancel-manifests':() => enqueue('cancel-manifests'),
@@ -297,6 +303,18 @@
       if (add?.Phase === 'downloading')
         button('Cancel download','cancel-import-download',controls);
       if (add?.Message && !staleAddFailure) element('p','note',add.Message,content);
+      const dlcActions = element('div','buttons',null,content);
+      button('Generate DLC metadata','start-dlc',dlcActions,'subtle');
+      actionHandlers['start-dlc'] = () => { state.confirmDlc = true; render(true); };
+      if (state.confirmDlc) {
+        const confirmation = element('div','confirm',null,content);
+        element('h3','','Generate DLC Lua metadata?',confirmation);
+        element('p','', 'Available for supported DLC Store pages. This imports Lua metadata, not game files.',confirmation);
+        const choices = element('div','buttons',null,confirmation);
+        button('Confirm DLC generation','generate-dlc',choices,'primary');
+        button('Cancel','cancel-dlc',choices);
+        actionHandlers['cancel-dlc'] = () => { state.confirmDlc = false; render(true); };
+      }
     }
 
     const manual = element('div','row',null,content);

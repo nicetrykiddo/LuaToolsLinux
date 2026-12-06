@@ -166,6 +166,96 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
         return true;
     }
 
+    internal bool GenerateDlc(long appId)
+    {
+        if (!ValidAppId(appId) || stop.IsCancellationRequested) return false;
+        var entry = _entries.GetOrAdd(appId, id =>
+            new Entry(new View(id, "idle", null, [])));
+        var prior = Volatile.Read(ref entry.Current);
+        if (prior.Busy) return false;
+        var cancellation = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        entry.Cancellation?.Dispose();
+        entry.Cancellation = cancellation;
+        Volatile.Write(ref entry.Current, new View(appId, "downloading",
+            "Checking DLC metadata…", prior.Sources));
+        _ = Task.Run(async () =>
+        {
+            string? staged = null;
+            try
+            {
+                await using var appLock = await SharedDownloadLock.AcquireAppAsync(appId,
+                    cancellation.Token);
+                var auth = new AuthService();
+                if (!await auth.InitializeAsync())
+                {
+                    Volatile.Write(ref entry.Current, new View(appId, "failed",
+                        "Sign in to lua.tools to generate DLC metadata.", prior.Sources));
+                    return;
+                }
+                var api = CreateApi(auth);
+                var details = await api.GetDetailsAsync(appId.ToString(), cancellation.Token);
+                if (details is not { IsDlc: true, BaseAppId: not null } ||
+                    !long.TryParse(details.BaseAppId, out long baseAppId) ||
+                    !ValidAppId(baseAppId))
+                {
+                    Volatile.Write(ref entry.Current, new View(appId, "failed",
+                        "This Store page is not a supported DLC app.", prior.Sources));
+                    return;
+                }
+                var dlc = await api.GetDlcInfoAsync(appId.ToString(),
+                    baseAppId.ToString(), cancellation.Token);
+                if (dlc is null || dlc.DepotCount == 0)
+                {
+                    Volatile.Write(ref entry.Current, new View(appId, "failed",
+                        "No DLC depot metadata is available for this app.", prior.Sources));
+                    return;
+                }
+                var progress = new ProgressRelay<DownloadProgress>(value =>
+                {
+                    double? percent = value.Fraction is { } fraction
+                        ? Math.Clamp(fraction * 100, 0, 100) : null;
+                    Volatile.Write(ref entry.Current, new View(appId, "downloading",
+                        "Generating DLC metadata…", prior.Sources, percent));
+                });
+                var file = await api.GenerateDlcAsync(appId.ToString(),
+                    baseAppId.ToString(), details.Name, progress, cancellation.Token);
+                staged = file.FilePath;
+                await _installGate.WaitAsync(cancellation.Token);
+                try
+                {
+                    await using var write = await SharedDownloadLock.AcquireInstallAsync(
+                        cancellation.Token);
+                    var installer = new LuaInstaller(steam, settings, new CacheService(),
+                        new LuaVault(steam));
+                    var result = ManifestImportPipeline.Import(installer, staged, appId,
+                        allowOverwrite: false, source: "Steam Store DLC");
+                    bool ok = result.LuaInstalled && !result.AnyFailed;
+                    Volatile.Write(ref entry.Current, new View(appId,
+                        ok ? "completed" : "failed",
+                        ok ? "DLC Lua metadata imported. Restart Steam to apply it." :
+                            result.Error ?? "DLC metadata import failed.", prior.Sources,
+                        ok ? 100 : null));
+                }
+                finally { _installGate.Release(); }
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                Volatile.Write(ref entry.Current, new View(appId, "cancelled",
+                    "DLC metadata generation cancelled.", prior.Sources));
+            }
+            catch (Exception ex)
+            {
+                Volatile.Write(ref entry.Current, new View(appId, "failed",
+                    "DLC metadata generation failed: " + ex.Message, prior.Sources));
+            }
+            finally
+            {
+                if (staged is not null) ManifestJobFactory.DeleteStaged(staged);
+            }
+        }, cancellation.Token);
+        return true;
+    }
+
     internal bool Cancel(long appId)
     {
         if (!_entries.TryGetValue(appId, out var entry)) return false;
