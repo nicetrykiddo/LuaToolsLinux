@@ -47,7 +47,11 @@ internal static class OverlaySetup
             if (StandaloneOverlay.FindCdpPortAsync(CancellationToken.None).GetAwaiter().GetResult() is not null)
                 output.WriteLine("Open a Steam game Store page and use the inline LuaTools controls above the purchase area.");
             else if (platform.IsSteamRunning())
-                output.WriteLine("Restart Steam, then open a game Store page for the inline LuaTools controls.");
+            {
+                output.WriteLine("Steam is running without an accessible browser debugging endpoint.");
+                output.WriteLine("Fully exit Steam and relaunch through your configured Steam wrapper with -cef-enable-debugging.");
+                output.WriteLine("Then run 'luatools-linux --doctor' and confirm browser debugging is reachable.");
+            }
             else
                 output.WriteLine("Start Steam, then open a game Store page for the inline LuaTools controls.");
 
