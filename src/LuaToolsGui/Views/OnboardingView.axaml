@@ -11,16 +11,17 @@
          the host in MainWindow via Onboarding.IsOpen. -->
     <Grid Background="#66000000">
         <Border
-            MaxWidth="640"
+            MaxWidth="680"
             Margin="16"
-            Padding="30,32"
+            Padding="24"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
             Background="#232323"
             BorderBrush="#414141"
             BorderThickness="1"
             CornerRadius="14">
-            <StackPanel>
+            <ctrls:SmoothScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="6">
                 <!-- Title -->
                 <TextBlock
                     FontSize="21"
@@ -28,6 +29,16 @@
                     Text="{x:Static res:Strings.Onboarding_Title}"
                     TextWrapping="Wrap" />
 
+                <TextBlock Text="{Binding SetupMessage}" Classes="muted" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <Border Background="#1B1B1B" BorderBrush="#363636" BorderThickness="1" CornerRadius="9" Padding="12">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="Dependency checks" Classes="sectionTitle" VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Content="Refresh" Command="{Binding RefreshChecksCommand}" IsEnabled="{Binding NotBusy}"/>
+                        </Grid>
+                        <TextBlock Text="{Binding DependencyReport}" TextWrapping="Wrap" FontSize="12" Foreground="#C8C8C8"/>
+                    </StackPanel>
+                </Border>
                 <!-- Sign in (guest only) -->
                 <StackPanel IsVisible="{Binding IsGuest, Converter={StaticResource BoolToVis}}">
                     <TextBlock
@@ -76,62 +87,32 @@
 
                 <Border Height="1" Margin="0,24,0,0" Background="#303030" />
 
-                <!-- Apply recommended settings -->
-                <Grid Margin="0,24,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Margin="0,0,28,0" VerticalAlignment="Center">
-                        <TextBlock FontSize="14" FontWeight="SemiBold" Text="{x:Static res:Strings.Onboarding_Recommended_Title}" />
-                        <TextBlock Margin="0,2,0,0" FontSize="12" Foreground="#9d9d9d" Text="{x:Static res:Strings.Onboarding_Recommended_Detail}" TextWrapping="Wrap" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
-                        <!-- TODO(port): Original used DataTrigger to set Appearance="Primary" when ApplyRecommended==True.
-                             Dropped; both buttons are plain Buttons. Wire selected-state via classes if needed. -->
-                        <Button Command="{Binding SetApplyRecommendedCommand}" Content="{x:Static res:Strings.Onboarding_Yes}">
-                            <Button.CommandParameter><x:True /></Button.CommandParameter>
-                        </Button>
-                        <Button Command="{Binding SetApplyRecommendedCommand}" Content="{x:Static res:Strings.Onboarding_No}">
-                            <Button.CommandParameter><x:False /></Button.CommandParameter>
-                        </Button>
-                    </StackPanel>
-                </Grid>
-
-                <!-- Install plugin -->
-                <Grid Margin="0,22,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Margin="0,0,28,0" VerticalAlignment="Center">
-                        <TextBlock FontSize="14" FontWeight="SemiBold" Text="{x:Static res:Strings.Onboarding_Plugin_Title}" />
-                        <TextBlock Margin="0,2,0,0" FontSize="12" Foreground="#9d9d9d" Text="{x:Static res:Strings.Onboarding_Plugin_Detail}" TextWrapping="Wrap" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
-                        <!-- TODO(port): Original used DataTrigger to set Appearance="Primary" when InstallPlugin==True.
-                             Dropped; both buttons are plain Buttons. Wire selected-state via classes if needed. -->
-                        <Button Command="{Binding SetInstallPluginCommand}" Content="{x:Static res:Strings.Onboarding_Yes}">
-                            <Button.CommandParameter><x:True /></Button.CommandParameter>
-                        </Button>
-                        <Button Command="{Binding SetInstallPluginCommand}" Content="{x:Static res:Strings.Onboarding_No}">
-                            <Button.CommandParameter><x:False /></Button.CommandParameter>
-                        </Button>
-                    </StackPanel>
-                </Grid>
-
+                <StackPanel Spacing="10" Margin="0,8,0,0" IsEnabled="{Binding NotBusy}" IsVisible="{Binding !SetupReady}">
+                    <CheckBox IsChecked="{Binding ApplyRecommended, Mode=TwoWay}" Content="Apply recommended settings"/>
+                    <TextBlock Margin="28,-4,0,0" Classes="muted" FontSize="12" Text="Uses the existing selected setup workflow. Steam may restart." TextWrapping="Wrap"/>
+                    <CheckBox IsChecked="{Binding InstallPlugin, Mode=TwoWay}" Content="Enable Steam Store integration"/>
+                    <TextBlock Margin="28,-4,0,0" Classes="muted" FontSize="12" Text="Starts with Steam and stops when Steam closes." TextWrapping="Wrap"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsBusy}" Margin="0,8">
+                    <ctrls:ProgressRing Width="16" Height="16"/>
+                    <TextBlock Text="Setting up…" VerticalAlignment="Center"/>
+                </StackPanel>
+                <TextBlock Text="{Binding SetupError}" Foreground="#FCA5A5" TextWrapping="Wrap" FontSize="12" Margin="0,6"/>
+                <TextBlock Text="Ready · Selected setup completed" Foreground="#4ADE80" FontWeight="SemiBold" IsVisible="{Binding SetupReady}" Margin="0,6"/>
+                <Button Content="Open settings" Command="{Binding OpenSettingsCommand}" IsEnabled="{Binding NotBusy}" HorizontalAlignment="Left"/>
                 <!-- Let's go! -->
                 <Button
-                    Margin="0,28,0,0"
+                    Margin="0,8,0,0"
                     Padding="0,10"
                     HorizontalAlignment="Stretch"
                     HorizontalContentAlignment="Center"
                     Classes="accent"
                     Command="{Binding FinishCommand}"
-                    Content="{x:Static res:Strings.Onboarding_Go}"
+                    Content="{Binding FinishLabel}"
                     FontSize="14"
                     IsEnabled="{Binding NotBusy}" />
             </StackPanel>
+            </ctrls:SmoothScrollViewer>
         </Border>
     </Grid>
 </UserControl>
