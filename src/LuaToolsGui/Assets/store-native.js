@@ -92,6 +92,10 @@
       .feedback{background:#1b3345;border-left:3px solid #66c0f4;padding:8px 10px;margin:10px 0;
         white-space:pre-wrap;overflow-wrap:anywhere;animation:lt-appear .2s ease-out}
       .feedback.error{border-left-color:#d37676;color:#f1c8c8}
+      .diagnostics{font:12px ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;
+        color:#d6e5f3;background:#102335;border:1px solid #355067;padding:10px;
+        user-select:text;max-height:260px;overflow:auto}
+      .debug-toggle{cursor:pointer;color:#a8cfe8;padding:8px 0}
       @keyframes lt-appear{from{opacity:.4;transform:translateY(3px)}
         to{opacity:1;transform:translateY(0)}}
       .list{display:flex;flex-direction:column;gap:7px;margin:7px 0}
@@ -480,6 +484,11 @@
       row(content,'Native Steam installation',native.Phase);
       if (native.Busy || state.nativePending) activity(content);
       if (native.Message) element('p','note',native.Message,content);
+      if (native.Diagnostics && !native.Busy) {
+        const diagnosticDetails = element('details','',null,content);
+        element('summary','debug-toggle','Technical diagnostics',diagnosticDetails);
+        element('pre','diagnostics',native.Diagnostics,diagnosticDetails);
+      }
       if (!native.Busy) button('Clear install status',
         'clear-native-status',content,'subtle');
     }
