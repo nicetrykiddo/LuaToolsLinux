@@ -4,7 +4,7 @@ namespace LuaToolsGui.Services;
 
 /// <summary>
 /// First-run setup for Steam's built-in Store-page LuaTools panel.
-/// This only creates the CEF marker and starts the independent service.
+/// This creates the CEF marker and activates the Steam-session watcher.
 /// It never launches the Avalonia desktop window or restarts Steam.
 /// </summary>
 internal static class OverlaySetup
@@ -35,9 +35,12 @@ internal static class OverlaySetup
 
             string? executable = File.Exists("/usr/bin/luatools-linux")
                 ? "/usr/bin/luatools-linux" : Environment.ProcessPath;
-            if (!OverlayAutoStart.Restart(executable))
+            bool ready = OverlayAutoStart.IsPackaged
+                ? OverlayAutoStart.ActivateWatch(restart: true)
+                : !OverlayAutoStart.IsSteamRunningForCurrentUser() || OverlayAutoStart.Restart(executable);
+            if (!ready)
             {
-                output.WriteLine("Steam is configured, but the overlay service could not be started.");
+                output.WriteLine("Steam is configured, but overlay startup could not be activated.");
                 return 1;
             }
 
@@ -56,7 +59,7 @@ internal static class OverlaySetup
                 output.WriteLine("Start Steam, then open a game Store page for the inline LuaTools controls.");
 
             if (!OverlayAutoStart.IsPackaged)
-                output.WriteLine("This session is configured. Install the Arch package for login autostart.");
+                output.WriteLine("This session is configured. Install the Arch package for Steam-session activation.");
             return 0;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
