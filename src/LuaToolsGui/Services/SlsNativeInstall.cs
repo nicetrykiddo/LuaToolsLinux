@@ -200,7 +200,7 @@ internal static class SlsNativeInstall
                         "Steam error: " + steamError) with
                     {
                         Diagnostics = NativeInstallDiagnostics.ForAttempt(
-                            appId, steamError, prepared, lua)
+                            appId, steamError, prepared, lua, steam)
                     });
                 if (DateTimeOffset.UtcNow >= until) break;
                 await Task.Delay(TimeSpan.FromMilliseconds(500), ct);
@@ -210,7 +210,7 @@ internal static class SlsNativeInstall
                 "No Steam download detected.") with
             {
                 Diagnostics = NativeInstallDiagnostics.ForAttempt(
-                    appId, "No Steam confirmation or failure recorded", prepared, lua)
+                    appId, "No Steam confirmation or failure recorded", prepared, lua, steam)
             });
         }
         catch (OperationCanceledException)
