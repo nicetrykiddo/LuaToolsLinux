@@ -22,7 +22,7 @@ public sealed class SlsNativeInstallTests
             const string existing = "API: no\nPlugins: no\nCustomSetting: keep\nAdditionalApps:\n  - 123\n";
             var changed = SlsGameRegistration.Prepare(existing, GameId, lua);
             Assert.Contains("API: yes", changed.Text);
-            Assert.Contains("Plugins: yes", changed.Text);
+            Assert.Contains("Plugins: no", changed.Text);
             Assert.Contains("CustomSetting: keep", changed.Text);
             Assert.Contains("  - 123", changed.Text);
             Assert.Contains($"  - {GameId}", changed.Text);
@@ -41,6 +41,28 @@ public sealed class SlsNativeInstallTests
             Assert.DoesNotContain($"  - {GameId}\n", removed);
             Assert.Contains("  - 123", removed);
             Assert.Contains("DecryptionKeys:", removed);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("Plugins: yes\n", "Plugins: yes")]
+    [InlineData("Plugins: no\n", "Plugins: no")]
+    [InlineData("", null)]
+    public void RegistrationPreservesExistingPluginSetting(string source, string? expected)
+    {
+        string root = Directory.CreateTempSubdirectory("luatools-plugin-preserve-").FullName;
+        try
+        {
+            string luaFile = Path.Combine(root, $"{GameId}.lua");
+            File.WriteAllText(luaFile,
+                $"addappid({GameId})\naddappid(42424556, 1, \"{new string('a', 64)}\")\n");
+            var lua = Assert.IsType<LuaContents>(LuaFileParser.Parse(luaFile, GameId));
+            string updated = SlsGameRegistration.Prepare(source, GameId, lua).Text;
+            if (expected is null)
+                Assert.DoesNotContain("Plugins:", updated);
+            else
+                Assert.Contains(expected, updated);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -112,7 +134,8 @@ public sealed class SlsNativeInstallTests
                 stateReader: _ => SteamLibraryService.InstallState.Downloading,
                 verificationWindow: TimeSpan.Zero);
             Assert.Equal("started", result.Phase);
-            Assert.Equal(new[] { "reloadlua", $"install|{GameId}|0" }, sent);
+            Assert.Equal(new[] { $"install|{GameId}|0" }, sent);
+            Assert.Contains("Plugins: no", File.ReadAllText(config));
             Assert.Contains("AdditionalApps:", File.ReadAllText(config));
             Assert.Equal("started", SlsNativeInstall.Read(GameId)?.Phase);
             Assert.Contains(SlsNativeInstall.Snapshot(), x => x.AppId == GameId);
