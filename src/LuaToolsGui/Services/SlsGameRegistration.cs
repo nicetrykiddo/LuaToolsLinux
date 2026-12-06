@@ -1,0 +1,183 @@
+using System.Text.RegularExpressions;
+
+namespace LuaToolsGui.Services;
+
+internal static class SlsGameRegistration
+{
+    internal sealed record Prepared(string Text, int DepotCount, int DlcCount, int ManifestCount);
+
+    internal static Prepared Prepare(string original, long appId, LuaContents lua)
+    {
+        if (appId is <= 0 or > uint.MaxValue || lua.BaseAppId != appId)
+            throw new InvalidDataException("The imported Lua does not match this Steam App ID.");
+
+        var entries = lua.Entries.Where(entry => entry.Id > 0 && entry.Id <= uint.MaxValue).ToArray();
+        var keyed = entries.Where(entry => entry.HasKey).ToArray();
+        if (keyed.Length == 0)
+            throw new InvalidDataException("The imported Lua contains no usable content depots.");
+        if (keyed.Any(entry => entry.Key is null ||
+            !Regex.IsMatch(entry.Key, "^[0-9a-fA-F]{64}$", RegexOptions.CultureInvariant)))
+            throw new InvalidDataException("The imported Lua contains an invalid depot decryption key.");
+
+        var lines = original.Replace("\r\n", "\n").Split('\n').ToList();
+        if (lines.Count > 0 && lines[^1] == "") lines.RemoveAt(lines.Count - 1);
+        SetScalar(lines, "API", "yes");
+        SetScalar(lines, "Plugins", "yes");
+        AddListItem(lines, "AdditionalApps", appId);
+        foreach (var item in entries.Where(entry => !entry.HasKey && entry.Id != appId))
+            AddListItem(lines, "AdditionalApps", item.Id);
+
+        int manifests = 0;
+        foreach (var entry in keyed)
+        {
+            AddListItem(lines, "AdditionalDepots", entry.Id);
+            SetMapping(lines, "DecryptionKeys", entry.Id.ToString(), entry.Key!);
+            string? gid = entry.ManifestId ?? entry.CommentedManifestId;
+            if (gid is not null)
+            {
+                if (!ulong.TryParse(gid, out ulong parsed) || parsed == 0)
+                    throw new InvalidDataException($"Depot {entry.Id} has an invalid manifest ID.");
+                SetMapping(lines, "ManifestIds", entry.Id.ToString(), gid);
+                manifests++;
+            }
+        }
+
+        return new Prepared(string.Join("\n", lines) + "\n", keyed.Length,
+            entries.Count(entry => !entry.HasKey && entry.Id != appId), manifests);
+    }
+
+    internal static string RemoveRegistration(string original, long appId)
+    {
+        if (appId is <= 0 or > uint.MaxValue)
+            throw new ArgumentOutOfRangeException(nameof(appId));
+        var lines = original.Replace("\r\n", "\n").Split('\n').ToList();
+        if (lines.Count > 0 && lines[^1] == "") lines.RemoveAt(lines.Count - 1);
+        var bounds = FindSection(lines, "AdditionalApps");
+        if (bounds.Start < 0) return original;
+        for (int i = bounds.End - 1; i > bounds.Start; i--)
+        {
+            string line = lines[i].Trim();
+            if (line == "- " + appId || line == "- '" + appId + "'" ||
+                line == "- \"" + appId + "\"")
+                lines.RemoveAt(i);
+        }
+        return string.Join("\n", lines) + "\n";
+    }
+
+    internal static Prepared RegisterFile(string configPath, long appId, LuaContents lua)
+    {
+        if (!File.Exists(configPath))
+            throw new FileNotFoundException("SLSsteam config.yaml is missing. Configure SLSsteam first.", configPath);
+        using var gate = new Mutex(false, "LuaToolsGui.SlsConfig");
+        bool acquired = false;
+        try
+        {
+            try { acquired = gate.WaitOne(TimeSpan.FromSeconds(10)); }
+            catch (AbandonedMutexException) { acquired = true; }
+            if (!acquired) throw new IOException("SLSsteam config is busy.");
+            string current = File.ReadAllText(configPath);
+            Prepared prepared = Prepare(current, appId, lua);
+            if (prepared.Text != current) WriteAtomic(configPath, prepared.Text);
+            return prepared;
+        }
+        finally { if (acquired) gate.ReleaseMutex(); }
+    }
+
+    internal static void UnregisterFile(string configPath, long appId)
+    {
+        if (!File.Exists(configPath)) throw new FileNotFoundException("SLSsteam config.yaml was not found.", configPath);
+        using var gate = new Mutex(false, "LuaToolsGui.SlsConfig");
+        bool acquired = false;
+        try
+        {
+            try { acquired = gate.WaitOne(TimeSpan.FromSeconds(10)); }
+            catch (AbandonedMutexException) { acquired = true; }
+            if (!acquired) throw new IOException("SLSsteam config is busy.");
+            string current = File.ReadAllText(configPath);
+            string next = RemoveRegistration(current, appId);
+            if (next != current) WriteAtomic(configPath, next);
+        }
+        finally { if (acquired) gate.ReleaseMutex(); }
+    }
+
+    private static void WriteAtomic(string path, string value)
+    {
+        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, value);
+            if (OperatingSystem.IsLinux())
+                File.SetUnixFileMode(temporary, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally { try { File.Delete(temporary); } catch (IOException) { } }
+    }
+
+    private static (int Start, int End) FindSection(List<string> lines, string name)
+    {
+        int start = -1;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (!Regex.IsMatch(lines[i], "^" + Regex.Escape(name) + ":\\s*(?:#.*)?$"))
+                continue;
+            if (start >= 0) throw new InvalidDataException($"SLSsteam config repeats section {name}.");
+            start = i;
+        }
+        if (start < 0) return (-1, -1);
+        int end = start + 1;
+        while (end < lines.Count &&
+            !Regex.IsMatch(lines[end], "^[A-Za-z_][A-Za-z0-9_-]*:"))
+            end++;
+        return (start, end);
+    }
+
+    private static void SetScalar(List<string> lines, string key, string value)
+    {
+        int index = lines.FindIndex(line => Regex.IsMatch(line,
+            "^" + Regex.Escape(key) + ":"));
+        if (index < 0) lines.Add(key + ": " + value);
+        else lines[index] = key + ": " + value;
+    }
+
+    private static void AddListItem(List<string> lines, string section, long value)
+    {
+        var bounds = FindSection(lines, section);
+        if (bounds.Start < 0)
+        {
+            lines.Add(section + ":");
+            bounds = (lines.Count - 1, lines.Count);
+        }
+        for (int i = bounds.Start + 1; i < bounds.End; i++)
+        {
+            string trimmed = lines[i].Trim();
+            if (trimmed == "- " + value || trimmed == "- '" + value + "'" ||
+                trimmed == "- \"" + value + "\"")
+                return;
+            if (Regex.IsMatch(lines[i], "^\\s{2}[0-9]+:"))
+                throw new InvalidDataException($"{section} must use YAML list entries; the existing mapping requires migration.");
+        }
+        lines.Insert(bounds.End, "  - " + value);
+    }
+
+    private static void SetMapping(List<string> lines, string section, string key, string value)
+    {
+        var bounds = FindSection(lines, section);
+        if (bounds.Start < 0)
+        {
+            lines.Add(section + ":");
+            bounds = (lines.Count - 1, lines.Count);
+        }
+        string newLine = "  " + key + ": \"" + value + "\"";
+        var keyLine = new Regex("^\\s{2}['\"]?" + Regex.Escape(key) +
+            "['\"]?:\\s*['\"]?([^'\"#\\s]+)", RegexOptions.CultureInvariant);
+        for (int i = bounds.Start + 1; i < bounds.End; i++)
+        {
+            var match = keyLine.Match(lines[i]);
+            if (!match.Success) continue;
+            if (!string.Equals(match.Groups[1].Value, value, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"Existing {section} value for {key} conflicts with the imported Lua.");
+            return;
+        }
+        lines.Insert(bounds.End, newLine);
+    }
+}
