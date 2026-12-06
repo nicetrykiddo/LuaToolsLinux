@@ -145,6 +145,8 @@ internal static class SlsNativeInstall
             Save(BuildStatus(appId, "running",
                 $"Registered {prepared.DepotCount} depots and {prepared.DlcCount} DLC entries with SLSsteam…"));
 
+            string? steamRoot = steam.EffectivePath;
+            long logPosition = SteamInstallFailureLog.Snapshot(steamRoot);
             commandSender ??= command => SlsSteamPipe.Send(command, pipeOverride);
             await Task.Delay(TimeSpan.FromMilliseconds(750), ct);
             commandSender(SlsSteamPipe.InstallCommand(appId));
@@ -166,6 +168,10 @@ internal static class SlsNativeInstall
                     SteamLibraryService.InstallState.Staging)
                     return Finish(BuildStatus(appId, "started",
                         "Steam download started."));
+                string? steamError = SteamInstallFailureLog.ReadFailure(steamRoot, appId, logPosition);
+                if (steamError is not null)
+                    return Finish(BuildStatus(appId, "failed",
+                        "Steam rejected the install: " + steamError));
                 if (DateTimeOffset.UtcNow >= until) break;
                 await Task.Delay(TimeSpan.FromMilliseconds(500), ct);
             } while (true);
