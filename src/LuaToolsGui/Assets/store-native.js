@@ -176,7 +176,6 @@
   }
   function renderAdd(content) {
     if (game.LuaImported) {
-      element('p','',game.Name + ' has imported Lua metadata. This does not verify a Steam license.',content);
       const controls = element('div','buttons',null,content);
       if (game.SteamInstallState === 'Installed')
         button('Play in Steam','play',controls,'primary');
