@@ -307,7 +307,7 @@
                 Content="{x:Static res:Strings.Downloads_SteamAutoCrack}" />
         </Grid>
 
-        <ScrollViewer
+        <ctrls:SmoothScrollViewer
             Grid.Row="1"
             Margin="0,18,0,0"
             VerticalScrollBarVisibility="Auto">
@@ -351,6 +351,6 @@
                     <ItemsControl ItemTemplate="{StaticResource HistoryItemTemplate}" ItemsSource="{Binding Queue.History}" />
                 </Border>
             </StackPanel>
-        </ScrollViewer>
+        </ctrls:SmoothScrollViewer>
     </Grid>
 </UserControl>
