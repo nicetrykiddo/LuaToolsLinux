@@ -7,6 +7,7 @@ internal static class SlsGameRegistration
     internal sealed record Prepared(string Text, int DepotCount, int DlcCount, int ManifestCount)
     {
         public bool ConfigChanged { get; init; }
+        public bool RequiresPluginRestart { get; init; }
     }
 
     internal static Prepared Prepare(string original, long appId, LuaContents lua)
@@ -22,6 +23,8 @@ internal static class SlsGameRegistration
             !Regex.IsMatch(entry.Key, "^[0-9a-fA-F]{64}$", RegexOptions.CultureInvariant)))
             throw new InvalidDataException("The imported Lua contains an invalid depot decryption key.");
 
+        bool pluginsWereEnabled = Regex.IsMatch(original,
+            @"(?im)^Plugins:[ \t]*yes(?:[ \t]*(?:#.*)?)?$");
         var lines = original.Replace("\r\n", "\n").Split('\n').ToList();
         if (lines.Count > 0 && lines[^1] == "") lines.RemoveAt(lines.Count - 1);
         SetScalar(lines, "API", "yes");
@@ -53,7 +56,10 @@ internal static class SlsGameRegistration
         }
 
         return new Prepared(string.Join("\n", lines) + "\n", keyed.Length,
-            entries.Count(entry => !entry.HasKey && entry.Id != appId), manifests);
+            entries.Count(entry => !entry.HasKey && entry.Id != appId), manifests)
+        {
+            RequiresPluginRestart = !pluginsWereEnabled
+        };
     }
 
     internal static string RemoveRegistration(string original, long appId)
