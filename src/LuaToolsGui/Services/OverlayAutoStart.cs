@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 
 namespace LuaToolsGui.Services;
 
-/// <summary>Controls the packaged XDG desktop startup entry for the standalone overlay.</summary>
 internal static class OverlayAutoStart
 {
     private const string EntryName = "luatools-overlay.desktop";
@@ -45,18 +44,11 @@ internal static class OverlayAutoStart
         if (!OperatingSystem.IsLinux() || !IsEnabled()) return;
         string? exe = File.Exists("/usr/bin/luatools-linux")
             ? "/usr/bin/luatools-linux" : Environment.ProcessPath;
-        // After a package upgrade, a previous LuaTools host may still own the mutex
-        // and keep injecting the removed popup from its old in-memory script.
-        // Do not interrupt an up-to-date host whenever the desktop window opens.
         if (RunningOverlayIds().Any(id => IsFromPreviousInstall(id)))
             Restart(exe);
         else Start(exe);
     }
 
-    /// <summary>
-    /// Match only our own --overlay-service command line, never Steam, its renderer,
-    /// or an unrelated process. /proc is used only on Linux.
-    /// </summary>
     internal static bool IsOverlayCommandLine(string[] args)
     {
         if (args.Length < 2 || !args.Contains("--overlay-service", StringComparer.Ordinal))
@@ -86,6 +78,8 @@ internal static class OverlayAutoStart
         }
         catch { return false; }
     }
+
+    internal static bool IsRunning() => RunningOverlayIds().Any();
 
     private static IEnumerable<int> RunningOverlayIds()
     {
@@ -119,7 +113,6 @@ internal static class OverlayAutoStart
     [DllImport("libc", SetLastError = true)]
     private static extern int kill(int pid, int signal);
 
-    /// <summary>Send SIGTERM and allow the host to cancel downloads and dispose CEF sockets.</summary>
     internal static bool StopRunning()
     {
         if (!OperatingSystem.IsLinux()) return true;
@@ -140,7 +133,6 @@ internal static class OverlayAutoStart
     internal static bool Restart(string? exe) =>
         StopRunning() && Start(exe);
 
-    /// <summary>Start only the headless overlay, never the Avalonia desktop window.</summary>
     internal static bool Start(string? exe)
     {
         if (exe is null) return false;
