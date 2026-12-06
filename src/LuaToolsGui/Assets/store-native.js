@@ -123,8 +123,10 @@
     const updated = Date.parse(native?.UpdatedUtc ?? '') || 0;
     if (native?.Busy && updated >= pending.since - 1500) pending.acknowledged = true;
     if (native && !native.Busy && updated >= pending.since - 1500 &&
-        native.UpdatedUtc !== pending.previous)
+        native.UpdatedUtc !== pending.previous) {
       state.nativePending = null;
+      state.message = '';
+    }
     else if (!pending.acknowledged && Date.now() - pending.since > 20000) {
       state.nativePending = null;
       state.message = 'Install request timed out.';
@@ -160,11 +162,11 @@
     const item = button(label,action,parent,variant);
     if (busy) {
       item.disabled = true;
-      item.classList.add('loading');
+      item.className += ' loading';
       item.setAttribute('aria-busy','true');
       const spinner = element('span','spinner',null,null);
       spinner.setAttribute('aria-hidden','true');
-      item.prepend(spinner);
+      item.append(spinner);
     }
     return item;
   }
