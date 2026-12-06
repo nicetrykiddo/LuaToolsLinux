@@ -36,13 +36,13 @@
                                 <StackPanel>
                                     <TextBlock
                                         FontSize="12.5"
-                                        Foreground="#e5e7eb"
+                                        Foreground="#e5e5e5"
                                         Text="{Binding Title}"
                                         TextTrimming="CharacterEllipsis" />
                                     <TextBlock
                                         Margin="0,1,0,0"
                                         FontSize="10.5"
-                                        Foreground="#6b7280"
+                                        Foreground="#999999"
                                         Text="{Binding Meta}" />
                                 </StackPanel>
                                 <Border
@@ -50,13 +50,13 @@
                                     Margin="8,1,0,0"
                                     Padding="5,1"
                                     VerticalAlignment="Top"
-                                    Background="#2a2440"
+                                    Background="#203449"
                                     CornerRadius="4"
                                     IsVisible="{Binding IsDlc, Converter={StaticResource BoolToVis}}">
                                     <TextBlock
                                         FontSize="9.5"
                                         FontWeight="SemiBold"
-                                        Foreground="#c4b5fd"
+                                        Foreground="#a1c9ec"
                                         Text="DLC" />
                                 </Border>
                                 <Border
@@ -97,8 +97,8 @@
                     <ControlTemplate TargetType="Button">
                         <Border
                             x:Name="Bd"
-                            Background="#0DFFFFFF"
-                            BorderBrush="#14FFFFFF"
+                            Background="#202020"
+                            BorderBrush="#303030"
                             BorderThickness="1"
                             CornerRadius="8">
                             <StackPanel>
@@ -112,7 +112,7 @@
                                     Height="34"
                                     Margin="8,6,8,8"
                                     FontSize="12"
-                                    Foreground="#d1d5db"
+                                    Foreground="#cdcdcd"
                                     Text="{Binding Name}"
                                     TextTrimming="CharacterEllipsis"
                                     TextWrapping="Wrap" />
@@ -126,16 +126,16 @@
 
     <Grid x:Name="Root">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel MaxWidth="640" Margin="8,16,8,24">
+        <StackPanel MaxWidth="640" Margin="28,28,28,24">
 
             <TextBlock
-                FontSize="22"
-                FontWeight="Bold"
+                Classes="pageTitle"
+                
                 Text="{x:Static res:Strings.Add_Title}" />
             <TextBlock
                 Margin="0,4,0,16"
                 FontSize="13"
-                Foreground="#9ca3af"
+                Foreground="#a5a5a5"
                 Text="{x:Static res:Strings.Add_Subtitle}" />
 
             
@@ -146,8 +146,8 @@
             
             <Border
                 Margin="0,6,0,0"
-                Background="#14141c"
-                BorderBrush="#14FFFFFF"
+                Background="#181818"
+                BorderBrush="#303030"
                 BorderThickness="1"
                 CornerRadius="10"
                 IsVisible="{Binding IsResultsOpen, Converter={StaticResource BoolToVis}}">
@@ -182,7 +182,7 @@
                                         Grid.Column="2"
                                         VerticalAlignment="Center"
                                         FontSize="11.5"
-                                        Foreground="#6b7280"
+                                        Foreground="#999999"
                                         Text="{Binding AppId}" />
                                 </Grid>
                             </Button>
@@ -201,7 +201,7 @@
                     <TextBlock
                         FontSize="13"
                         FontWeight="SemiBold"
-                        Foreground="#d1d5db"
+                        Foreground="#cdcdcd"
                         Text="{x:Static res:Strings.Add_Featured_TopSellers}" />
                     <ScrollViewer
                         Margin="0,8,0,0"
@@ -227,7 +227,7 @@
                     <TextBlock
                         FontSize="13"
                         FontWeight="SemiBold"
-                        Foreground="#d1d5db"
+                        Foreground="#cdcdcd"
                         Text="{x:Static res:Strings.Add_Featured_NewReleases}" />
                     <ScrollViewer
                         Margin="0,8,0,0"
@@ -252,8 +252,8 @@
             
             <Border
                 Margin="0,14,0,0"
-                Background="#0DFFFFFF"
-                BorderBrush="#12FFFFFF"
+                Background="#202020"
+                BorderBrush="#2b2b2b"
                 BorderThickness="1"
                 CornerRadius="8"
                 IsVisible="{Binding HasDetails, Converter={StaticResource BoolToVis}}">
@@ -273,29 +273,29 @@
                                 Margin="8,0,0,0"
                                 Padding="6,1.5"
                                 VerticalAlignment="Center"
-                                Background="#26a78bfa"
-                                BorderBrush="#40a78bfa"
+                                Background="#203449"
+                                BorderBrush="#395b7b"
                                 BorderThickness="1"
                                 CornerRadius="4"
                                 IsVisible="{Binding Details.IsDlc, Converter={StaticResource BoolToVis}}">
                                 <TextBlock
                                     FontSize="10.5"
                                     FontWeight="SemiBold"
-                                    Foreground="#a78bfa"
+                                    Foreground="#80b5e6"
                                     Text="DLC" />
                             </Border>
                         </StackPanel>
                         <TextBlock
                             Margin="0,3,0,0"
                             FontSize="11.5"
-                            Foreground="#6b7280">
+                            Foreground="#999999">
                             <Run Text="{Binding Details.AppId, Mode=OneWay}" />
                             <Run Text=" · " />
                             <Run Text="{Binding GenresText, Mode=OneWay}" />
                         </TextBlock>
                         <TextBlock
                             FontSize="11"
-                            Foreground="#4b5563"
+                            Foreground="#909090"
                             Text="{Binding Details.ReleaseDate, StringFormat={x:Static res:Strings.Add_Released}}"
                             IsVisible="{Binding Details.ReleaseDate, Converter={StaticResource NullToCollapsed}}" />
                     </StackPanel>
@@ -317,7 +317,7 @@
                         Text="{x:Static res:Strings.Add_FastFetch}" />
                     <TextBlock
                         FontSize="11"
-                        Foreground="#6b7280"
+                        Foreground="#999999"
                         Text="{x:Static res:Strings.Add_FastFetch_Hint}" />
                 </StackPanel>
                 <ToggleSwitch
@@ -396,8 +396,8 @@
                         <Border
                             Margin="0,0,0,8"
                             Padding="12,9"
-                            Background="#08FFFFFF"
-                            BorderBrush="#12FFFFFF"
+                            Background="#1d1d1d"
+                            BorderBrush="#2b2b2b"
                             BorderThickness="1"
                             CornerRadius="8">
                             <StackPanel>
@@ -505,7 +505,7 @@
                                         Grid.Column="4"
                                         VerticalAlignment="Center"
                                         FontSize="11.5"
-                                        Foreground="#a78bfa"
+                                        Foreground="#80b5e6"
                                         Text="{x:Static res:Strings.Add_NeedsHubcapKey}"
                                         ToolTip.Tip="{x:Static res:Strings.Add_NeedsHubcapKey_Tip}"
                                         IsVisible="{Binding IsLocked, Converter={StaticResource BoolToVis}}" />
@@ -559,8 +559,8 @@
                     <Border
                         Margin="0,0,4,0"
                         Padding="0,10"
-                        Background="#08FFFFFF"
-                        BorderBrush="#12FFFFFF"
+                        Background="#1d1d1d"
+                        BorderBrush="#2b2b2b"
                         BorderThickness="1"
                         CornerRadius="8">
                         <StackPanel HorizontalAlignment="Center">
@@ -568,19 +568,19 @@
                                 HorizontalAlignment="Center"
                                 FontSize="20"
                                 FontWeight="Bold"
-                                Foreground="#a78bfa"
+                                Foreground="#80b5e6"
                                 Text="{Binding DlcInfo.DepotCount}" />
                             <TextBlock
                                 FontSize="11"
-                                Foreground="#6b7280"
+                                Foreground="#999999"
                                 Text="{x:Static res:Strings.Add_Depots}" />
                         </StackPanel>
                     </Border>
                     <Border
                         Margin="4,0"
                         Padding="0,10"
-                        Background="#08FFFFFF"
-                        BorderBrush="#12FFFFFF"
+                        Background="#1d1d1d"
+                        BorderBrush="#2b2b2b"
                         BorderThickness="1"
                         CornerRadius="8">
                         <StackPanel HorizontalAlignment="Center">
@@ -592,15 +592,15 @@
                                 Text="{Binding DlcInfo.HaveCount}" />
                             <TextBlock
                                 FontSize="11"
-                                Foreground="#6b7280"
+                                Foreground="#999999"
                                 Text="{x:Static res:Strings.Add_Available}" />
                         </StackPanel>
                     </Border>
                     <Border
                         Margin="4,0,0,0"
                         Padding="0,10"
-                        Background="#08FFFFFF"
-                        BorderBrush="#12FFFFFF"
+                        Background="#1d1d1d"
+                        BorderBrush="#2b2b2b"
                         BorderThickness="1"
                         CornerRadius="8">
                         <StackPanel HorizontalAlignment="Center">
@@ -612,7 +612,7 @@
                                 Text="{Binding DlcInfo.MissingCount}" />
                             <TextBlock
                                 FontSize="11"
-                                Foreground="#6b7280"
+                                Foreground="#999999"
                                 Text="{x:Static res:Strings.Add_Missing}" />
                         </StackPanel>
                     </Border>
@@ -654,7 +654,7 @@
                                         Grid.Column="1"
                                         Margin="0,0,10,0"
                                         FontSize="11"
-                                        Foreground="#6b7280"
+                                        Foreground="#999999"
                                         Text="{Binding Meta}" />
                                     <TextBlock
                                         Grid.Column="2"
@@ -685,7 +685,7 @@
                     Margin="0,8,0,0"
                     HorizontalAlignment="Center"
                     FontSize="11.5"
-                    Foreground="#6b7280"
+                    Foreground="#999999"
                     Text="{x:Static res:Strings.Add_DlcHint}"
                     TextAlignment="Center"
                     TextWrapping="Wrap" />
@@ -696,7 +696,7 @@
                 Margin="0,24,0,0"
                 FontSize="13"
                 FontWeight="SemiBold"
-                Foreground="#d1d5db"
+                Foreground="#cdcdcd"
                 Text="{x:Static res:Strings.Add_AlreadyHaveFiles}" />
             <views:DropZone Margin="0,8,0,0" DataContext="{Binding Drop}" />
         </StackPanel>
@@ -712,8 +712,8 @@
             Margin="24"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
-            Background="#1c1c22"
-            BorderBrush="#33FFFFFF"
+            Background="#232323"
+            BorderBrush="#414141"
             BorderThickness="1"
             CornerRadius="12">
             <Grid Margin="20">
@@ -733,7 +733,7 @@
                     Grid.Row="1"
                     Margin="0,4,0,0"
                     FontSize="12"
-                    Foreground="#9ca3af"
+                    Foreground="#a5a5a5"
                     Text="{x:Static res:Strings.Confirm_ReviewChanges}" />
 
                 <ScrollViewer
@@ -745,7 +745,7 @@
                         
                         <TextBlock
                             FontSize="12.5"
-                            Foreground="#6b7280"
+                            Foreground="#999999"
                             Text="{Binding ConfirmNoChanges}"
                             TextWrapping="Wrap"
                             IsVisible="{Binding ConfirmNoChanges, Converter={StaticResource NullToCollapsed}}" />
