@@ -7,6 +7,15 @@
     xmlns:vm="clr-namespace:LuaToolsGui.ViewModels"
     xmlns:local="clr-namespace:LuaToolsGui">
 
+    <UserControl.Styles>
+        <Style Selector="Border.libraryTile">
+            <Setter Property="Transitions"><Transitions><BrushTransition Property="BorderBrush" Duration="0:0:0.15" /><BrushTransition Property="Background" Duration="0:0:0.15" /></Transitions></Setter>
+        </Style>
+        <Style Selector="Border.libraryTile:pointerover">
+            <Setter Property="BorderBrush" Value="#575757" />
+            <Setter Property="Background" Value="#292929" />
+        </Style>
+    </UserControl.Styles>
     <UserControl.Resources>
         
         <DataTemplate x:Key="FilterOptionTemplate">
@@ -16,7 +25,7 @@
         
     </UserControl.Resources>
 
-    <Grid x:Name="Root" Margin="24,24,24,16">
+    <Grid x:Name="Root" Margin="28,28,28,20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -32,7 +41,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel>
-                <TextBlock FontSize="26" FontWeight="SemiBold" Text="{x:Static res:Strings.Manage_Title}" />
+                <TextBlock Classes="pageTitle"  Text="{x:Static res:Strings.Manage_Title}" />
             </StackPanel>
             <Button
                 Grid.Column="1"
@@ -150,12 +159,12 @@
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
                     <Border
-                        x:Name="TileRoot"
-                        Width="248"
-                        Height="208"
+                        x:Name="TileRoot" Classes="libraryTile"
+                        Width="220"
+                        Height="176"
                         Margin="0,0,12,12"
-                        Background="#242424"
-                        BorderBrush="#343434"
+                        Background="#202020"
+                        BorderBrush="#303030"
                         BorderThickness="1"
                         Cursor="Hand"
                         CornerRadius="10"
@@ -211,7 +220,7 @@
                         <StackPanel>
                             
                             <Border
-                                Height="116"
+                                Height="104"
                                 Background="#2A2A2A"
                                 CornerRadius="10,10,0,0"
                                 ClipToBounds="True">
@@ -221,10 +230,10 @@
                                 </Grid>
                             </Border>
                             
-                            <StackPanel Margin="12,10,12,12">
+                            <StackPanel Margin="10,8,10,8">
                                 <TextBlock
-                                    Height="36"
-                                    FontSize="13.5"
+                                    Height="32"
+                                    FontSize="13"
                                     FontWeight="SemiBold"
                                     Text="{Binding Name}"
                                     TextTrimming="CharacterEllipsis"
@@ -407,8 +416,8 @@
             <Border
                 Width="380"
                 HorizontalAlignment="Right"
-                Background="#1c1c22"
-                BorderBrush="#22FFFFFF"
+                Background="#232323"
+                BorderBrush="#383838"
                 BorderThickness="1,0,0,0">
                 <Grid Margin="20" DataContext="{Binding SelectedTile}">
                     <Grid.RowDefinitions>
@@ -486,7 +495,7 @@
                             <TextBlock
                                 FontSize="13"
                                 FontWeight="SemiBold"
-                                Foreground="#d1d5db"
+                                Foreground="#cdcdcd"
                                 Text="{x:Static res:Strings.Manage_AboutHeader}" />
                             <TextBlock
                                 Margin="0,6,0,0"
@@ -510,7 +519,7 @@
                                 <TextBlock
                                     Grid.Column="1"
                                     FontSize="11.5"
-                                    Foreground="#d1d5db"
+                                    Foreground="#cdcdcd"
                                     Text="{Binding DeveloperLabel}"
                                     TextWrapping="Wrap" />
                             </Grid>
@@ -526,7 +535,7 @@
                                 <TextBlock
                                     Grid.Column="1"
                                     FontSize="11.5"
-                                    Foreground="#d1d5db"
+                                    Foreground="#cdcdcd"
                                     Text="{Binding PublisherLabel}"
                                     TextWrapping="Wrap" />
                             </Grid>
@@ -546,12 +555,12 @@
                                         <Border
                                             Margin="0,0,6,6"
                                             Padding="7,2"
-                                            Background="#2a2440"
+                                            Background="#203449"
                                             CornerRadius="4">
                                             <TextBlock
                                                 FontSize="10.5"
                                                 FontWeight="SemiBold"
-                                                Foreground="#c4b5fd"
+                                                Foreground="#a1c9ec"
                                                 Text="{Binding}" />
                                         </Border>
                                     </DataTemplate>
@@ -566,7 +575,7 @@
                             Margin="0,0,0,8"
                             FontSize="13"
                             FontWeight="SemiBold"
-                            Foreground="#d1d5db"
+                            Foreground="#cdcdcd"
                             Text="{x:Static res:Strings.Manage_ActionsHeader}" />
 
                         
