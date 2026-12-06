@@ -51,6 +51,8 @@ public record LuaContents(
     /// <summary>True when this lua pins at least one depot to a fixed manifest, i.e. it's locked to a
     /// specific build rather than tracking whatever Steam ships.</summary>
     public bool HasActivePins => ActivePins.Count > 0;
+
+    public IReadOnlyDictionary<long, ulong> AppTokens { get; init; } = new Dictionary<long, ulong>();
 }
 
 /// <summary>Difference between an old and new lua: ids the new one adds and ids it removes.</summary>
@@ -78,6 +80,10 @@ public static partial class LuaFileParser
     [GeneratedRegex(@"setManifestid\s*\(\s*(\d+)\s*,\s*""(\d+)""\s*(?:,\s*(\d+))?",
         RegexOptions.IgnoreCase)]
     private static partial Regex SetManifestRegex();
+
+    [GeneratedRegex(@"^addtoken\s*\(\s*(\d+)\s*,\s*[""']?(\d+)[""']?\s*\)",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex AddTokenRegex();
 
     // Strips a trailing "(123456) ..." / "デポ" tail that Hubcap appends to depot comments.
     [GeneratedRegex(@"\s*\(\d+\)\s*\S*\s*$")]
@@ -109,6 +115,7 @@ public static partial class LuaFileParser
             var order = new List<long>();
             var keyById = new Dictionary<long, string?>();
             var commentById = new Dictionary<long, string>();
+            var appTokens = new Dictionary<long, ulong>();
             var manifests = new Dictionary<long, string>();          // active pins
             var sizes = new Dictionary<long, long>();                // setManifestid's 3rd arg
             var commentedManifests = new Dictionary<long, string>(); // pins disabled by Auto Update
@@ -121,6 +128,14 @@ public static partial class LuaFileParser
                 // Trim both ends: a trailing '\r' (from CRLF files) would break the $-anchored regex.
                 string line = rawLine.Trim();
                 bool commented = line.StartsWith("--");
+                if (!commented)
+                {
+                    var token = AddTokenRegex().Match(line);
+                    if (token.Success && long.TryParse(token.Groups[1].Value, out long tokenAppId) &&
+                        tokenAppId > 0 && tokenAppId <= uint.MaxValue &&
+                        ulong.TryParse(token.Groups[2].Value, out ulong value) && value > 0)
+                        appTokens[tokenAppId] = value;
+                }
 
                 // Manifest pins are collected from BOTH commented and uncommented lines, into separate
                 // buckets. Scanning the whole file text at once (as this used to) can't tell them apart,
@@ -188,7 +203,10 @@ public static partial class LuaFileParser
 
             // The base app is the first addappid id (matches how the files are generated).
             long baseId = entries.Count > 0 ? entries[0].Id : appIdFromName;
-            return new LuaContents(baseId, entries, manifests, commentedManifests, disabled);
+            return new LuaContents(baseId, entries, manifests, commentedManifests, disabled)
+            {
+                AppTokens = appTokens
+            };
         }
         catch
         {
