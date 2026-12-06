@@ -86,7 +86,12 @@ internal static class SteamSessionPreflight
         // just the .so on disk, or the installer fails later with exit code 2.
         bool requireCloudRedirect = CloudRedirectInstalled();
         var current = Inspect(requireCloudRedirect);
-        if (current == HookState.Missing) return Explain(current);
+        // An already running session must have both hooks when STM needs
+        // CloudRedirect. MissingCloud is a failure, not a ready session.
+        if (current is HookState.Missing or HookState.MissingCloud)
+            return Explain(current);
+        if (current == HookState.Unknown)
+            return "Could not verify the running Steam integration hooks. Check Steam setup before retrying.";
         if (current != HookState.NotRunning) return null;
 
         // No running Steam to disrupt: it is safe to use LuaTools' hook-aware
@@ -102,7 +107,9 @@ internal static class SteamSessionPreflight
             await Task.Delay(500, ct);
             current = Inspect(requireCloudRedirect);
             if (current == HookState.Loaded) return null;
-            if (current == HookState.Unknown && SteamService.IsSteamRunning()) return null;
+            // Unknown hook state cannot prove the background Steam launcher
+            // finished configuring the running process.
+            if (current == HookState.Unknown && !SteamService.IsSteamRunning()) continue;
         }
         return Explain(current) ?? "Steam did not become ready. Confirm it opened, then retry.";
     }
