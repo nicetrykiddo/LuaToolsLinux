@@ -7,6 +7,8 @@ internal static class OverlayAutoStart
 {
     private const string EntryName = "luatools-overlay.desktop";
     private const string PackageEntry = "/etc/xdg/autostart/luatools-overlay.desktop";
+    private const string WatchUnit = "luatools-steam-session.path";
+    private const string SessionUnit = "luatools-steam-session.service";
 
     private static string UserEntry(string configRoot) => Path.Combine(configRoot, "autostart", EntryName);
 
@@ -36,17 +38,77 @@ internal static class OverlayAutoStart
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, "[Desktop Entry]\nType=Application\nName=LuaTools overlay\nHidden=true\n");
+            if (configRoot is null && packageEntry is null && OperatingSystem.IsLinux())
+            {
+                Systemctl("stop", WatchUnit, SessionUnit);
+                StopRunning();
+            }
         }
     }
 
     internal static void StartIfEnabled()
     {
-        if (!OperatingSystem.IsLinux() || !IsEnabled()) return;
-        string? exe = File.Exists("/usr/bin/luatools-linux")
-            ? "/usr/bin/luatools-linux" : Environment.ProcessPath;
-        if (RunningOverlayIds().Any(id => IsFromPreviousInstall(id)))
-            Restart(exe);
-        else Start(exe);
+        if (OperatingSystem.IsLinux() && IsEnabled() && !ActivateWatch())
+            Console.Error.WriteLine("Could not activate the Steam-session watcher. Check the user systemd session.");
+    }
+
+    internal static bool ActivateWatch(bool restart = false)
+    {
+        if (!OperatingSystem.IsLinux() || !IsEnabled()) return false;
+        if (!Systemctl("daemon-reload") || !Systemctl("start", WatchUnit)) return false;
+
+        // Migrate a legacy login-started process and replace an outdated deployed process.
+        if (restart || !IsSteamRunningForCurrentUser() ||
+            RunningOverlayIds().Any(IsFromPreviousInstall))
+        {
+            if (!Systemctl("stop", SessionUnit) || !StopRunning()) return false;
+        }
+        // The path unit handles future starts; reconcile an existing session immediately.
+        return !IsSteamRunningForCurrentUser() || IsRunning() ||
+            Systemctl("start", "--no-block", SessionUnit);
+    }
+
+    internal static bool IsWatchActive() => OperatingSystem.IsLinux() &&
+        Systemctl("is-active", "--quiet", WatchUnit);
+
+    private static bool Systemctl(params string[] args)
+    {
+        try
+        {
+            var info = new ProcessStartInfo("systemctl") { UseShellExecute = false, CreateNoWindow = true };
+            info.ArgumentList.Add("--user");
+            foreach (string arg in args) info.ArgumentList.Add(arg);
+            using var process = Process.Start(info);
+            if (process is null) return false;
+            if (!process.WaitForExit(5000))
+            {
+                try { process.Kill(); } catch { }
+                return false;
+            }
+            return process.ExitCode == 0;
+        }
+        catch { return false; }
+    }
+
+    internal static bool IsSteamRunningForCurrentUser()
+    {
+        Process[] processes;
+        try { processes = Process.GetProcessesByName("steam"); }
+        catch { return false; }
+        bool found = false;
+        foreach (var process in processes)
+        {
+            using (process)
+            {
+                try
+                {
+                    if (!process.HasExited && IsOwnedByCurrentUser($"/proc/{process.Id}"))
+                        found = true;
+                }
+                catch (InvalidOperationException) { }
+            }
+        }
+        return found;
     }
 
     internal static bool IsOverlayCommandLine(string[] args)
