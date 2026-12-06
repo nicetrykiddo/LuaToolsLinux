@@ -2,7 +2,7 @@
 
 ## Arch Linux
 
-The source package draft is in `packaging/aur`. It builds the app and pinned depot helper, installs the required runtime and Podman, and adds a `luatools-linux` desktop launcher. To build and install it locally on Arch:
+The source package draft is in `packaging/aur`. It builds the app and pinned depot helper, installs the .NET 8 runtime and Linux desktop libraries, and adds a `luatools-linux` desktop launcher. Git is only required to build the package; Podman is not installed as an app dependency. To build and install it locally on Arch:
 
 ```sh
 cd packaging/aur
