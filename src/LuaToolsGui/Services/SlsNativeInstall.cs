@@ -8,6 +8,7 @@ internal static class SlsNativeInstall
     internal sealed record Status(long AppId, string Phase, string Message, DateTimeOffset UpdatedUtc)
     {
         public bool Busy => Phase is "preparing" or "running";
+        public string? Diagnostics { get; init; }
     }
 
     private static readonly ConcurrentDictionary<long, byte> InFlight = [];
@@ -196,13 +197,21 @@ internal static class SlsNativeInstall
                 string? steamError = SteamInstallFailureLog.ReadFailure(steamRoot, appId, logPosition);
                 if (steamError is not null)
                     return Finish(BuildStatus(appId, "failed",
-                        "Steam rejected the install: " + steamError));
+                        "Steam error: " + steamError) with
+                    {
+                        Diagnostics = NativeInstallDiagnostics.ForAttempt(
+                            appId, steamError, prepared, lua)
+                    });
                 if (DateTimeOffset.UtcNow >= until) break;
                 await Task.Delay(TimeSpan.FromMilliseconds(500), ct);
             } while (true);
 
             return Finish(BuildStatus(appId, "unconfirmed",
-                "No Steam download detected."));
+                "No Steam download detected.") with
+            {
+                Diagnostics = NativeInstallDiagnostics.ForAttempt(
+                    appId, "No Steam confirmation or failure recorded", prepared, lua)
+            });
         }
         catch (OperationCanceledException)
         {
