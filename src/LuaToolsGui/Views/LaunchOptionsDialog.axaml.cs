@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using LuaToolsGui.Controls;
 using LuaToolsGui.ViewModels;
 
 namespace LuaToolsGui.Views;
@@ -17,6 +18,8 @@ public partial class LaunchOptionsDialog : Window
     public LaunchOptionsDialog(LaunchOptionsViewModel viewModel, long appId, string gameName)
     {
         InitializeComponent();
+        Classes.Set("motionOn", DesktopMotion.Enabled);
+        Opened += (_, _) => DesktopMotion.Play(this.FindControl<Grid>("Root")!, 190, 6);
         DataContext = _viewModel = viewModel;
 
         // The VM owns the outcome; the window just closes when told to. Guarded because Save can run
