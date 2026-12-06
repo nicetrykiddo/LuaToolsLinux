@@ -10,9 +10,9 @@
     <UserControl.Styles>
         <!-- Section card: one bordered container that groups a section's rows. -->
         <Style Selector="Border.settingsCard">
-            <Setter Property="Background" Value="#08FFFFFF" />
-            <Setter Property="BorderBrush" Value="#12FFFFFF" />
-            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="#2b2b2b" />
+            <Setter Property="BorderThickness" Value="0" />
             <Setter Property="CornerRadius" Value="8" />
         </Style>
         <!-- Section header (small grey uppercase label above each card). -->
@@ -20,21 +20,21 @@
             <Setter Property="Margin" Value="0,24,0,8" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="#9ca3af" />
+            <Setter Property="Foreground" Value="#a5a5a5" />
         </Style>
         <!-- Thin divider between rows inside a card. -->
         <Style Selector="Border.rowDivider">
             <Setter Property="Height" Value="1" />
-            <Setter Property="Background" Value="#10FFFFFF" />
-            <Setter Property="Margin" Value="14,0" />
+            <Setter Property="Background" Value="#303030" />
+            <Setter Property="Margin" Value="16,0" />
         </Style>
     </UserControl.Styles>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel MaxWidth="640" Margin="8,16,8,24">
+        <StackPanel MaxWidth="720" Margin="28,28,28,24">
             <TextBlock
-                FontSize="22"
-                FontWeight="Bold"
+                Classes="pageTitle"
+                
                 Text="{x:Static res:Strings.Settings_Title}" />
 
             <!-- Account -->
@@ -73,7 +73,7 @@
                             Text="{Binding DisplayName}" />
                         <TextBlock
                             FontSize="12"
-                            Foreground="#6b7280"
+                            Foreground="#999999"
                             Text="{Binding Email}" />
                     </StackPanel>
                         <Button
@@ -104,7 +104,7 @@
                                     <TextBlock
                                         Margin="0,2,0,0"
                                         FontSize="12"
-                                        Foreground="#9ca3af"
+                                        Foreground="#a5a5a5"
                                         Text="{x:Static res:Strings.Settings_BotLink_Body}"
                                         TextWrapping="Wrap" />
                                 </StackPanel>
@@ -191,7 +191,7 @@
                                     Text="{x:Static res:Strings.Settings_BrowsingAsGuest}" />
                                 <TextBlock
                                     FontSize="12"
-                                    Foreground="#6b7280"
+                                    Foreground="#999999"
                                     Text="{x:Static res:Strings.Settings_GuestHint}" />
                             </StackPanel>
                             <Button
@@ -206,7 +206,7 @@
                         <TextBlock
                             Margin="0,12,0,0"
                             FontSize="12"
-                            Foreground="#9ca3af"
+                            Foreground="#a5a5a5"
                             Text="{x:Static res:Strings.Settings_BotCode_Hint}" />
                         <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
                             <TextBox
@@ -253,7 +253,7 @@
                                 Content="{x:Static res:Strings.Settings_HubcapClear}" />
                         </Grid>
                         <!-- Usage progress card -->
-                        <Border Margin="0,0,0,10" Padding="12" Background="#08FFFFFF" BorderBrush="#12FFFFFF" BorderThickness="1" CornerRadius="6"
+                        <Border Margin="0,0,0,10" Padding="12" Background="#1d1d1d" BorderBrush="#2b2b2b" BorderThickness="1" CornerRadius="6"
                                 IsVisible="{Binding ShowHubcapStats, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
                                 <ProgressBar
@@ -278,7 +278,7 @@
                         <TextBlock
                             Margin="0,4,0,0"
                             FontSize="12"
-                            Foreground="#6b7280"
+                            Foreground="#999999"
                             Text="{x:Static res:Strings.Settings_HubcapKey_Hint}"
                             TextWrapping="Wrap" />
                         <Grid Margin="0,8,0,0">
@@ -310,12 +310,12 @@
                         <TextBlock
                             Margin="0,8,0,0"
                             FontSize="12"
-                            Foreground="#6b7280"
+                            Foreground="#999999"
                             Text="{x:Static res:Strings.Settings_HubcapGetKey}" />
                         <TextBlock
                             Margin="0,0,0,0"
                             FontSize="12"
-                            Foreground="#a78bfa"
+                            Foreground="#80b5e6"
                             Text="hubcapmanifest.com"
                             Cursor="Hand"
                             PointerPressed="OpenHubcap_Click" />
@@ -341,7 +341,7 @@
                             <TextBlock
                                 Margin="0,4,0,0"
                                 FontSize="12"
-                                Foreground="#6b7280"
+                                Foreground="#999999"
                                 Text="{x:Static res:Strings.Settings_AutoUpdateApps_Hint}"
                                 TextWrapping="Wrap" />
                         </StackPanel>
@@ -366,7 +366,7 @@
                             <TextBlock
                                 Margin="0,4,0,0"
                                 FontSize="12"
-                                Foreground="#6b7280"
+                                Foreground="#999999"
                                 Text="{x:Static res:Strings.Add_FastFetch_Hint}"
                                 TextWrapping="Wrap" />
                         </StackPanel>
@@ -402,7 +402,7 @@
                     <TextBlock
                         Margin="0,8,0,0"
                         FontSize="12"
-                        Foreground="#6b7280"
+                        Foreground="#999999"
                         Text="{x:Static res:Strings.Settings_Language_Hint}"
                         TextWrapping="Wrap" />
                     <Border Classes="rowDivider" Margin="0,12,0,0" />
@@ -426,7 +426,7 @@
                     <TextBlock
                         Margin="0,8,0,0"
                         FontSize="12"
-                        Foreground="#6b7280"
+                        Foreground="#999999"
                         Text="{x:Static res:Strings.Settings_Dns_Hint}"
                         TextWrapping="Wrap" />
                 </StackPanel>
@@ -470,7 +470,7 @@
                     <TextBlock
                         Margin="0,8,0,0"
                         FontSize="12"
-                        Foreground="#6b7280"
+                        Foreground="#999999"
                         Text="{Binding SteamSource}" />
                     <TextBlock
                         Margin="0,6,0,0"
@@ -496,7 +496,7 @@
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock FontSize="13" FontWeight="Medium"
                                            Text="{x:Static res:Strings.Settings_OverlayStartup}" />
-                                <TextBlock Margin="0,4,0,0" FontSize="12" Foreground="#6b7280"
+                                <TextBlock Margin="0,4,0,0" FontSize="12" Foreground="#999999"
                                            Text="{x:Static res:Strings.Settings_OverlayStartup_Hint}"
                                            TextWrapping="Wrap" />
                                 <TextBlock Margin="0,6,0,0" FontSize="12" Foreground="#f87171"
@@ -522,7 +522,7 @@
                             <TextBlock
                                 Margin="0,4,0,0"
                                 FontSize="12"
-                                Foreground="#6b7280"
+                                Foreground="#999999"
                                 Text="{x:Static res:Strings.Settings_StartWithWindows_Hint}"
                                 TextWrapping="Wrap" />
                         </StackPanel>
@@ -547,7 +547,7 @@
                             <TextBlock
                                 Margin="0,4,0,0"
                                 FontSize="12"
-                                Foreground="#6b7280"
+                                Foreground="#999999"
                                 Text="{x:Static res:Strings.Settings_MinimizeToTray_Hint}"
                                 TextWrapping="Wrap" />
                         </StackPanel>
@@ -576,7 +576,7 @@
                         <TextBlock
                             Margin="0,4,0,0"
                             FontSize="12"
-                            Foreground="#6b7280"
+                            Foreground="#999999"
                             Text="{x:Static res:Strings.Settings_DonateKeys_Hint}"
                             TextWrapping="Wrap" />
                     </StackPanel>
