@@ -10,7 +10,6 @@ internal static class SlsSteamPipe
     private const int NonBlocking = 0x800;
     private const int NoFollow = 0x20000;
     private const int CloseOnExec = 0x80000;
-    private const int Truncate = 0x200;
     private const int TypeMask = 0xF000;
     private const int RegularFile = 0x8000;
     private const int NamedPipe = 0x1000;
@@ -26,6 +25,9 @@ internal static class SlsSteamPipe
 
     [DllImport("libc", EntryPoint = "close", SetLastError = true)]
     private static extern int Close(int fd);
+
+    [DllImport("libc", EntryPoint = "ftruncate", SetLastError = true)]
+    private static extern int TruncateFile(int fd, long length);
 
     internal static string InstallCommand(long appId, int libraryIndex = 0)
     {
@@ -59,7 +61,7 @@ internal static class SlsSteamPipe
             throw new ArgumentException("Invalid SLSsteam command.", nameof(command));
 
         path ??= DefaultPath;
-        int fd = Open(path, WriteOnly | NonBlocking | NoFollow | CloseOnExec | Truncate);
+        int fd = Open(path, WriteOnly | NonBlocking | NoFollow | CloseOnExec);
         if (fd < 0)
             throw new IOException($"Cannot open the SLSsteam API at {path} (errno {Marshal.GetLastPInvokeError()}). Enable API: yes and restart Steam.");
 
@@ -80,6 +82,8 @@ internal static class SlsSteamPipe
                 int type = Marshal.ReadInt32(stat, modeOffset) & TypeMask;
                 if (type is not RegularFile and not NamedPipe)
                     throw new IOException("The SLSsteam API endpoint is not a regular file or FIFO.");
+                if (type == RegularFile && TruncateFile(fd, 0) != 0)
+                    throw new IOException("Could not reset the SLSsteam API command file.");
             }
             finally { Marshal.FreeHGlobal(stat); }
 
