@@ -9,6 +9,51 @@ public sealed class SlsNativeInstallTests
     private const long GameId = 42424555;
 
     [Fact]
+    public void RepairsUnindentedAppListWithoutChangingOtherSettings()
+    {
+        const string malformed =
+            "API: yes\nAdditionalApps:\n- 200900\n- 1888660\n\n  - 105600\nDlcData:\n  42:\n    43: \"Sample\"\n";
+        string repaired = SlsYamlValidation.NormalizeKnownListIndentation(malformed);
+        Assert.Contains("AdditionalApps:\n  - 200900\n  - 1888660", repaired);
+        Assert.Contains("  - 105600\nDlcData:", repaired);
+        Assert.Contains("    43: \"Sample\"", repaired);
+        SlsYamlValidation.Validate(repaired);
+        Assert.Equal(repaired, SlsYamlValidation.NormalizeKnownListIndentation(repaired));
+    }
+
+    [Fact]
+    public void DoesNotRepairListItemsUnderScalarSettings()
+    {
+        const string malformed = "DisableFamilyShareLock: no\n  - 200900\n";
+        Assert.Equal(malformed, SlsYamlValidation.NormalizeKnownListIndentation(malformed));
+        Assert.Throws<InvalidDataException>(() => SlsYamlValidation.Validate(malformed));
+    }
+
+    [Fact]
+    public void RegistrationRepairsExistingListAndSavesOriginalBackup()
+    {
+        string root = Directory.CreateTempSubdirectory("luatools-repair-").FullName;
+        try
+        {
+            string luaFile = Path.Combine(root, $"{GameId}.lua");
+            File.WriteAllText(luaFile,
+                $"addappid({GameId})\naddappid(42424556, 1, \"{new string('a', 64)}\")\n");
+            var lua = Assert.IsType<LuaContents>(LuaFileParser.Parse(luaFile, GameId));
+            string config = Path.Combine(root, "config.yaml");
+            const string original = "API: yes\nPlugins: yes\nAdditionalApps:\n- 200900\n\n  - 1888660\n";
+            File.WriteAllText(config, original);
+            SlsGameRegistration.RegisterFile(config, GameId, lua);
+            Assert.Equal(original, File.ReadAllText(config + ".luatools.bak"));
+            string repaired = File.ReadAllText(config);
+            SlsYamlValidation.Validate(repaired);
+            Assert.Contains("AdditionalApps:\n  - 200900", repaired);
+            Assert.Contains($"  - {GameId}", repaired);
+            Assert.Contains("  - 1888660", repaired);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void InvalidSlsYamlNeverGetsReplacedWithMoreMalformedData()
     {
         string root = Directory.CreateTempSubdirectory("luatools-invalid-sls-yaml-").FullName;

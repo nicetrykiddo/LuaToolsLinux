@@ -24,6 +24,55 @@ internal static class SlsYamlValidation
         "SteamIdOverride", "LaunchOptions"
     };
 
+    internal static string NormalizeKnownListIndentation(string text)
+    {
+        string[] lines = text.Replace("\r\n", "\n").Split('\n');
+        string section = "";
+        bool changed = false;
+        for (int i = 0; i < lines.Length; i++)
+        {
+            string line = lines[i];
+            var heading = Regex.Match(line, @"^([A-Za-z_][A-Za-z0-9_-]*):(?:\s*(?:#.*)?)?$");
+            if (heading.Success)
+            {
+                section = ListSettings.Contains(heading.Groups[1].Value)
+                    ? heading.Groups[1].Value : "";
+                continue;
+            }
+            if (line.Length == 0 || line.TrimStart().StartsWith('#'))
+                continue;
+            if (section.Length > 0 &&
+                Regex.IsMatch(line, @"^-\s+\d+\s*(?:#.*)?$"))
+            {
+                lines[i] = "  " + line;
+                changed = true;
+                continue;
+            }
+            if (!char.IsWhiteSpace(line[0]))
+                section = "";
+        }
+        return changed ? string.Join("\n", lines) : text;
+    }
+
+    internal static void BackupIfMissing(string path)
+    {
+        if (!File.Exists(path)) return;
+        string backup = path + ".luatools.bak";
+        if (File.Exists(backup)) return;
+        string temp = backup + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.Copy(path, temp);
+            if (OperatingSystem.IsLinux())
+                File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            File.Move(temp, backup, overwrite: false);
+        }
+        finally
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+        }
+    }
+
     internal static void Validate(string text)
     {
         // Empty source is supported when creating a fresh complete mapping.

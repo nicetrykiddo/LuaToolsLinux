@@ -47,8 +47,10 @@ internal static class SlsManifestPinSync
     private static void UpdateConfigCore(string config, long appId, IReadOnlyDictionary<long, ulong> pins)
     {
         if (appId <= 0 || appId > uint.MaxValue) throw new ArgumentOutOfRangeException(nameof(appId));
-        SlsYamlValidation.Validate(File.ReadAllText(config));
-        var lines = File.ReadAllLines(config).ToList();
+        string original = SlsYamlValidation.NormalizeKnownListIndentation(File.ReadAllText(config));
+        SlsYamlValidation.Validate(original);
+        var lines = original.Replace("\r\n", "\n").Split('\n').ToList();
+        if (lines.Count > 0 && lines[^1] == "") lines.RemoveAt(lines.Count - 1);
         var matching = Enumerable.Range(0, lines.Count)
             .Where(index => lines[index].StartsWith("ManifestPins:", StringComparison.Ordinal)).ToArray();
         if (matching.Length > 1 ||
@@ -89,8 +91,10 @@ internal static class SlsManifestPinSync
     {
         string config = ConfigPath;
         if (!File.Exists(config)) throw new IOException("slsteam-moon config.yaml is missing.");
-        SlsYamlValidation.Validate(File.ReadAllText(config));
-        var lines = File.ReadAllLines(config).ToList();
+        string original = SlsYamlValidation.NormalizeKnownListIndentation(File.ReadAllText(config));
+        SlsYamlValidation.Validate(original);
+        var lines = original.Replace("\r\n", "\n").Split('\n').ToList();
+        if (lines.Count > 0 && lines[^1] == "") lines.RemoveAt(lines.Count - 1);
         int index = lines.FindIndex(line => line.StartsWith("AutoUpdateApps:", StringComparison.Ordinal));
         string value = "AutoUpdateApps: " + (enabled ? "yes" : "no");
         if (index >= 0) lines[index] = value;
@@ -122,6 +126,7 @@ internal static class SlsManifestPinSync
         {
             File.WriteAllText(temp, target);
             if (OperatingSystem.IsLinux()) File.SetUnixFileMode(temp, File.GetUnixFileMode(config));
+            SlsYamlValidation.BackupIfMissing(config);
             File.Move(temp, config, overwrite: true);
         }
         finally { try { File.Delete(temp); } catch { } }

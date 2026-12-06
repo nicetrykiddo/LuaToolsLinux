@@ -39,7 +39,39 @@ internal static class LinuxDoctor
             output.WriteLine("Overlay repair: luatools-linux --setup-overlay");
         output.WriteLine($"Steam Lua directory: {(steam is not null && Directory.Exists(Path.Combine(steam, "config", "stplug-in")) ? "present" : "missing")}");
         output.WriteLine($"LuaTools config: {AppPaths.DataDir}");
-        output.WriteLine("These checks do not verify Steam account access or game installation.");
+        output.WriteLine($"SLSsteam config: {SlsConfigStatus()}");
+        output.WriteLine("These checks do not verify download completion or game launch.");
+    }
+
+    private static string SlsConfigStatus()
+    {
+        string path = SlsManifestPinSync.ConfigPath;
+        try
+        {
+            if (!File.Exists(path)) return "missing";
+            string text = File.ReadAllText(path);
+            try
+            {
+                SlsYamlValidation.Validate(text);
+                return "valid";
+            }
+            catch (InvalidDataException ex)
+            {
+                string normalized = SlsYamlValidation.NormalizeKnownListIndentation(text);
+                if (normalized != text)
+                {
+                    try
+                    {
+                        SlsYamlValidation.Validate(normalized);
+                        return "invalid (list indentation can be repaired)";
+                    }
+                    catch (InvalidDataException) { }
+                }
+                return "invalid (" + ex.Message + ")";
+            }
+        }
+        catch (IOException) { return "unreadable"; }
+        catch (UnauthorizedAccessException) { return "permission denied"; }
     }
 
     private static string ActiveSteamIntegration()

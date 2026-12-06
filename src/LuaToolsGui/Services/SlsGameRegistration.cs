@@ -12,6 +12,7 @@ internal static class SlsGameRegistration
 
     internal static Prepared Prepare(string original, long appId, LuaContents lua)
     {
+        original = SlsYamlValidation.NormalizeKnownListIndentation(original);
         SlsYamlValidation.Validate(original);
         if (appId is <= 0 or > uint.MaxValue || lua.BaseAppId != appId)
             throw new InvalidDataException("The imported Lua does not match this Steam App ID.");
@@ -69,6 +70,7 @@ internal static class SlsGameRegistration
     {
         if (appId is <= 0 or > uint.MaxValue)
             throw new ArgumentOutOfRangeException(nameof(appId));
+        original = SlsYamlValidation.NormalizeKnownListIndentation(original);
         SlsYamlValidation.Validate(original);
         var lines = original.Replace("\r\n", "\n").Split('\n').ToList();
         if (lines.Count > 0 && lines[^1] == "") lines.RemoveAt(lines.Count - 1);
@@ -134,6 +136,8 @@ internal static class SlsGameRegistration
             File.WriteAllText(temporary, value);
             if (OperatingSystem.IsLinux())
                 File.SetUnixFileMode(temporary, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            SlsYamlValidation.Validate(value);
+            SlsYamlValidation.BackupIfMissing(path);
             File.Move(temporary, path, overwrite: true);
         }
         finally { try { File.Delete(temporary); } catch (IOException) { } }
