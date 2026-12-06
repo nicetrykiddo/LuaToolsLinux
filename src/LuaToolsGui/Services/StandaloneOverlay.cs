@@ -143,7 +143,7 @@ internal static class StandaloneOverlay
         catch (UnauthorizedAccessException) { return []; }
     }
 
-    internal static async Task RunAsync()
+    internal static async Task RunAsync(CancellationToken sessionToken = default)
     {
         using var single = new Mutex(initiallyOwned: false, @"Global\LuaToolsGui.StandaloneOverlay", out bool isFirst);
         if (!isFirst || OverlayAutoStart.IsDisabled()) return;
@@ -162,7 +162,7 @@ internal static class StandaloneOverlay
         { Console.Error.WriteLine("Steam browser setup: " + ex.Message); }
         var library = new SteamLibraryService(steam);
         var vault = new LuaVault(steam);
-        using var stop = new CancellationTokenSource();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(sessionToken);
         using var termination = OperatingSystem.IsLinux()
             ? PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
             {
