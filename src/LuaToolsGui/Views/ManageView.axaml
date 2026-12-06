@@ -192,6 +192,10 @@
                                     CommandParameter="{Binding}"
                                     Header="{x:Static res:Strings.Manage_Action_OpenInSteam}" />
                                 <MenuItem
+                                    Command="{Binding PlacementTarget.Tag.UninstallFromSteamCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                    CommandParameter="{Binding}"
+                                    Header="Uninstall game in Steam…" />
+                                <MenuItem
                                     Command="{Binding PlacementTarget.Tag.RevealFileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                     CommandParameter="{Binding}"
                                     Header="{x:Static res:Strings.Manage_Action_Reveal}" />
@@ -640,6 +644,13 @@
                                 CommandParameter="{Binding}"
                                 Content="{x:Static res:Strings.Manage_Action_CopyAppId}" />
                         </UniformGrid>
+                        <Button
+                            Margin="0,8,0,0"
+                            HorizontalAlignment="Stretch"
+                            Command="{Binding DataContext.UninstallFromSteamCommand, ElementName=Root}"
+                            CommandParameter="{Binding}"
+                            Content="Uninstall game in Steam…"
+                            ToolTip.Tip="Open Steam's confirmation; this does not delete the imported Lua." />
                         <Button
                             Margin="0,8,0,0"
                             HorizontalAlignment="Stretch"
