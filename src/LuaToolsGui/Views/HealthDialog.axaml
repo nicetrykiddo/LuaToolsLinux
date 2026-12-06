@@ -1,0 +1,21 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctrls="clr-namespace:LuaToolsGui.Controls" x:Class="LuaToolsGui.Views.HealthDialog"
+        Title="Diagnostics" Width="760" Height="620" MinWidth="460" MinHeight="430" WindowStartupLocation="CenterOwner">
+    <Grid RowDefinitions="Auto,*,Auto" Margin="24">
+        <StackPanel Spacing="6">
+            <TextBlock Classes="pageTitle" Text="System diagnostics"/>
+            <TextBlock Classes="muted" Text="Read-only health checks. Closing Steam is normal and is not treated as a failure. Game ownership, installation and launch are not verified by these checks." TextWrapping="Wrap"/>
+            <TextBlock x:Name="Status" Text="Checking…" TextWrapping="Wrap"/>
+        </StackPanel>
+        <Border Grid.Row="1" Margin="0,16" Padding="12" Background="#1B1B1B" CornerRadius="8">
+            <ctrls:SmoothScrollViewer VerticalScrollBarVisibility="Auto">
+                <SelectableTextBlock x:Name="Report" TextWrapping="Wrap" FontSize="12"/>
+            </ctrls:SmoothScrollViewer>
+        </Border>
+        <WrapPanel Grid.Row="2" Orientation="Horizontal">
+            <Button x:Name="RefreshButton" Classes="accent" Content="Run checks" Click="Refresh_Click" Margin="0,0,8,0"/>
+            <Button Content="Open graphical setup" Click="Setup_Click" Margin="0,0,8,0"/>
+            <Button Content="Close" Click="Close_Click"/>
+        </WrapPanel>
+    </Grid>
+</Window>
