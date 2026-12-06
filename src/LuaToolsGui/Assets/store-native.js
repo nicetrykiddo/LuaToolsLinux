@@ -238,7 +238,7 @@
           button('Steam install dialog','install',controls,'subtle');
         } else {
           button('Steam install dialog','install',controls,'primary');
-          element('p','note','SLSsteam configuration is missing. Native installation requires SLSsteam.',content);
+          element('p','note','Steam integration unavailable.',content);
         }
         workingButton(access?.Phase === 'checking' ? 'Checking…' : 'Check Steam status',
           'check-steam-license',controls,'subtle',access?.Phase === 'checking');
@@ -342,7 +342,7 @@
   function renderVersions(content) {
     const builds = game.SavedBuilds ?? [];
     if (!builds.length) {
-      element('p','note','No saved versions yet. Import a build-specific Lua to save it here.',content);
+      element('p','note','No saved versions.',content);
     } else {
       const select = element('select','field',null,content);
       select.setAttribute('aria-label','Saved game build');
@@ -365,10 +365,8 @@
         state.message = 'Applying saved build…';
       });
     }
-    element('p','note','Switching saved versions updates the same Lua files in Steam and on desktop.',content);
     const catalog = element('section','',null,content);
     element('h3','','Recent Steam builds',catalog);
-    element('p','note','Build IDs identify releases, not depot manifest IDs. Dates are from SteamDB RSS.',catalog);
     const commands = element('div','buttons',null,catalog);
     button(history?.Loading ? 'Loading history…' :
       history ? 'Refresh recent history' : 'Find older builds',
@@ -398,7 +396,7 @@
 
   function renderDepots(content) {
     const depots = game.Depots ?? [];
-    if (!depots.length) element('p','note','No depot metadata yet. Import game files to view depot versions.',content);
+    if (!depots.length) element('p','note','No depot metadata.',content);
     else {
       const list = element('div','list',null,content);
       for (const depot of depots) {
@@ -410,7 +408,7 @@
         if (depot.CacheState && (depot.LuaState === 'Pinned' || depot.InstalledManifest))
           element('small','', 'Cache: ' + depot.CacheState,line);
         else if (depot.LuaState === 'Unpinned')
-          element('small','', 'No active manifest pin; missing old cached versions are optional.',line);
+          element('small','', 'Auto-update',line);
       }
     }
     if (game.CanFetchManifests) {
@@ -452,7 +450,6 @@
         };
       }
     } else element('p','note','No local fix records for this game.',content);
-    element('p','note','Online fix downloads are still managed in the desktop client. Direct Steam installation is not enabled until fix rollback and download queues share the same backend.',content);
     const actions = element('div','buttons',null,content);
     button('Browse online fixes in LuaTools','open-fixes',actions);
     actionHandlers['open-fixes'] = () => enqueue('fixes');
@@ -488,12 +485,11 @@
 
   function renderSettings(content) {
     element('p','',settings.HasSavedSession
-      ? 'Your lua.tools account is linked.' : 'Sign in to lua.tools to download manifests.',content);
+      ? 'Signed in to lua.tools' : 'Not signed in',content);
     const actions = element('div','buttons',null,content);
     button(settings.HasSavedSession ? 'Sign in again' :
       settings.SignInPending ? 'Signing in…' : 'Sign in','sign-in',actions,'primary')
       .disabled = Boolean(settings.SignInPending);
-    element('p','note','The desktop app and Steam Store share the same login, files and saved builds.',content);
   }
 
   const renderers = {
