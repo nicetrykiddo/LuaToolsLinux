@@ -182,6 +182,27 @@ public partial class MainWindow : Window
                     NavigateToFixes();
                     await _services.GetRequiredService<FixesViewModel>().OpenForAppIdAsync(appId.Value);
                     break;
+                case "builds":
+                    await OpenBuildsAsync(appId.Value);
+                    break;
+                case "downloads":
+                    NavigateToDownloads();
+                    break;
+                case "settings":
+                    NavigateToSettings();
+                    break;
+                case "mode":
+                    NavigateToMode();
+                    break;
+                case "plugin":
+                    NavigateToPlugin();
+                    break;
+                case "launch-options":
+                    var dialog = new LaunchOptionsDialog(
+                        _services.GetRequiredService<LaunchOptionsViewModel>(),
+                        appId.Value, appId.Value.ToString());
+                    await dialog.ShowDialog(this);
+                    break;
                 case "install":
                     if (!silent) NavigateToAdd();
                     await _services.GetRequiredService<DownloadViewModel>().ProtocolInstall(appId.Value,

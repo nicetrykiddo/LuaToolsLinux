@@ -8,6 +8,39 @@ namespace LuaToolsGui.Tests;
 public sealed class StandaloneOverlayTests
 {
     [Theory]
+    [InlineData("luatools://builds/2406770", "builds")]
+    [InlineData("luatools://downloads/2406770", "downloads")]
+    [InlineData("luatools://settings/2406770", "settings")]
+    [InlineData("luatools://mode/2406770", "mode")]
+    [InlineData("luatools://plugin/2406770", "plugin")]
+    [InlineData("luatools://launch-options/2406770", "launch-options")]
+    public void DesktopProtocolAcceptsAdvancedStoreNavigation(string uri, string action)
+    {
+        var parsed = ProtocolService.Parse(uri);
+        Assert.Equal(action, parsed.Action);
+        Assert.Equal(2406770L, parsed.AppId);
+    }
+
+    [Fact]
+    public void StoreRoutesAdvancedActionsToDesktopPages()
+    {
+        var game = new StandaloneOverlay.GameState(2406770, "Bodycam", true, null,
+            false, [], [], "Installed", 0, 0);
+        foreach (var (action, target) in new[]
+        {
+            ("desktop-builds", "builds"), ("desktop-downloads", "downloads"),
+            ("desktop-mode", "mode"), ("desktop-plugin", "plugin"),
+            ("desktop-settings", "settings"), ("desktop-launch-options", "launch-options")
+        })
+        {
+            Assert.True(StandaloneOverlay.TryGetGameActionUri(action, 2406770,
+                [game], out string? uri));
+            Assert.Equal($"luatools://{target}/2406770", uri);
+        }
+    }
+
+
+    [Theory]
     [InlineData("--type=renderer\0--remote-debugging-port=43111\0", 43111)]
     [InlineData("--remote-debugging-port=8080\0", 8080)]
     public void DiscoversOnlyExplicitSteamWebhelperDebugPort(string raw, int expected)

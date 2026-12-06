@@ -214,7 +214,8 @@ internal static class StandaloneOverlay
                         string expression = script.Replace("__LUATOOLS_SETTINGS_JSON__",
                             JsonSerializer.Serialize(new
                             {
-                                settings.AutoUpdateApps, settings.DnsMode, HasSavedSession = hasSavedSession,
+                                settings.AutoUpdateApps, settings.DnsMode, settings.FastFetch, settings.DonateKeys,
+                                HasSavedSession = hasSavedSession,
                                 SignInPending = signIn is { IsCompleted: false },
                                 SignInMessage = signIn is { IsCompletedSuccessfully: true } ? signIn.Result : null,
                                 ManifestJobs = manifestJobs.Snapshot(),
@@ -349,6 +350,41 @@ internal static class StandaloneOverlay
                                 string status = variant is not null && vault.Apply(build.AppId, variant)
                                     ? "Build switched. Restart Steam if it still shows the old version."
                                     : "Could not switch to that saved build. The Lua file or build may have changed.";
+                                await connection.ShowStatusAsync(status, stop.Token);
+                                continue;
+                            }
+                            if (action is { Action: "save-preset" or "rename-build" or "delete-build" or
+                                "edit-depot" } editing)
+                            {
+                                string status;
+                                if (!games.Any(game => game.AppId == editing.AppId && game.LuaImported))
+                                    status = "Import a Lua file first.";
+                                else
+                                {
+                                    await using var gameLock = await SharedDownloadLock.AcquireAppAsync(
+                                        editing.AppId, stop.Token);
+                                    await using var installLock = await SharedDownloadLock.AcquireInstallAsync(stop.Token);
+                                    try
+                                    {
+                                        status = editing.Action switch
+                                        {
+                                            "save-preset" => OverlayGameEditing.SavePreset(vault,
+                                                editing.AppId, editing.Label ?? ""),
+                                            "rename-build" => OverlayGameEditing.RenameBuild(vault,
+                                                editing.AppId, editing.BuildHash ?? "", editing.Label ?? ""),
+                                            "delete-build" => OverlayGameEditing.DeleteBuild(vault,
+                                                editing.AppId, editing.BuildHash ?? ""),
+                                            "edit-depot" => OverlayGameEditing.ChangeDepot(vault,
+                                                editing.AppId, editing.DepotId, editing.Setting ?? ""),
+                                            _ => "Unsupported edit."
+                                        };
+                                    }
+                                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                                        or InvalidDataException or ArgumentException)
+                                    {
+                                        status = "Could not save changes: " + ex.Message;
+                                    }
+                                }
                                 await connection.ShowStatusAsync(status, stop.Token);
                                 continue;
                             }
@@ -593,6 +629,12 @@ internal static class StandaloneOverlay
                 case "dns" when value is "Auto" or "Always" or "Never":
                     settings.DnsMode = value;
                     return true;
+                case "fast-fetch" when bool.TryParse(value, out bool fast):
+                    settings.FastFetch = fast;
+                    return true;
+                case "donate-keys" when bool.TryParse(value, out bool donate):
+                    settings.DonateKeys = donate;
+                    return true;
                 default:
                     return false;
             }
@@ -601,7 +643,7 @@ internal static class StandaloneOverlay
         catch (UnauthorizedAccessException) { return false; }
     }
 
-    private sealed record OverlayRequest(string Action, long AppId = 0, string? ImportPath = null, string? FixId = null, string? BuildHash = null, string? Setting = null, string? SettingValue = null, string? SourceName = null);
+    private sealed record OverlayRequest(string Action, long AppId = 0, string? ImportPath = null, string? FixId = null, string? BuildHash = null, string? Setting = null, string? SettingValue = null, string? SourceName = null, string? Label = null, long DepotId = 0);
 
     internal static bool TryGetGameActionUri(string action, long id, IReadOnlyList<GameState> games, out string? uri)
     {
@@ -613,6 +655,13 @@ internal static class StandaloneOverlay
         {
             "library" => NativeSteamOperations.Url(NativeSteamOperations.Operation.OpenLibrary, id),
             "fixes" => $"luatools://fix/{id}",
+            "desktop-add" => $"luatools://game/{id}",
+            "desktop-builds" => $"luatools://builds/{id}",
+            "desktop-downloads" => $"luatools://downloads/{id}",
+            "desktop-settings" => $"luatools://settings/{id}",
+            "desktop-mode" => $"luatools://mode/{id}",
+            "desktop-plugin" => $"luatools://plugin/{id}",
+            "desktop-launch-options" => $"luatools://launch-options/{id}",
             "play" when game.SteamInstallState == "Installed" => $"steam://rungameid/{id}",
             _ => null,
         };
@@ -729,6 +778,31 @@ internal static class StandaloneOverlay
                 hash.ValueKind == JsonValueKind.String && hash.GetString() is { Length: 64 } buildHash &&
                 buildHash.All(Uri.IsHexDigit))
                 return new OverlayRequest("switch-build", numericId, BuildHash: buildHash);
+            if (action.GetString() is "save-preset" or "rename-build" or "delete-build" &&
+                value.TryGetProperty("label", out var label) &&
+                label.ValueKind == JsonValueKind.String &&
+                label.GetString() is { Length: <= 80 } name)
+            {
+                string? build = null;
+                if (action.GetString() is "rename-build" or "delete-build")
+                {
+                    if (!value.TryGetProperty("buildHash", out var hash) ||
+                        hash.ValueKind != JsonValueKind.String ||
+                        hash.GetString() is not { Length: 64 } valid ||
+                        !valid.All(Uri.IsHexDigit)) return null;
+                    build = valid;
+                }
+                return new OverlayRequest(action.GetString()!, numericId,
+                    BuildHash: build, Label: name);
+            }
+            if (action.GetString() == "edit-depot" &&
+                value.TryGetProperty("depotId", out var depotId) &&
+                depotId.TryGetInt64(out long numericDepot) && numericDepot is > 0 and <= uint.MaxValue &&
+                value.TryGetProperty("operation", out var operation) &&
+                operation.ValueKind == JsonValueKind.String &&
+                operation.GetString() is "enable" or "disable" or "pin" or "unpin")
+                return new OverlayRequest("edit-depot", numericId,
+                    DepotId: numericDepot, Setting: operation.GetString());
             if (action.GetString() == "revert-fix" && value.TryGetProperty("fixId", out var fixId) &&
                 fixId.ValueKind == JsonValueKind.String && fixId.GetString() is { Length: > 0 and <= 256 } idText)
                 return new OverlayRequest("revert-fix", numericId, FixId: idText);

@@ -35,7 +35,9 @@ public static class ProtocolService
             return (null, null, false);
 
         string action = uri.Authority.ToLowerInvariant();
-        if (action is not ("game" or "install" or "manage" or "fix"))
+        if (action is not ("game" or "install" or "manage" or "fix" or
+            "builds" or "downloads" or "settings" or "mode" or "plugin" or
+            "launch-options"))
             return (null, null, false);
 
         string id = uri.AbsolutePath.TrimStart('/');
