@@ -678,7 +678,8 @@ internal static class StandaloneOverlay
             PendingReplacement = null;
         }
 
-        private async Task<JsonElement?> EvaluateAsync(string expression, CancellationToken ct)
+        private async Task<JsonElement?> EvaluateAsync(string expression, CancellationToken ct,
+            bool returnByValue = true)
         {
             try
             {
@@ -686,7 +687,7 @@ internal static class StandaloneOverlay
                 {
                     contextId = _contextId,
                     expression,
-                    returnByValue = true
+                    returnByValue
                 }, ct);
             }
             catch (IOException ex) when (IsMissingExecutionContext(ex.Message))
@@ -774,7 +775,7 @@ internal static class StandaloneOverlay
             var file = await EvaluateAsync(
                 $"(() => {{ if (location.origin !== '{StoreOrigin}') return null; " +
                 "const file = globalThis.luatoolsSelectedFile; globalThis.luatoolsSelectedFile = null; " +
-                "return file ?? null; })()", ct);
+                "return file ?? null; })()", ct, returnByValue: false);
             if (file is null || !file.Value.GetProperty("result").TryGetProperty("objectId", out var reference))
                 return null;
             string? objectId = reference.GetString();
