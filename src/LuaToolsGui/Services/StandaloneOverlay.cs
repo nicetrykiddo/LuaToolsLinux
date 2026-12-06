@@ -304,7 +304,9 @@ internal static class StandaloneOverlay
                             }
                             if (action is { Action: "download-from-source", SourceName: { } sourceName } source)
                             {
-                                storeAdds.StartDownload(source.AppId, sourceName);
+                                if (!storeAdds.StartDownload(source.AppId, sourceName))
+                                    await connection.ShowStatusAsync(
+                                        "Import request was not accepted. Refresh the source list and try again.", stop.Token);
                                 continue;
                             }
                             if (action is { Action: "generate-dlc" } generate)
@@ -665,7 +667,9 @@ internal static class StandaloneOverlay
         uri = null;
         if (id is <= 0 or > uint.MaxValue) return false;
         var game = games.FirstOrDefault(game => game.AppId == id);
-        if (game is null) return false;
+        // Global desktop navigation does not require a locally tracked game.
+        if (game is null && action is not ("desktop-downloads" or "desktop-settings" or
+            "desktop-mode" or "desktop-plugin")) return false;
         uri = action switch
         {
             "library" => NativeSteamOperations.Url(NativeSteamOperations.Operation.OpenLibrary, id),
@@ -677,7 +681,7 @@ internal static class StandaloneOverlay
             "desktop-mode" => $"luatools://mode/{id}",
             "desktop-plugin" => $"luatools://plugin/{id}",
             "desktop-launch-options" => $"luatools://launch-options/{id}",
-            "play" when game.SteamInstallState == "Installed" => $"steam://rungameid/{id}",
+            "play" when game?.SteamInstallState == "Installed" => $"steam://rungameid/{id}",
             _ => null,
         };
         return uri is not null;
