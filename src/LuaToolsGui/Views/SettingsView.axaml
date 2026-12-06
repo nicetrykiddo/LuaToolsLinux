@@ -47,6 +47,38 @@
                 </Grid>
             </Border>
 
+            <Border Margin="0,12,0,0" Padding="12" Background="#202020" BorderBrush="#343434" BorderThickness="1" CornerRadius="8">
+                <StackPanel Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="4" Margin="0,0,12,0">
+                            <TextBlock Classes="sectionTitle" Text="Game save backups"/>
+                            <TextBlock Classes="muted" FontSize="12" Text="Optional Google Drive synchronization or local backups with Ludusavi." TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" VerticalAlignment="Center" Content="Manage saves" Click="Saves_Click"/>
+                    </Grid>
+                    <Border Height="1" Background="#343434"/>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="4" Margin="0,0,12,0">
+                            <TextBlock Classes="sectionTitle" Text="System diagnostics"/>
+                            <TextBlock Classes="muted" FontSize="12" Text="Inspect dependencies and local Steam configuration." TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" VerticalAlignment="Center" Content="Run diagnostics" Click="Health_Click"/>
+                    </Grid>
+                    <Border Height="1" Background="#343434"/>
+                    <StackPanel Spacing="6">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Spacing="4" Margin="0,0,12,0">
+                                <TextBlock Classes="sectionTitle" Text="Application updates"/>
+                                <TextBlock Classes="muted" FontSize="12" Text="Check releases of this Linux port. System packages stay managed by pacman." TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <Button x:Name="ReleaseCheckButton" Grid.Column="1" VerticalAlignment="Center" Content="Check for updates" Click="ReleaseCheck_Click"/>
+                        </Grid>
+                        <TextBlock x:Name="ReleaseCheckStatus" Classes="muted" TextWrapping="Wrap"/>
+                        <Button HorizontalAlignment="Left" Content="Open releases" Click="Releases_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
             <!-- Account -->
             <TextBlock
                 Margin="0,20,0,8"
