@@ -212,7 +212,7 @@
         element('p','note',access.Message + ' This status is informational and may differ from custom Steam integrations.',content);
       if (add?.Message) element('p','note',add.Message,content);
       if (add?.Busy) element('p','note','The import is still finishing. You can check Downloads.',content);
-      element('p','note','SLSsteam handles native install requests. Steam still controls download progress and validates account access.',content);
+
     } else {
       element('p','', 'Get the game manifest from a source and import it into LuaTools.',content);
       const controls = element('div','buttons',null,content);
@@ -434,7 +434,7 @@
     }
     const actions = element('div','buttons',null,content);
     button('Open Steam Downloads','open-downloads',actions);
-    element('p','note','Steam handles game downloads; LuaTools handles manifest imports.',content);
+
   }
 
   function renderSettings(content) {
