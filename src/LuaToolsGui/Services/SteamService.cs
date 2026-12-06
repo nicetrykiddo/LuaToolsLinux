@@ -4,9 +4,6 @@ using LuaToolsGui.Platform;
 
 namespace LuaToolsGui.Services;
 
-/// <summary>
-/// Resolves the Steam install location (Linux): auto-detected from known layouts, or a user override.
-/// </summary>
 public class SteamService(SettingsService settings, IPlatformService platform)
 {
     private static string SteamFlipperModule => Path.Combine(
@@ -26,7 +23,6 @@ public class SteamService(SettingsService settings, IPlatformService platform)
     }
     public string? LastKeySyncError { get; private set; }
 
-    /// <summary>Copy Lua depot keys into Steam's config before the native client starts.</summary>
     public bool PrepareDepotKeys()
     {
         LastKeySyncError = null;
@@ -35,10 +31,8 @@ public class SteamService(SettingsService settings, IPlatformService platform)
         LastKeySyncError = result.Error;
         return result.Success;
     }
-    /// <summary>Steam path auto-detected (confirmed via launcher), or null.</summary>
     public string? AutoDetectedPath => platform.DetectSteamPath();
 
-    /// <summary>The effective path: user override if set, otherwise the auto-detected one.</summary>
     public string? EffectivePath
     {
         get
@@ -50,10 +44,6 @@ public class SteamService(SettingsService settings, IPlatformService platform)
 
     public bool IsOverridden => !string.IsNullOrWhiteSpace(settings.SteamPathOverride);
 
-    /// <summary>
-    /// The Steam client's UI language ("english", "schinese", "brazilian", ...), or null if unreadable.
-    /// Linux: reads Steam's <c>config/config.vdf</c> (the "Language" value under "InstallConfigStore").
-    /// </summary>
     public static string? SteamLanguage
     {
         get
@@ -71,7 +61,6 @@ public class SteamService(SettingsService settings, IPlatformService platform)
                 if (!File.Exists(vdf)) return null;
 
                 string text = File.ReadAllText(vdf);
-                // "Language" "english"  — scan key=value pairs, keep the FIRST hit.
                 int idx = text.IndexOf("\"Language\"", StringComparison.OrdinalIgnoreCase);
                 if (idx < 0) return null;
                 int quote = text.IndexOf('"', idx + "\"Language\"".Length);
@@ -85,13 +74,11 @@ public class SteamService(SettingsService settings, IPlatformService platform)
         }
     }
 
-    /// <summary>True when the effective path exists and contains the Steam launcher.</summary>
     public bool IsValid => EffectivePath is not null &&
         (File.Exists(Path.Combine(EffectivePath, "steam.sh")) || File.Exists(Path.Combine(EffectivePath, "steam")));
 
     public static string SteamExePathFor(string steamPath) => Path.Combine(steamPath, "steam.sh");
 
-    /// <summary>Full path to config/stplug-in, or null if Steam isn't located.</summary>
     public string? StPlugInDir =>
         EffectivePath is { } p ? Path.Combine(p, "config", "stplug-in") : null;
 
@@ -127,17 +114,12 @@ public class SteamService(SettingsService settings, IPlatformService platform)
         {
             try
             {
-                // A running Steam session must never be killed unexpectedly by STM's
-                // launcher. RestartSteam() is the deliberate stop-then-start operation.
                 if (IsSteamRunning()) return true;
-                var slsLauncher = Path.Combine(
+                string launcher = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                     ".local", "share", "SLSsteam", "path", "steam");
-                var launch = BuildNativeLauncher(StmNativeInstall.FindExecutable(), slsLauncher);
-                using var started = Process.Start(launch);
+                using var started = Process.Start(BuildNativeLauncher(launcher));
                 if (started is null) return false;
-                // STM starts its hook-aware wrapper in the background and exits.
-                // Detect a quick failure instead of treating any spawned PID as success.
                 if (started.WaitForExit(8000)) return started.ExitCode == 0;
                 return true;
             }
@@ -146,23 +128,13 @@ public class SteamService(SettingsService settings, IPlatformService platform)
         return platform.StartSteam(path);
     }
 
-    /// <summary>
-    /// Keep the user's existing native Steam integration intact. When installed, STM's
-    /// launch command wraps the SLSsteam launcher and loads the required session hooks.
-    /// Running the SLSsteam launcher directly bypasses that extra initialization.
-    /// </summary>
-    internal static ProcessStartInfo BuildNativeLauncher(string? stmExecutable, string slsLauncher)
+    internal static ProcessStartInfo BuildNativeLauncher(string slsLauncher)
     {
-        var configured = !string.IsNullOrWhiteSpace(stmExecutable);
-        var start = new ProcessStartInfo(configured ? stmExecutable! : slsLauncher)
+        var start = new ProcessStartInfo(slsLauncher)
         {
             UseShellExecute = false,
-            CreateNoWindow = true,
+            CreateNoWindow = true
         };
-        if (configured) start.ArgumentList.Add("launch");
-        // The in-Steam Store panel needs Steam's Chromium DevTools endpoint.
-        // A .cef-enable-remote-debugging marker is not reliable with every
-        // Steam launcher, so pass the supported flag explicitly as well.
         start.ArgumentList.Add("-cef-enable-debugging");
         return start;
     }
