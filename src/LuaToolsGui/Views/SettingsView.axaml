@@ -486,7 +486,7 @@
             <TextBlock Classes="sectionHeader" Text="{x:Static res:Strings.Settings_Section_Startup}" />
             <Border Classes="settingsCard">
                 <StackPanel>
-                    <!-- The packaged Steam overlay starts at desktop login without opening this app. -->
+                    <!-- The packaged Steam overlay follows the native Steam session. -->
                     <StackPanel IsVisible="{Binding ShowOverlayStartup}">
                         <Grid Margin="14,12">
                             <Grid.ColumnDefinitions>
