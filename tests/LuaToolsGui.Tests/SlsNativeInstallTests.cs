@@ -182,6 +182,70 @@ public sealed class SlsNativeInstallTests
     }
 
     [Fact]
+    public void SteamInstallFailureLogIgnoresStaleAndUnrelatedFailures()
+    {
+        string root = Directory.CreateTempSubdirectory("luatools-steam-fail-log-").FullName;
+        try
+        {
+            string logs = Path.Combine(root, "logs");
+            Directory.CreateDirectory(logs);
+            string path = Path.Combine(logs, "content_log.txt");
+            File.WriteAllText(path, "[2026-12-06 19:32:32] Failed installing AppID 200900 (Missing configuration)\n");
+            long start = SteamInstallFailureLog.Snapshot(root);
+            File.AppendAllText(path, "[2026-12-06 19:32:34] Failed installing AppID 105600 (No subscription)\n");
+            Assert.Null(SteamInstallFailureLog.ReadFailure(root, 200900, start));
+            File.AppendAllText(path, "[2026-12-06 19:32:35] Failed installing AppID 200900 (No subscription)\n");
+            Assert.Equal("No subscription", SteamInstallFailureLog.ReadFailure(root, 200900, start));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("No subscription")]
+    [InlineData("Missing configuration")]
+    public async Task NativeHandoffReportsSteamRejection(string reason)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        long appId = GameId + (reason == "No subscription" ? 201 : 202);
+        string root = Directory.CreateTempSubdirectory("luatools-steam-rejected-").FullName;
+        try
+        {
+            string plug = Path.Combine(root, "config", "stplug-in");
+            string logs = Path.Combine(root, "logs");
+            Directory.CreateDirectory(plug);
+            Directory.CreateDirectory(logs);
+            File.WriteAllText(Path.Combine(root, "steam.sh"), "");
+            File.WriteAllText(Path.Combine(plug, $"{appId}.lua"),
+                $"addappid({appId})\naddappid(42424556, 1, \"{new string('a', 64)}\")\n");
+            string config = Path.Combine(root, "config.yaml");
+            File.WriteAllText(config, "API: yes\nPlugins: no\n");
+            string contentLog = Path.Combine(logs, "content_log.txt");
+            File.WriteAllText(contentLog,
+                $"[2026-12-06 19:00:00] Failed installing AppID {appId} (Missing configuration)\n");
+            var steam = new SteamService(
+                new SettingsService(root) { SteamPathOverride = root }, new LinuxPlatformService());
+            var sent = new List<string>();
+            var result = await SlsNativeInstall.RunAsync(appId, steam, CancellationToken.None,
+                configOverride: config, readinessCheck: _ => Task.FromResult<string?>(null),
+                commandSender: command =>
+                {
+                    sent.Add(command);
+                    File.AppendAllText(contentLog,
+                        $"[2026-12-06 19:32:32] Failed installing AppID {appId} ({reason})\n");
+                },
+                stateReader: _ => null, verificationWindow: TimeSpan.Zero);
+            Assert.Equal(new[] { $"install|{appId}|0" }, sent);
+            Assert.Equal("failed", result.Phase);
+            Assert.Equal("Steam rejected the install: " + reason, result.Message);
+        }
+        finally
+        {
+            File.Delete(Path.Combine(AppPaths.DataDir, "native-installs", $"{appId}.json"));
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void PipeCommandsRejectInvalidIdsAndCommandInjection()
     {
         Assert.Equal("install|1888660|0", SlsSteamPipe.InstallCommand(1888660));
