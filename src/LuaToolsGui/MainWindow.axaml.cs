@@ -88,6 +88,20 @@ public partial class MainWindow : Window
                 UpdateLayout();
                 if (this.FindControl<ContentControl>("PageHost")?.Content?.GetType() != page)
                     throw new InvalidOperationException("Navigation failed for " + page.Name);
+                var names = new[] { "NavHome", "NavAdd", "NavManage", "NavBuilds", "NavMode",
+                    "NavFixes", "NavPlugin", "NavDownloads", "NavSettings" };
+                var selected = names.Where(name => this.FindControl<Button>(name)?.Classes.Contains("selected") == true).ToArray();
+                var expected = names[Array.IndexOf(pages, page)];
+                if (selected.Length != 1 || selected[0] != expected)
+                    throw new InvalidOperationException("Incorrect sidebar selection for " + page.Name);
+                if (page == typeof(FixesView) &&
+                    this.FindControl<ContentControl>("PageHost")?.Content is FixesView fixes &&
+                    fixes.FindControl<LuaToolsGui.Controls.SmoothScrollViewer>("GameScrollerViewport") is null)
+                    throw new InvalidOperationException("Fixes scroll viewport missing");
+                if (page == typeof(ManageView) &&
+                    this.FindControl<ContentControl>("PageHost")?.Content is ManageView manage &&
+                    manage.FindControl<LuaToolsGui.Controls.SmoothScrollViewer>("TileScrollerViewport") is null)
+                    throw new InvalidOperationException("Manage scroll viewport missing");
                 await Task.Delay(100);
             }
             Console.WriteLine("Full GUI smoke passed: " + pages.Length + " pages");
