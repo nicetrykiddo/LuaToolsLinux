@@ -4,7 +4,6 @@ using LuaToolsGui.Platform;
 
 namespace LuaToolsGui.Services;
 
-/// <summary>Read-only checks for the installed Linux desktop and Steam environment.</summary>
 internal static class LinuxDoctor
 {
     internal static void Print(TextWriter output)
@@ -34,6 +33,10 @@ internal static class LinuxDoctor
         output.WriteLine($"Steam browser debugging: {(browserPort is { } port ? $"reachable on port {port}" : "unavailable")}");
         output.WriteLine($"Steam browser marker: {(steam is not null && File.Exists(Path.Combine(steam, OverlaySetup.BrowserMarker)) ? "present" : "missing")}");
         output.WriteLine($"Overlay autostart: {(OverlayAutoStart.IsEnabled() ? "enabled" : "disabled or not installed")}");
+        bool overlayRunning = OverlayAutoStart.IsRunning();
+        output.WriteLine($"Overlay service: {(overlayRunning ? "running" : "not running")}");
+        if (!overlayRunning && OverlayAutoStart.IsEnabled())
+            output.WriteLine("Overlay repair: luatools-linux --setup-overlay");
         output.WriteLine($"Steam Lua directory: {(steam is not null && Directory.Exists(Path.Combine(steam, "config", "stplug-in")) ? "present" : "missing")}");
         output.WriteLine($"LuaTools config: {AppPaths.DataDir}");
         output.WriteLine("These checks do not verify Steam account access or game installation.");
