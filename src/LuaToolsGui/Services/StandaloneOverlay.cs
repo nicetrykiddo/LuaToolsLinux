@@ -220,8 +220,6 @@ internal static class StandaloneOverlay
                                 ManifestJobs = manifestJobs.Snapshot(),
                                 StoreAdds = storeAdds.Snapshot(),
                                 BuildHistory = buildHistory.Snapshot(),
-                                NativeAvailable = SlsNativeInstall.IsAvailable,
-                                NativeInstalls = SlsNativeInstall.Snapshot(),
                             }),
                             StringComparison.Ordinal)
                             .Replace("__LUATOOLS_GAMES_JSON__", JsonSerializer.Serialize(games),
@@ -260,26 +258,6 @@ internal static class StandaloneOverlay
                             if (action is { Action: "load-build-history" } historyRequest)
                             {
                                 buildHistory.Load(historyRequest.AppId);
-                                continue;
-                            }
-                            if (action is { Action: "clear-native-status" } clearNative)
-                            {
-                                var selected = games.FirstOrDefault(game => game.AppId == clearNative.AppId);
-                                bool cleared = selected is not null &&
-                                    SlsNativeInstall.ClearStatus(clearNative.AppId);
-                                await connection.ShowStatusAsync(cleared
-                                    ? "Previous native install status cleared."
-                                    : "Could not clear install status while an install is active.", stop.Token);
-                                continue;
-                            }
-                            if (action is { Action: "native-install" } native)
-                            {
-                                var selected = games.FirstOrDefault(game => game.AppId == native.AppId);
-                                if (selected is { LuaImported: true } &&
-                                    SlsNativeInstall.Start(native.AppId, steam, stop.Token))
-                                    continue;
-                                await connection.ShowStatusAsync(
-                                    "Installation could not start.", stop.Token);
                                 continue;
                             }
                             if (action is { Action: "lookup-sources" } lookup)
@@ -361,26 +339,6 @@ internal static class StandaloneOverlay
                                 await connection.ShowStatusAsync(status, stop.Token);
                                 continue;
                             }
-                            if (action is { Action: "uninstall" } uninstall)
-                            {
-                                var selected = games.FirstOrDefault(game => game.AppId == uninstall.AppId);
-                                if (selected is null || selected.SteamInstallState is not
-                                    ("Installed" or "Incomplete" or "Downloading" or "Staging"))
-                                    continue;
-                                try
-                                {
-                                    string result = SlsNativeInstall.RequestUninstall(uninstall.AppId);
-                                    await connection.ShowStatusAsync(result, stop.Token);
-                                }
-                                catch (IOException)
-                                {
-                                    await OpenGameActionAsync($"steam://uninstall/{uninstall.AppId}", stop.Token);
-                                    await connection.ShowStatusAsync(
-                                        "SLSsteam API was unavailable. Opened Steam's uninstall confirmation instead.",
-                                        stop.Token);
-                                }
-                                continue;
-                            }
                             string? steamUri = action is { Action: "open-downloads" } ? "steam://open/downloads" : null;
                             if (steamUri is null && (action is not { } request ||
                                 !TryGetGameActionUri(request.Action, request.AppId, games, out steamUri)))
@@ -388,10 +346,6 @@ internal static class StandaloneOverlay
                             try
                             {
                                 await OpenGameActionAsync(steamUri!, stop.Token);
-                                if (action?.Action == "uninstall")
-                                    await connection.ShowStatusAsync(NativeSteamOperations.UninstallNote, stop.Token);
-                                else if (action?.Action == "install")
-                                    await connection.ShowStatusAsync(NativeSteamOperations.InstallNote, stop.Token);
                             }
                             catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
                             catch (Exception ex)
@@ -632,11 +586,6 @@ internal static class StandaloneOverlay
             "library" => NativeSteamOperations.Url(NativeSteamOperations.Operation.OpenLibrary, id),
             "fixes" => $"luatools://fix/{id}",
             "play" when game.SteamInstallState == "Installed" => $"steam://rungameid/{id}",
-            "install" when game.SteamInstallState == "NotStarted" =>
-                NativeSteamOperations.Url(NativeSteamOperations.Operation.Install, id),
-            "uninstall" when game.SteamInstallState is "Installed" or "Incomplete" or
-                "Downloading" or "Staging" =>
-                NativeSteamOperations.Url(NativeSteamOperations.Operation.Uninstall, id),
             _ => null,
         };
         return uri is not null;

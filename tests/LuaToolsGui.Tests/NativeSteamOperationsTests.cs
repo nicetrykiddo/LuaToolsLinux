@@ -6,15 +6,12 @@ namespace LuaToolsGui.Tests;
 public class NativeSteamOperationsTests
 {
     [Theory]
-    [InlineData(1888660, "steam://install/1888660", "steam://uninstall/1888660")]
-    [InlineData(2406770, "steam://install/2406770", "steam://uninstall/2406770")]
-    public void NativeSteamRequestsDoNotDependOnExternalCommandLineTools(
-        long appId, string installUri, string removeUri)
+    [InlineData(1888660)]
+    [InlineData(2406770)]
+    public void OpensSteamLibraryWithoutManagingGameInstallation(long appId)
     {
-        Assert.Equal(installUri, NativeSteamOperations.Url(
-            NativeSteamOperations.Operation.Install, appId));
-        Assert.Equal(removeUri, NativeSteamOperations.Url(
-            NativeSteamOperations.Operation.Uninstall, appId));
+        Assert.Equal($"steam://nav/games/details/{appId}",
+            NativeSteamOperations.Url(NativeSteamOperations.Operation.OpenLibrary, appId));
     }
 
     [Theory]
@@ -23,19 +20,13 @@ public class NativeSteamOperationsTests
     [InlineData(4294967296L)]
     public void RejectInvalidAppIds(long id)
     {
-        Assert.Null(NativeSteamOperations.Url(NativeSteamOperations.Operation.Install, id));
-        Assert.Null(NativeSteamOperations.Url(NativeSteamOperations.Operation.Uninstall, id));
+        Assert.Null(NativeSteamOperations.Url(NativeSteamOperations.Operation.OpenLibrary, id));
     }
 
     [Fact]
-    public void SteamControlsUninstallAndDownloadConfirmation()
+    public void OpensDownloadsForManifestProgress()
     {
         Assert.Equal("steam://open/downloads",
             NativeSteamOperations.Url(NativeSteamOperations.Operation.OpenDownloads));
-        Assert.Contains("Steam", NativeSteamOperations.UninstallNote);
-        Assert.Contains("Check Steam Downloads", NativeSteamOperations.InstallNote);
-        Assert.False(NativeSteamOperations.MayUninstall(SteamLibraryService.InstallState.NotStarted));
-        Assert.True(NativeSteamOperations.MayUninstall(SteamLibraryService.InstallState.Installed));
-        Assert.True(NativeSteamOperations.MayUninstall(SteamLibraryService.InstallState.Downloading));
     }
 }

@@ -382,18 +382,6 @@
                             Command="{Binding RestartSteamForInstallCommand}"
                             Content="{x:Static res:Strings.Nav_RestartSteam}"
                             IsVisible="{Binding CanRestartSteamForInstall}" />
-                        <Button
-                            Margin="8,0,0,0"
-                            Command="{Binding InstallInSteamCommand}"
-                            Content="Steam install dialog"
-                            ToolTip.Tip="Use Steam's own install dialog to manage downloads."
-                            IsVisible="{Binding CanInstallInSteam, Converter={StaticResource BoolToVis}}" />
-                        <Button
-                            Margin="8,0,0,0"
-                            Command="{Binding InstallNativeCommand}"
-                            Content="Install with LuaTools"
-                            ToolTip.Tip="Register imported depots through SLSsteam and request a native Steam download."
-                            IsVisible="{Binding CanNativeInstall, Converter={StaticResource BoolToVis}}" />
                     </StackPanel>
                 </Grid>
             </Border>

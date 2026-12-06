@@ -245,49 +245,6 @@ public partial class DownloadViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(InstallBannerIcon))]
     private bool _steamIntegrationWarning;
     [ObservableProperty] private bool _canRestartSteamForInstall;
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanNativeInstall))]
-    private bool _nativeInstallBusy;
-
-    public bool CanNativeInstall => !NativeInstallBusy && _installedAppId is long id && id > 0 &&
-        SlsNativeInstall.IsAvailable &&
-        SlsNativeInstall.ImportedLuaPath(_steam, id) is not null;
-
-    public bool CanInstallInSteam => _installedAppId is long id &&
-        NativeSteamOperations.Url(NativeSteamOperations.Operation.Install, id) is not null;
-
-    [RelayCommand]
-    private void InstallInSteam()
-    {
-        if (_installedAppId is not long appId) return;
-        string? uri = NativeSteamOperations.Url(NativeSteamOperations.Operation.Install, appId);
-        if (uri is null) return;
-        SteamService.OpenUrl(uri);
-        InstallFailed = false;
-        SteamIntegrationWarning = true;
-        InstallStatus = NativeSteamOperations.InstallNote;
-    }
-
-    [RelayCommand]
-    private async Task InstallNativeAsync()
-    {
-        if (!CanNativeInstall || _installedAppId is not long appId) return;
-        NativeInstallBusy = true;
-        InstallStatus = "LuaTools is registering depots with SLSsteam and requesting the Steam download…";
-        try
-        {
-            var result = await SlsNativeInstall.RunAsync(appId, _steam, CancellationToken.None);
-            InstallStatus = result.Message;
-            InstallFailed = result.Phase == "failed";
-            SteamIntegrationWarning = result.Phase == "staged";
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            InstallFailed = true;
-            InstallStatus = "LuaTools could not prepare the native install: " + ex.Message;
-        }
-        finally { NativeInstallBusy = false; }
-    }
     private bool HasInstallWarning => InstallFailed || SteamIntegrationWarning;
     public Avalonia.Media.IBrush InstallBannerBackground => new Avalonia.Media.SolidColorBrush(
         Avalonia.Media.Color.Parse(HasInstallWarning ? "#19f59e0b" : "#1422c55e"));
@@ -704,8 +661,6 @@ public partial class DownloadViewModel : ObservableObject
     private void OnManifestFinished(DownloadItem item, JobResult? result, bool needsKey)
     {
         _installedAppId = item.AppId; // the banner's "Reveal" target, even after the search is cleared
-        OnPropertyChanged(nameof(CanNativeInstall));
-        OnPropertyChanged(nameof(CanInstallInSteam));
         SteamIntegrationWarning = false;
         CanRestartSteamForInstall = false;
 
