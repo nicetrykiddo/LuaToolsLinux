@@ -8,7 +8,7 @@
     xmlns:local="clr-namespace:LuaToolsGui">
 
     <UserControl.Styles>
-        <!-- Borderless, hover-highlight button used as a clickable depot/DLC row (opens SteamDB). -->
+        
         <Style Selector="Button.rowButton">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
@@ -20,17 +20,15 @@
     </UserControl.Styles>
 
     <UserControl.Resources>
-        <!-- Results-per-page item display: shows the localized label while the bound value stays the
-             English key ("All"), which PagedListViewModel parses. Same as Manage. -->
+        
         <DataTemplate x:Key="FilterOptionTemplate">
             <TextBlock Text="{Binding Converter={StaticResource FilterOptionDisplay}}" />
         </DataTemplate>
 
-        <!-- Borderless, hover-highlight button used as a clickable depot/DLC row (opens SteamDB). -->
-        <!-- TODO(port): WPF ControlTemplate.Triggers removed; hover background effect lost.
-             Add class-based :pointerover selector if hover highlight is needed. -->
+        
+        
 
-        <!-- One depot/DLC row: on/off switch, then the clickable SteamDB info block, then the Lock tickbox. -->
+        
         <DataTemplate x:Key="DepotRowTemplate">
           <Grid Background="Transparent">
             <Grid.ColumnDefinitions>
@@ -39,7 +37,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <!-- Tag carries the page VM so the ContextMenu (outside the visual tree) can reach it. -->
+            
             <Grid.Tag>
                 <Binding Path="DataContext" RelativeSource="{RelativeSource AncestorType=UserControl}" />
             </Grid.Tag>
@@ -51,7 +49,7 @@
                 </ContextMenu>
             </Grid.ContextMenu>
 
-            <!-- On/off. -->
+            
             <Border Width="52" VerticalAlignment="Center">
                 <ToggleSwitch
                     HorizontalAlignment="Left"
@@ -70,7 +68,7 @@
                 Classes="rowButton"
                 ToolTip.Tip="{x:Static res:Strings.Confirm_OpenSteamDb}">
                     <StackPanel>
-                        <!-- Title with its DLC/SHARED tag hugging it. -->
+                        
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -116,9 +114,7 @@
                             FontSize="10.5"
                             Foreground="#6b7280"
                             Text="{Binding Meta}" />
-                        <!-- TODO(port): Original used DataTrigger on IsPinActive to change Foreground from
-                             #4b5563 (inactive) to #8b96f0 (active). WPF DataTrigger removed; default #4b5563 kept.
-                             Bind Foreground via converter or classes if active pin highlight is needed. -->
+                        
                         <TextBlock
                             Margin="0,2,0,0"
                             FontFamily="Consolas"
@@ -138,7 +134,7 @@
                     </StackPanel>
             </Button>
 
-            <!-- Lock = keep the setManifestid pin. -->
+            
             <CheckBox
                 Grid.Column="2"
                 MinWidth="0"
@@ -154,7 +150,7 @@
           </Grid>
         </DataTemplate>
 
-        <!-- One game in the left-hand list: cover thumb, name, and what build it's running. -->
+        
         <DataTemplate x:Key="GameRowTemplate">
             <Grid Margin="0,0,0,2" Loaded="GameRow_Loaded">
                 <Grid.ColumnDefinitions>
@@ -184,7 +180,7 @@
             </Grid>
         </DataTemplate>
 
-        <!-- One entry in the build switcher: label + meta, active marker right. -->
+        
         <DataTemplate x:Key="VariantRowTemplate">
             <Grid Margin="0,2">
                 <Grid.ColumnDefinitions>
@@ -227,7 +223,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Header -->
+        
         <Grid Grid.Row="0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
@@ -274,8 +270,8 @@
                 <Button
                     Margin="8,0,0,0"
                     Command="{Binding NativeInstallCommand}"
-                    Content="Install via STM"
-                    ToolTip.Tip="Use your installed STM backend to stage depots and request a native Steam download."
+                    Content="Install with LuaTools"
+                    ToolTip.Tip="Use LuaTools and SLSsteam to request a native Steam download."
                     IsVisible="{Binding CanNativeInstall, Converter={StaticResource BoolToVis}}" />
                 <Button
                     Margin="8,0,0,0"
@@ -295,7 +291,7 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <!-- Left: game picker -->
+            
             <Border
                 Padding="10"
                 Background="#0DFFFFFF"
@@ -340,7 +336,7 @@
                         </ListBox.Styles>
                     </ListBox>
 
-                    <!-- Pager -->
+                    
                     <StackPanel Grid.Row="2" Margin="0,8,0,0">
                         <StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
                             <Button
@@ -384,9 +380,9 @@
                 </Grid>
             </Border>
 
-            <!-- Right: the selected game's builds -->
+            
             <Grid Grid.Column="1" Margin="14,0,0,0">
-                <!-- Nothing picked yet -->
+                
                 <StackPanel
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
@@ -412,7 +408,7 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <!-- Title + latest-build line -->
+                    
                     <StackPanel Grid.Row="0" DataContext="{Binding ActiveGame}">
                         <TextBlock
                             FontSize="17"
@@ -434,7 +430,7 @@
                         Text="{Binding LatestBuildLabel}"
                         IsVisible="{Binding LatestBuildLabel, Converter={StaticResource NullToCollapsed}}" />
 
-                    <!-- Switcher + actions -->
+                    
                     <Border
                         Grid.Row="1"
                         Margin="0,12,0,0"
@@ -457,7 +453,7 @@
                                 ItemsSource="{Binding Variants}"
                                 SelectedItem="{Binding SelectedVariant}" />
 
-                            <!-- Inline rename -->
+                            
                             <Grid Margin="0,10,0,0" IsVisible="{Binding IsRenaming, Converter={StaticResource BoolToVis}}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -502,8 +498,7 @@
                                     HorizontalAlignment="Stretch"
                                     Command="{Binding EditCommand}"
                                     Content="{x:Static res:Strings.Builds_Action_Edit}" />
-                                <!-- TODO(port): Original used Style.Triggers to show ToolTip only when
-                                     IsEnabled=False. WPF trigger removed; ToolTip shown always. -->
+                                
                                 <Button
                                     Margin="4,0,0,0"
                                     HorizontalAlignment="Stretch"
@@ -548,7 +543,7 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Editor (replaces the depot table while open) -->
+                    
                     <Grid Grid.Row="2" Margin="0,12,0,0" IsVisible="{Binding IsEditing, Converter={StaticResource BoolToVis}}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -590,7 +585,7 @@
                         </StackPanel>
                     </Grid>
 
-                    <!-- Depot/DLC breakdown for the SELECTED variant -->
+                    
                     <Grid
                         Grid.Row="2"
                         Margin="0,12,0,0"
@@ -651,7 +646,7 @@
                                 TextWrapping="Wrap"
                                 IsVisible="{Binding EditingInactiveBuild, Converter={StaticResource BoolToVis}}" />
 
-                            <!-- In lua: depots/DLC this build includes -->
+                            
                             <StackPanel IsVisible="{Binding HasInLua, Converter={StaticResource BoolToVis}}">
                                 <Button
                                     Padding="0"
@@ -675,7 +670,7 @@
                                     IsVisible="{Binding IsInLuaExpanded, Converter={StaticResource BoolToVis}}" />
                             </StackPanel>
 
-                            <!-- Missing: real depots/DLC on Steam this lua omits -->
+                            
                             <StackPanel Margin="0,8,0,0" IsVisible="{Binding HasMissing, Converter={StaticResource BoolToVis}}">
                                 <Button
                                     Padding="0"
@@ -706,7 +701,7 @@
                                 </StackPanel>
                             </StackPanel>
 
-                            <!-- Unknown: unnamed DLC, 0-byte/broken depots, shared redists -->
+                            
                             <StackPanel Margin="0,8,0,12" IsVisible="{Binding HasUnknown, Converter={StaticResource BoolToVis}}">
                                 <Button
                                     Padding="0"
@@ -739,7 +734,7 @@
                         </StackPanel>
                     </ScrollViewer>
 
-                    <!-- Select-depots mode -->
+                    
                     <Grid
                         Grid.Row="0"
                         Grid.RowSpan="2"
@@ -870,9 +865,7 @@
                                     FontSize="11" />
                             </StackPanel>
 
-                            <!-- TODO(port): Original used DataTrigger on HasEnoughSpace=False to set
-                                 Foreground=#f87171 and FontWeight=SemiBold. WPF DataTrigger removed;
-                                 default #6b7280 kept. Bind via converter or classes if red warning is needed. -->
+                            
                             <TextBlock
                                 Margin="0,6,0,0"
                                 FontSize="11.5"
