@@ -130,7 +130,7 @@
       state.message = 'Install request timed out.';
     }
   }
-  const installBusy = Boolean(state.nativePending || native?.Busy);
+  let installBusy = Boolean(state.nativePending || native?.Busy);
   const enqueue = (action, extra = {}) => {
     globalThis.luatoolsStoreActions ??= [];
     globalThis.luatoolsStoreActions.push({action, appId, ...extra});
@@ -186,6 +186,7 @@
     'native-install':() => {
       if (state.nativePending || native?.Busy) return;
       state.nativePending = {since:Date.now(),previous:native?.UpdatedUtc ?? null,acknowledged:false};
+      installBusy = true;
       state.message = '';
       enqueue('native-install');
       render(true);
