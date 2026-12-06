@@ -281,7 +281,12 @@ public sealed class SlsNativeInstallTests
                 stateReader: _ => null, verificationWindow: TimeSpan.Zero);
             Assert.Equal(new[] { $"install|{appId}|0" }, sent);
             Assert.Equal("failed", result.Phase);
-            Assert.Equal("Steam rejected the install: " + reason, result.Message);
+            Assert.Equal("Steam error: " + reason, result.Message);
+            Assert.NotNull(result.Diagnostics);
+            Assert.Contains("Steam result: " + reason, result.Diagnostics);
+            Assert.Contains("Registered depots: 1", result.Diagnostics);
+            Assert.Contains("Steam appmanifest: absent", result.Diagnostics);
+            Assert.DoesNotContain(new string('a', 64), result.Diagnostics);
         }
         finally
         {
