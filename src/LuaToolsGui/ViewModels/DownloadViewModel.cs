@@ -296,6 +296,21 @@ public partial class DownloadViewModel : ObservableObject
         StmNativeInstall.IsAvailable &&
         StmNativeInstall.ImportedLuaPath(_steam, id) is not null;
 
+    public bool CanInstallInSteam => _installedAppId is long id &&
+        NativeSteamOperations.Url(NativeSteamOperations.Operation.Install, id) is not null;
+
+    [RelayCommand]
+    private void InstallInSteam()
+    {
+        if (_installedAppId is not long appId) return;
+        string? uri = NativeSteamOperations.Url(NativeSteamOperations.Operation.Install, appId);
+        if (uri is null) return;
+        SteamService.OpenUrl(uri);
+        InstallFailed = false;
+        SteamIntegrationWarning = true;
+        InstallStatus = NativeSteamOperations.InstallNote;
+    }
+
     [RelayCommand]
     private async Task InstallWithStmAsync()
     {
@@ -796,6 +811,7 @@ public partial class DownloadViewModel : ObservableObject
     {
         _installedAppId = item.AppId; // the banner's "Reveal" target, even after the search is cleared
         OnPropertyChanged(nameof(CanInstallWithStm));
+        OnPropertyChanged(nameof(CanInstallInSteam));
         SteamIntegrationWarning = false;
         CanRestartSteamForInstall = false;
 
