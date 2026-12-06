@@ -146,7 +146,7 @@ internal static class SlsNativeInstall
                 $"Registered {prepared.DepotCount} depots and {prepared.DlcCount} DLC entries with SLSsteam…"));
 
             commandSender ??= command => SlsSteamPipe.Send(command, pipeOverride);
-            commandSender("reloadlua");
+            await Task.Delay(TimeSpan.FromMilliseconds(750), ct);
             commandSender(SlsSteamPipe.InstallCommand(appId));
 
             Save(BuildStatus(appId, "running", "SLSsteam received the install request. Checking Steam Downloads…"));
