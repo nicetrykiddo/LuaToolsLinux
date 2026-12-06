@@ -84,7 +84,7 @@ class Node {
 }
 
 function fixture(url, games = [], storeAdds = [], history = [], steamAccess = [],
-    stmAvailable = false, nativeInstalls = []) {
+    nativeAvailable = false, nativeInstalls = []) {
   const body = new Node('body');
   const product = new Node('div');
   body.append(product);
@@ -113,12 +113,12 @@ function fixture(url, games = [], storeAdds = [], history = [], steamAccess = []
     confirm: () => true,
   });
   function evaluate(updatedGames = games, updatedAdds = storeAdds, updatedHistory = history,
-    updatedAccess = steamAccess, available = stmAvailable, installs = nativeInstalls) {
+    updatedAccess = steamAccess, available = nativeAvailable, installs = nativeInstalls) {
     const js = source.replace('__LUATOOLS_GAMES_JSON__', JSON.stringify(updatedGames))
       .replace('__LUATOOLS_SETTINGS_JSON__', JSON.stringify({
         HasSavedSession: false, SignInPending: false, StoreAdds: updatedAdds,
         ManifestJobs: [], BuildHistory: updatedHistory, SteamAccess: updatedAccess,
-        StmAvailable: available, NativeInstalls: installs,
+        NativeAvailable: available, NativeInstalls: installs,
       }));
     return vm.runInContext(js, context);
   }
@@ -156,7 +156,6 @@ test('removes legacy floating button before rendering in-page controls', () => {
   f.evaluate();
   assert.equal(f.document.getElementById('luatools-local-overlay'),null);
   assert.ok(f.document.getElementById('luatools-store-controls'));
-  // No second popup may be created by the new script on repeated ticks.
   f.evaluate();
   assert.equal(f.document.getElementById('luatools-local-overlay'),null);
   assert.equal(f.product.children.filter(node => node.id === 'luatools-store-controls').length,1);
@@ -171,7 +170,6 @@ test('trusted click sends source lookup for this app, not another app', () => {
   f.evaluate();
   const control = f.document.getElementById('luatools-store-controls');
   findButton(control.shadow, 'Add with LuaTools').click();
-  // Source discovery starts with the primary Add action, without another prompt.
   const next = f.evaluate();
   assert.equal(next.action, 'lookup-sources');
   assert.equal(next.appId, 1888660);
@@ -184,8 +182,8 @@ test('imported Lua exposes Steam install without an unverified license gate', ()
   const f = fixture('https://store.steampowered.com/app/2406770/Bodycam/',[game]);
   f.evaluate();
   const control = f.document.getElementById('luatools-store-controls');
-  assert.ok(findButton(control.shadow,'Install in Steam'));
-  findButton(control.shadow,'Install in Steam').click();
+  assert.ok(findButton(control.shadow,'Steam install dialog'));
+  findButton(control.shadow,'Steam install dialog').click();
   const action=f.evaluate();
   assert.equal(action.action,'install');
   assert.equal(action.appId,2406770);
@@ -204,7 +202,6 @@ test('source buttons use checked server availability before queuing a download',
   assert.ok(unavailable);
   assert.equal(unavailable.disabled,true);
   findButton(control.shadow,'Add to LuaTools').click();
-  // Store confirms inside the page rather than opening a blocking browser dialog.
   assert.ok(findButton(control.shadow,'Import game'));
   findButton(control.shadow,'Import game').click();
   const action=f.evaluate([],sources);
@@ -250,13 +247,13 @@ test('Steam status is informational and never hides normal install action', () =
   const f=fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/',[game],[],[],[unlicensed]);
   f.evaluate();
   let root=f.document.getElementById('luatools-store-controls');
-  assert.ok(findButton(root.shadow,'Install in Steam'));
+  assert.ok(findButton(root.shadow,'Steam install dialog'));
   findButton(root.shadow,'Manage game').click();
   const addTab=children(root.shadow).find(node=>node.attrs.role==='tab' && node.textContent==='Add game');
   assert.ok(addTab);
   addTab.click();
   assert.ok(findButton(root.shadow,'Check Steam status'));
-  assert.ok(findButton(root.shadow,'Install in Steam'));
+  assert.ok(findButton(root.shadow,'Steam install dialog'));
   findButton(root.shadow,'Check Steam status').click();
   const action=f.evaluate();
   assert.equal(action.action,'check-steam-license');
@@ -281,23 +278,23 @@ test('STM option appears in Store when installed and submits native install per 
     [game], [], [], [], true, []);
   f.evaluate();
   const root = f.document.getElementById('luatools-store-controls');
-  assert.ok(findButton(root.shadow, 'Install via STM'));
-  findButton(root.shadow, 'Install via STM').click();
+  assert.ok(findButton(root.shadow, 'Install with LuaTools'));
+  findButton(root.shadow, 'Install with LuaTools').click();
   const request = f.evaluate();
   assert.equal(request.action, 'native-install');
   assert.equal(request.appId, 2406770);
 });
 
-test('active native install disables duplicate STM requests and reports status in Downloads', () => {
+test('active native install disables duplicate native install requests and reports status in Downloads', () => {
   const game = { AppId:2406770, Name:'Bodycam', LuaImported:true,
     SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false };
   const native = { AppId:2406770, Phase:'running',Busy:true,
-    Message:'Preparing depots with STM…' };
+    Message:'Preparing depots with SLSsteam…' };
   const f = fixture('https://store.steampowered.com/app/2406770/Bodycam/',
     [game], [], [], [], true, [native]);
   f.evaluate();
   const root = f.document.getElementById('luatools-store-controls');
-  const button = findButton(root.shadow, 'Preparing with STM…');
+  const button = findButton(root.shadow, 'Preparing installation…');
   assert.ok(button);
   assert.equal(button.disabled,true);
   findButton(root.shadow,'Manage game').click();
@@ -305,7 +302,7 @@ test('active native install disables duplicate STM requests and reports status i
     node.attrs.role==='tab' && node.textContent==='Downloads');
   downloadsTab.click();
   assert.ok(children(root.shadow).some(node =>
-    node.textContent==='Preparing depots with STM…'));
+    node.textContent==='Preparing depots with SLSsteam…'));
 });
 
 test('collapsed Store shows final native status instead of the stale click acknowledgement', () => {
@@ -315,15 +312,15 @@ test('collapsed Store shows final native status instead of the stale click ackno
     [game], [], [], [], true, []);
   f.evaluate();
   const root = f.document.getElementById('luatools-store-controls');
-  findButton(root.shadow,'Install via STM').click();
+  findButton(root.shadow,'Install with LuaTools').click();
   f.evaluate();
-  f.context.luatoolsShowStatus('STM is preparing the native Steam download. See Downloads for status.');
+  f.context.luatoolsShowStatus('LuaTools is preparing the SLSsteam install. See Downloads for progress.');
   const native = { AppId:1888660, Phase:'staged',Busy:false,
     Message:'Steam did not start the download; check native integration.' };
   f.evaluate([game],[],[],[],true,[native]);
   const texts = children(root.shadow).map(node => node.textContent);
   assert.ok(texts.includes(native.Message));
-  assert.ok(!texts.includes('STM is preparing the native Steam download. See Downloads for status.'));
+  assert.ok(!texts.includes('LuaTools is preparing the SLSsteam install. See Downloads for progress.'));
   assert.ok(findButton(root.shadow,'Installation details'));
   findButton(root.shadow,'Installation details').click();
   assert.ok(children(root.shadow).some(node=>node.textContent===native.Message));
@@ -337,7 +334,7 @@ test('native install in progress is visible and its action cannot be pressed twi
     [game],[],[],[],true,[native]);
   f.evaluate();
   const root = f.document.getElementById('luatools-store-controls');
-  const control = findButton(root.shadow,'Preparing with STM…');
+  const control = findButton(root.shadow,'Preparing installation…');
   assert.ok(control);
   assert.equal(control.disabled,true);
   assert.ok(findButton(root.shadow,'Installation progress'));
@@ -348,7 +345,7 @@ test('old native failure can be dismissed in Store without deleting an imported 
   const game={AppId:1888660,Name:'Mini Pipes',LuaImported:true,
     SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
   const native={AppId:1888660,Phase:'failed',Busy:false,
-    Message:'STM returned an error (exit 2).'};
+    Message:'SLSsteam returned an error (exit 2).'};
   const f=fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/',
     [game],[],[],[],true,[native]);
   f.evaluate();
@@ -368,7 +365,7 @@ test('old native failure can be dismissed in Store without deleting an imported 
   f.evaluate([game],[],[],[],true,[]);
   assert.ok(!children(root.shadow).some(node => node.textContent===native.Message));
   assert.equal(findButton(root.shadow,'Clear install status'),undefined);
-  assert.ok(findButton(root.shadow,'Install via STM'));
+  assert.ok(findButton(root.shadow,'Install with LuaTools'));
   assert.ok(children(root.shadow).some(node => node.textContent==='Lua imported'));
 });
 
@@ -384,13 +381,13 @@ test('uninstall requires two explicit clicks and preserves imported Lua in the S
   assert.ok(addTab);
   addTab.click();
   assert.ok(findButton(root.shadow,'Uninstall game'));
-  assert.equal(findButton(root.shadow,'Open Steam uninstall'), undefined);
+  assert.equal(findButton(root.shadow,'Confirm uninstall'), undefined);
   findButton(root.shadow,'Uninstall game').click();
-  assert.ok(findButton(root.shadow,'Open Steam uninstall'));
+  assert.ok(findButton(root.shadow,'Confirm uninstall'));
   findButton(root.shadow,'Cancel').click();
-  assert.equal(findButton(root.shadow,'Open Steam uninstall'), undefined);
+  assert.equal(findButton(root.shadow,'Confirm uninstall'), undefined);
   findButton(root.shadow,'Uninstall game').click();
-  findButton(root.shadow,'Open Steam uninstall').click();
+  findButton(root.shadow,'Confirm uninstall').click();
   const action=f.evaluate();
   assert.equal(action.action,'uninstall');
   assert.equal(action.appId,1888660);
