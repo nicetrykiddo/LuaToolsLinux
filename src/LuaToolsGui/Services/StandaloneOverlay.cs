@@ -671,6 +671,31 @@ internal static class StandaloneOverlay
         private int _contextId;
         internal OverlayLuaReplacement.Pending? PendingReplacement { get; set; }
 
+        private void ResetContext()
+        {
+            _frameId = null;
+            _contextId = 0;
+            PendingReplacement = null;
+        }
+
+        private async Task<JsonElement?> EvaluateAsync(string expression, CancellationToken ct)
+        {
+            try
+            {
+                return await SendAsync(_socket, ++_requestId, "Runtime.evaluate", new
+                {
+                    contextId = _contextId,
+                    expression,
+                    returnByValue = true
+                }, ct);
+            }
+            catch (IOException ex) when (IsMissingExecutionContext(ex.Message))
+            {
+                ResetContext();
+                return null;
+            }
+        }
+
         internal async Task<OverlayRequest?> UpdateAsync(Uri uri, string expression, CancellationToken ct)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -684,24 +709,22 @@ internal static class StandaloneOverlay
             string? page = frame.GetProperty("url").GetString();
             if (id is null || !page.StartsWithStoreOrigin())
             {
-                _frameId = null;
-                PendingReplacement = null;
+                ResetContext();
                 return null;
             }
-            if (_frameId != id)
+            if (_frameId != id || _contextId <= 0)
             {
-                PendingReplacement = null;
+                ResetContext();
                 var world = await SendAsync(_socket, ++_requestId, "Page.createIsolatedWorld",
                     new { frameId = id, worldName = "luatools-standalone" }, timeout.Token);
                 _contextId = world.GetProperty("executionContextId").GetInt32();
                 _frameId = id;
             }
-            var response = await SendAsync(_socket, ++_requestId, "Runtime.evaluate", new
-            {
-                contextId = _contextId,
-                expression = $"location.origin === '{StoreOrigin}' ? ({expression}) : null",
-                returnByValue = true,
-            }, timeout.Token);
+            var evaluated = await EvaluateAsync(
+                $"location.origin === '{StoreOrigin}' ? ({expression}) : null",
+                timeout.Token);
+            if (evaluated is null) return null;
+            var response = evaluated.Value;
             if (response.TryGetProperty("exceptionDetails", out _)) return null;
             if (!response.GetProperty("result").TryGetProperty("value", out var value) ||
                 value.ValueKind != JsonValueKind.Object ||
@@ -748,14 +771,12 @@ internal static class StandaloneOverlay
 
         private async Task<string?> ReadSelectedFilePathAsync(CancellationToken ct)
         {
-            var file = await SendAsync(_socket, ++_requestId, "Runtime.evaluate", new
-            {
-                contextId = _contextId,
-                expression = $"(() => {{ if (location.origin !== '{StoreOrigin}') return null; " +
-                    "const file = globalThis.luatoolsSelectedFile; globalThis.luatoolsSelectedFile = null; " +
-                    "return file ?? null; })()",
-            }, ct);
-            if (!file.GetProperty("result").TryGetProperty("objectId", out var reference)) return null;
+            var file = await EvaluateAsync(
+                $"(() => {{ if (location.origin !== '{StoreOrigin}') return null; " +
+                "const file = globalThis.luatoolsSelectedFile; globalThis.luatoolsSelectedFile = null; " +
+                "return file ?? null; })()", ct);
+            if (file is null || !file.Value.GetProperty("result").TryGetProperty("objectId", out var reference))
+                return null;
             string? objectId = reference.GetString();
             if (objectId is null) return null;
             try
@@ -775,13 +796,10 @@ internal static class StandaloneOverlay
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(2));
-            await SendAsync(_socket, ++_requestId, "Runtime.evaluate", new
-            {
-                contextId = _contextId,
-                expression = $"if (location.origin === '{StoreOrigin}') " +
-                    $"globalThis.luatoolsShowStatus?.({JsonSerializer.Serialize(status)})",
-                returnByValue = true,
-            }, timeout.Token);
+            await EvaluateAsync(
+                $"if (location.origin === '{StoreOrigin}') " +
+                $"globalThis.luatoolsShowStatus?.({JsonSerializer.Serialize(status)})",
+                timeout.Token);
         }
 
         internal async Task ShowImportStatusAsync(string status, CancellationToken ct,
@@ -789,13 +807,10 @@ internal static class StandaloneOverlay
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(2));
-            await SendAsync(_socket, ++_requestId, "Runtime.evaluate", new
-            {
-                contextId = _contextId,
-                expression = $"if (location.origin === '{StoreOrigin}') " +
-                    $"globalThis.luatoolsShowImportStatus?.({JsonSerializer.Serialize(status)}, {JsonSerializer.Serialize(preview)})",
-                returnByValue = true,
-            }, timeout.Token);
+            await EvaluateAsync(
+                $"if (location.origin === '{StoreOrigin}') " +
+                $"globalThis.luatoolsShowImportStatus?.({JsonSerializer.Serialize(status)}, {JsonSerializer.Serialize(preview)})",
+                timeout.Token);
         }
 
         public void Dispose() => _socket.Dispose();
@@ -803,6 +818,11 @@ internal static class StandaloneOverlay
 
     private static bool StartsWithStoreOrigin(this string? url) =>
         url?.StartsWith(StoreOrigin + "/", StringComparison.OrdinalIgnoreCase) == true;
+
+    internal static bool IsMissingExecutionContext(string message) =>
+        message.Contains("Cannot find context with specified id", StringComparison.OrdinalIgnoreCase) ||
+        message.Contains("Execution context was destroyed", StringComparison.OrdinalIgnoreCase) ||
+        message.Contains("Cannot find context with id", StringComparison.OrdinalIgnoreCase);
 
     internal static string ExplainCdpError(string method, JsonElement response)
     {
