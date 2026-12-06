@@ -179,7 +179,7 @@ internal static class SlsNativeInstall
             stateReader ??= id => new SteamLibraryService(steam).EnumerateTracked()
                 .FirstOrDefault(entry => entry.AppId == id)?.State;
 
-            TimeSpan window = verificationWindow ?? TimeSpan.FromSeconds(12);
+            TimeSpan window = verificationWindow ?? TimeSpan.FromSeconds(30);
             DateTimeOffset until = DateTimeOffset.UtcNow + window;
             do
             {
