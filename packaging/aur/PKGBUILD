@@ -8,7 +8,7 @@ url='https://github.com/nicetrykiddo/LuaToolsLinux'
 license=('MIT')
 depends=('dotnet-runtime-8.0' 'xdg-utils' 'fontconfig' 'libx11' 'libice' 'libsm')
 makedepends=('git' 'dotnet-sdk-10.0')
-optdepends=('wine: Windows-only Steamless and SteamAutoCrack helpers' 'wl-clipboard: Wayland clipboard' 'xclip: X11 clipboard' 'steam: native Steam client')
+optdepends=('wine: Windows-only Steamless and SteamAutoCrack helpers' 'wl-clipboard: Wayland clipboard' 'xclip: X11 clipboard' 'steam: native Steam client' 'ludusavi: optional game save backup manager (AUR)' 'rclone: optional cloud storage for save backups')
 provides=('luatools-linux')
 options=('!debug')
 # In the project checkout, package the exact committed revision that git pull left here.
