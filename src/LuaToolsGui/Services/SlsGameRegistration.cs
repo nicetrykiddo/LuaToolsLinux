@@ -22,7 +22,6 @@ internal static class SlsGameRegistration
         var lines = original.Replace("\r\n", "\n").Split('\n').ToList();
         if (lines.Count > 0 && lines[^1] == "") lines.RemoveAt(lines.Count - 1);
         SetScalar(lines, "API", "yes");
-        SetScalar(lines, "Plugins", "yes");
         AddListItem(lines, "AdditionalApps", appId);
         foreach (var item in entries.Where(entry => !entry.HasKey && entry.Id != appId))
             AddListItem(lines, "AdditionalApps", item.Id);
