@@ -162,9 +162,10 @@ internal static class SlsNativeInstall
                 Save(BuildStatus(appId, "running", "Syncing Steam integration…"));
                 if (slsLogPosition is long position)
                 {
-                    if (!await SlsConfigReloadProbe.WaitAsync(position, ct))
-                        return Finish(BuildStatus(appId, "failed",
-                            "SLSsteam did not confirm the configuration reload."));
+                    // The notification is a useful fast acknowledgment, not an API
+                    // guarantee: SLSsteam allows users to disable notification logs.
+                    await SlsConfigReloadProbe.WaitAsync(position, ct,
+                        timeout: TimeSpan.FromSeconds(2));
                 }
                 else
                     await Task.Delay(TimeSpan.FromMilliseconds(750), ct);
