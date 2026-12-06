@@ -133,17 +133,9 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                 try
                 {
                     var installer = new LuaInstaller(steam, settings, new CacheService(), new LuaVault(steam));
-                    if (installer.ReadInstalledLua(appId) is not null)
-                    {
-                        Volatile.Write(ref entry.Current, new View(appId, "failed",
-                            "This game already has a Lua file. Use Versions or import a reviewed replacement.",
-                            prior.Sources));
-                        return;
-                    }
                     await using var installLock = await SharedDownloadLock.AcquireInstallAsync(cancellation.Token);
-                    InstallResult result = ManifestJobFactory.IsZip(staged)
-                        ? installer.InstallZip(staged, appId, source: "Steam Store", allowLuaOverwrite: false)
-                        : installer.InstallLua(staged, appId, source: "Steam Store", allowOverwrite: false);
+                    InstallResult result = ManifestImportPipeline.Import(installer, staged, appId,
+                        allowOverwrite: false, source: "Steam Store");
                     string? error = result.Error ?? (result.AnyFailed
                         ? "Some manifest files could not be installed." : null);
                     if (error is null && !result.LuaInstalled)

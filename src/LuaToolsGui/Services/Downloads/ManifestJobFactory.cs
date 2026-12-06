@@ -458,9 +458,8 @@ public class ManifestJobFactory(
     {
         try
         {
-            var result = IsZip(file.FilePath)
-                ? installer.InstallZip(file.FilePath, appId)
-                : installer.InstallLua(file.FilePath, appId);
+            var result = ManifestImportPipeline.Import(installer, file.FilePath, appId,
+                allowOverwrite: true);
 
             if (result.Error is not null) return new JobResult(false, result.Error);
             if (result.AnyFailed)
