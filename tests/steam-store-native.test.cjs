@@ -83,7 +83,7 @@ class Node {
   focus() {}
 }
 
-function fixture(url, games = [], storeAdds = [], history = []) {
+function fixture(url, games = [], storeAdds = [], history = [], oldNative = []) {
   const body = new Node('body');
   const product = new Node('div');
   body.append(product);
@@ -116,6 +116,7 @@ function fixture(url, games = [], storeAdds = [], history = []) {
       .replace('__LUATOOLS_SETTINGS_JSON__', JSON.stringify({
         HasSavedSession: false, SignInPending: false, StoreAdds: updatedAdds,
         ManifestJobs: [], BuildHistory: updatedHistory,
+        NativeAvailable: true, NativeInstalls: oldNative,
       }));
     return vm.runInContext(js, context);
   }
@@ -282,4 +283,51 @@ test('downloads panel is only about manifest operations', () => {
     node.textContent==='No active manifest sync for this game.'));
   assert.equal(findButton(root.shadow,'Clear install status'),undefined);
   assert.equal(findButton(root.shadow,'Install with LuaTools'),undefined);
+});
+
+test('old native installation failures never return to the Store panel', () => {
+  const game={AppId:105600,Name:'Terraria',LuaImported:true,
+    SteamInstallState:'Installed',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
+  const oldNative=[{AppId:105600,Phase:'failed',Busy:false,
+    Message:'Steam error: No subscription',
+    Diagnostics:'Steam result: No subscription'}];
+  const f=fixture('https://store.steampowered.com/app/105600/Terraria/',
+    [game],[],[],oldNative);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'More LuaTools options').click();
+  const downloads=children(root.shadow).find(node=>
+    node.attrs.role==='tab' && node.textContent==='Downloads');
+  downloads.click();
+  const content=children(root.shadow).map(node=>node.textContent).join(' ');
+  assert.ok(!content.includes('No subscription'));
+  assert.ok(!content.includes('Native Steam installation'));
+  assert.equal(findButton(root.shadow,'Clear install status'),undefined);
+});
+
+test('old Store import errors disappear after Lua is successfully imported', () => {
+  const before={AppId:1888660,Name:'Mini Pipes',LuaImported:false,
+    SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
+  const after={...before,LuaImported:true};
+  const previous=[{AppId:1888660,Phase:'failed',Busy:false,
+    Message:'Previous source failed',Sources:[]}];
+  const f=fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/',
+    [before],previous);
+  f.evaluate();
+  let root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Add with LuaTools').click();
+  assert.ok(children(root.shadow).some(node=>
+    node.textContent==='Previous source failed'));
+  f.context.luatoolsShowStatus('Previous source failed');
+  f.evaluate([after],previous);
+  root=f.document.getElementById('luatools-store-controls');
+  assert.ok(!children(root.shadow).some(node=>
+    node.textContent==='Previous source failed'));
+  const downloads=children(root.shadow).find(node=>
+    node.attrs.role==='tab' && node.textContent==='Downloads');
+  downloads.click();
+  assert.ok(!children(root.shadow).some(node=>
+    node.textContent==='Previous source failed'));
+  assert.ok(children(root.shadow).some(node=>
+    node.textContent==='No active manifest sync for this game.'));
 });

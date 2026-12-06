@@ -116,7 +116,7 @@
     purchase.parentElement?.insertBefore(root, purchase);
     state = {root, shadow, card, tab:'add', expanded:false, previous:'',
       message:'', replacement:null, appId, sourceName:'', lastSource:'',
-      filePending:false,filePendingSince:0};
+      filePending:false,filePendingSince:0,luaImportedBefore:game.LuaImported};
     globalThis.luatoolsStoreNative = state;
   } else {
     if (root.nextSibling !== purchase && root.parentElement !== purchase.parentElement)
@@ -130,6 +130,13 @@
     globalThis.luatoolsStoreActions ??= [];
     globalThis.luatoolsStoreActions.push({action, appId, ...extra});
   };
+  const staleAddFailure = game.LuaImported &&
+    ['failed','cancelled'].includes(add?.Phase);
+  if (state.luaImportedBefore === false && game.LuaImported) {
+    state.message = '';
+    state.pendingSource = null;
+  }
+  state.luaImportedBefore = game.LuaImported;
   let nextAction = null;
   if (globalThis.luatoolsSelectedFile) nextAction = {action:'import-file', appId};
   else if (globalThis.luatoolsStoreActions?.length) nextAction = globalThis.luatoolsStoreActions.shift();
@@ -194,7 +201,7 @@
   function renderAdd(content) {
     if (game.LuaImported) {
       element('p','note','Lua imported. Manage versions, depots and fixes with LuaTools.',content);
-      if (add?.Message) element('p','note',add.Message,content);
+      if (add?.Message && !staleAddFailure) element('p','note',add.Message,content);
       if (add?.Busy) activity(content);
     } else {
 
@@ -242,7 +249,7 @@
       }
       if (add?.Phase === 'downloading')
         button('Cancel download','cancel-import-download',controls);
-      if (add?.Message) element('p','note',add.Message,content);
+      if (add?.Message && !staleAddFailure) element('p','note',add.Message,content);
     }
 
     const manual = element('div','row',null,content);
@@ -402,7 +409,7 @@
       if (job.Pending && job.Label !== 'Cancelling') button('Cancel','cancel-manifests',actions);
       if (!job.Pending) button('Remove','remove-manifests',actions);
     } else element('p','note','No active manifest sync for this game.',content);
-    if (add) {
+    if (add && !staleAddFailure) {
       row(content,'Store import',add.Phase + (add.Progress !== null && add.Progress !== undefined
         ? ' (' + Math.round(add.Progress) + '%)' : ''));
       if (add.Message) element('p','note',add.Message,content);
