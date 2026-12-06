@@ -268,6 +268,15 @@
         button('Cancel','cancel-uninstall',choices);
       }
       if (installBusy) activity(content);
+      if (native?.Phase === 'failed' && !installBusy) {
+        const failure = element('div','feedback error',native.Message || 'Installation failed.',content);
+        failure.setAttribute('role','alert');
+        if (native.Diagnostics) {
+          const details = element('details','',null,content);
+          element('summary','debug-toggle','Technical diagnostics',details);
+          element('pre','diagnostics',native.Diagnostics,details);
+        }
+      }
       if (native && !installBusy) button('Clear install status',
         'clear-native-status',controls,'subtle');
       if (access?.Message) element('p','note',access.Message,content);
