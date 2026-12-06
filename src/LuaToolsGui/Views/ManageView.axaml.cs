@@ -26,7 +26,8 @@ public partial class ManageView : UserControl
     /// have been laid out (the ScrollViewer exists once the control is templated).</summary>
     private void ScrollGridToTop() => UiThread.Post(() =>
     {
-        if (FindDescendant<ScrollViewer>(TileScroller) is { } sv) sv.ScrollToHome();
+        TileScrollerViewport.CancelMotion();
+        TileScrollerViewport.ScrollToHome();
     });
 
     private static T? FindDescendant<T>(Visual root) where T : Visual
