@@ -327,6 +327,9 @@ test('install spinner starts immediately and stays until backend resolves', () =
     UpdatedUtc:new Date(Date.now()+1000).toISOString()};
   f.evaluate([game],[],[],[],true,[settled]);
   assert.ok(findButton(root.shadow,'Install with LuaTools'));
+  assert.equal(children(root.shadow).some(node=>node.textContent===settled.Message),false);
+  assert.ok(findButton(root.shadow,'Install failed'));
+  findButton(root.shadow,'Install failed').click();
   assert.ok(children(root.shadow).some(node=>node.textContent===settled.Message));
   assert.equal(children(root.shadow).some(node=>node.className==='working'),false);
 });
@@ -365,10 +368,25 @@ test('collapsed Store shows final native status instead of the stale click ackno
     UpdatedUtc:new Date().toISOString(),Message:'No Steam download detected.' };
   f.evaluate([game],[],[],[],true,[native]);
   const texts = children(root.shadow).map(node => node.textContent);
-  assert.ok(texts.includes(native.Message));
+  assert.equal(texts.includes(native.Message), false);
   assert.ok(!texts.includes('LuaTools is preparing the SLSsteam install. See Downloads for progress.'));
   assert.ok(findButton(root.shadow,'Installation details'));
   findButton(root.shadow,'Installation details').click();
+  assert.ok(children(root.shadow).some(node=>node.textContent===native.Message));
+});
+
+test('failed Steam install is quiet on purchase page but visible under details', () => {
+  const game={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'NotStarted',
+    Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
+  const native={AppId:105600,Phase:'failed',Busy:false,UpdatedUtc:new Date().toISOString(),
+    Message:'Steam rejected the install: No subscription'};
+  const f=fixture('https://store.steampowered.com/app/105600/Terraria/',
+    [game],[],[],[],true,[native]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  assert.equal(children(root.shadow).some(node=>node.textContent===native.Message),false);
+  assert.ok(findButton(root.shadow,'Install failed'));
+  findButton(root.shadow,'Install failed').click();
   assert.ok(children(root.shadow).some(node=>node.textContent===native.Message));
 });
 
@@ -383,7 +401,7 @@ test('native install in progress is visible and its action cannot be pressed twi
   const control = findButton(root.shadow,'Installing…');
   assert.ok(control);
   assert.equal(control.disabled,true);
-  assert.ok(findButton(root.shadow,'Installation progress'));
+  assert.ok(findButton(root.shadow,'Installing…'));
   assert.ok(children(root.shadow).some(node=>node.className==='working'));
 });
 
