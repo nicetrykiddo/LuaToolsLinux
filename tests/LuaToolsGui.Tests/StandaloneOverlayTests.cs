@@ -8,14 +8,14 @@ namespace LuaToolsGui.Tests;
 public sealed class StandaloneOverlayTests
 {
     [Theory]
-    [InlineData("--type=renderer\\0--remote-debugging-port=43111\\0", 43111)]
-    [InlineData("--remote-debugging-port=8080\\0", 8080)]
+    [InlineData("--type=renderer\0--remote-debugging-port=43111\0", 43111)]
+    [InlineData("--remote-debugging-port=8080\0", 8080)]
     public void DiscoversOnlyExplicitSteamWebhelperDebugPort(string raw, int expected)
     {
         var ports = StandaloneOverlay.ParseCdpPorts(raw);
         Assert.Contains(expected, ports);
-        Assert.Empty(StandaloneOverlay.ParseCdpPorts("--not-a-browser=43111\\0"));
-        Assert.Empty(StandaloneOverlay.ParseCdpPorts("--remote-debugging-port=80\\0"));
+        Assert.Empty(StandaloneOverlay.ParseCdpPorts("--not-a-browser=43111\0"));
+        Assert.Empty(StandaloneOverlay.ParseCdpPorts("--remote-debugging-port=80\0"));
     }
 
     [Fact]
