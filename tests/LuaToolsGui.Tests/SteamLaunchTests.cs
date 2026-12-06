@@ -12,7 +12,7 @@ public sealed class SteamLaunchTests
             "/home/test/.local/bin/stm", "/home/test/.local/share/SLSsteam/path/steam");
 
         Assert.Equal("/home/test/.local/bin/stm", info.FileName);
-        Assert.Equal(new[] { "launch" }, info.ArgumentList);
+        Assert.Equal(new[] { "launch", "-cef-enable-debugging" }, info.ArgumentList);
         Assert.False(info.UseShellExecute);
         Assert.True(info.CreateNoWindow);
     }
@@ -27,6 +27,6 @@ public sealed class SteamLaunchTests
         var info = SteamService.BuildNativeLauncher(missing, sls);
 
         Assert.Equal(sls, info.FileName);
-        Assert.Empty(info.ArgumentList);
+        Assert.Equal(new[] { "-cef-enable-debugging" }, info.ArgumentList);
     }
 }
