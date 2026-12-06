@@ -8,7 +8,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace LuaToolsGui.Services;
 
-/// <summary>Steam Store overlay host. Runs without Avalonia or the desktop app's HTTP backend.</summary>
 internal static class StandaloneOverlay
 {
     private const string StoreOrigin = "https://store.steampowered.com";
@@ -32,7 +31,6 @@ internal static class StandaloneOverlay
             depot.LuaState == "Pinned" && depot.CacheState == "Valid");
     }
 
-    /// <summary>Read the local Steam and LuaTools state without starting the desktop app.</summary>
     internal static GameState[] ReadGames(SteamService steam, SteamLibraryService library, LuaVault? vault = null)
     {
         var installed = library.EnumerateTracked()
@@ -147,8 +145,6 @@ internal static class StandaloneOverlay
 
     internal static async Task RunAsync()
     {
-        // Desktop autostart and a terminal launch can belong to different OS sessions.
-        // Both connect to the same Steam client, so share one mutex across sessions.
         using var single = new Mutex(initiallyOwned: false, @"Global\LuaToolsGui.StandaloneOverlay", out bool isFirst);
         if (!isFirst || OverlayAutoStart.IsDisabled()) return;
         string scriptPath = Path.Combine(AppContext.BaseDirectory, "Assets", "store-native.js");
@@ -161,15 +157,12 @@ internal static class StandaloneOverlay
         var settings = new SettingsService();
         AppHttp.ModeProvider = () => settings.DnsMode;
         var steam = new SteamService(settings, new LinuxPlatformService());
-        // First login configures Steam automatically. The desktop app is never needed for setup.
         try { OverlaySetup.EnsureBrowserMarker(steam); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         { Console.Error.WriteLine("Steam browser setup: " + ex.Message); }
         var library = new SteamLibraryService(steam);
         var vault = new LuaVault(steam);
         using var stop = new CancellationTokenSource();
-        // SIGTERM is the documented shutdown path when an updated service replaces
-        // an earlier process. Cancel work and close CDP sockets before releasing the mutex.
         using var termination = OperatingSystem.IsLinux()
             ? PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
             {
@@ -229,8 +222,8 @@ internal static class StandaloneOverlay
                                 StoreAdds = storeAdds.Snapshot(),
                                 BuildHistory = buildHistory.Snapshot(),
                                 SteamAccess = steamAccess.Snapshot(),
-                                StmAvailable = StmNativeInstall.IsAvailable,
-                                NativeInstalls = StmNativeInstall.Snapshot(),
+                                NativeAvailable = SlsNativeInstall.IsAvailable,
+                                NativeInstalls = SlsNativeInstall.Snapshot(),
                             }),
                             StringComparison.Ordinal)
                             .Replace("__LUATOOLS_GAMES_JSON__", JsonSerializer.Serialize(games),
@@ -275,7 +268,7 @@ internal static class StandaloneOverlay
                             {
                                 var selected = games.FirstOrDefault(game => game.AppId == clearNative.AppId);
                                 bool cleared = selected is not null &&
-                                    StmNativeInstall.ClearStatus(clearNative.AppId);
+                                    SlsNativeInstall.ClearStatus(clearNative.AppId);
                                 await connection.ShowStatusAsync(cleared
                                     ? "Previous native install status cleared."
                                     : "Could not clear install status while an install is active.", stop.Token);
@@ -285,9 +278,9 @@ internal static class StandaloneOverlay
                             {
                                 var selected = games.FirstOrDefault(game => game.AppId == native.AppId);
                                 string message = selected is { LuaImported: true } &&
-                                    StmNativeInstall.Start(native.AppId, steam, stop.Token)
-                                    ? "STM is preparing the native Steam download. See Downloads for status."
-                                    : "STM is unavailable, already running, or no imported Lua exists for this game.";
+                                    SlsNativeInstall.Start(native.AppId, steam, stop.Token)
+                                    ? "LuaTools is preparing the SLSsteam install. See Downloads for progress."
+                                    : "An install is already running or no imported Lua exists for this game.";
                                 await connection.ShowStatusAsync(message, stop.Token);
                                 continue;
                             }
@@ -375,6 +368,26 @@ internal static class StandaloneOverlay
                                 await connection.ShowStatusAsync(status, stop.Token);
                                 continue;
                             }
+                            if (action is { Action: "uninstall" } uninstall)
+                            {
+                                var selected = games.FirstOrDefault(game => game.AppId == uninstall.AppId);
+                                if (selected is null || selected.SteamInstallState is not
+                                    ("Installed" or "Incomplete" or "Downloading" or "Staging"))
+                                    continue;
+                                try
+                                {
+                                    string result = SlsNativeInstall.RequestUninstall(uninstall.AppId);
+                                    await connection.ShowStatusAsync(result, stop.Token);
+                                }
+                                catch (IOException)
+                                {
+                                    await OpenGameActionAsync($"steam://uninstall/{uninstall.AppId}", stop.Token);
+                                    await connection.ShowStatusAsync(
+                                        "SLSsteam API was unavailable. Opened Steam's uninstall confirmation instead.",
+                                        stop.Token);
+                                }
+                                continue;
+                            }
                             string? steamUri = action is { Action: "open-downloads" } ? "steam://open/downloads" : null;
                             if (steamUri is null && (action is not { } request ||
                                 !TryGetGameActionUri(request.Action, request.AppId, games, out steamUri)))
@@ -437,9 +450,6 @@ internal static class StandaloneOverlay
         var ports = new List<int>();
         if (File.Exists(path) && int.TryParse(File.ReadLines(path).FirstOrDefault(), out int preferred) &&
             preferred is >= 1024 and <= 65535) ports.Add(preferred);
-        // Steam/third-party launchers may choose a nondefault Chromium port.
-        // Discover ONLY ports explicitly advertised by running steamwebhelper
-        // processes, rather than scanning arbitrary localhost listeners.
         if (OperatingSystem.IsLinux())
         {
             Process[] helpers;
@@ -681,7 +691,6 @@ internal static class StandaloneOverlay
             if (_frameId != id)
             {
                 PendingReplacement = null;
-                // Retain the context between polls so trusted clicks survive until the next update.
                 var world = await SendAsync(_socket, ++_requestId, "Page.createIsolatedWorld",
                     new { frameId = id, worldName = "luatools-standalone" }, timeout.Token);
                 _contextId = world.GetProperty("executionContextId").GetInt32();
