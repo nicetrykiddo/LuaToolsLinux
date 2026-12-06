@@ -47,7 +47,22 @@
       [hidden]{display:none!important}
       button,select,input{font:inherit}
       button{cursor:pointer}
-      button:disabled{opacity:.55;cursor:default}
+      button:disabled{opacity:.7;cursor:default}
+      .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;
+        transition:transform .13s ease,box-shadow .2s ease,filter .2s ease}
+      .btn:hover:not(:disabled){box-shadow:0 2px 10px #0005}
+      .btn:active:not(:disabled){transform:scale(.965);filter:brightness(1.12)}
+      .btn.loading{cursor:progress;box-shadow:inset 0 0 0 1px #ffffff22;opacity:1}
+      .spinner{display:inline-block;width:13px;height:13px;flex:none;border:2px solid #ffffff55;
+        border-top-color:#fff;border-radius:50%;animation:lt-spin .75s linear infinite}
+      .working{height:3px;margin:9px 0 5px;border-radius:3px;overflow:hidden;background:#142838}
+      .working::before{content:'';display:block;width:36%;height:100%;
+        background:linear-gradient(90deg,transparent,#66c0f4,transparent);
+        animation:lt-slide 1.4s ease-in-out infinite}
+      @keyframes lt-spin{to{transform:rotate(360deg)}}
+      @keyframes lt-slide{from{transform:translateX(-110%)}to{transform:translateX(390%)}}
+      @media(prefers-reduced-motion:reduce){.spinner,.working::before{animation:none}
+        .btn{transition:none}}
       :where(button,select,input,summary):focus-visible{outline:2px solid #66c0f4;outline-offset:2px}
       .card{background:linear-gradient(100deg,#233b4c,#142331);
         border:1px solid #324b5d;box-shadow:0 2px 6px #0004;padding:9px 14px}
@@ -96,12 +111,26 @@
     shadow.append(styles, card);
     purchase.parentElement?.insertBefore(root, purchase);
     state = {root, shadow, card, tab:'add', expanded:false, previous:'',
-      message:'', replacement:null, appId, sourceName:'', lastSource:''};
+      message:'', replacement:null, appId, sourceName:'', lastSource:'',
+      nativePending:null};
     globalThis.luatoolsStoreNative = state;
   } else {
     if (root.nextSibling !== purchase && root.parentElement !== purchase.parentElement)
       purchase.parentElement?.insertBefore(root, purchase);
   }
+  if (state.nativePending) {
+    const pending = state.nativePending;
+    const updated = Date.parse(native?.UpdatedUtc ?? '') || 0;
+    if (native?.Busy && updated >= pending.since - 1500) pending.acknowledged = true;
+    if (native && !native.Busy && updated >= pending.since - 1500 &&
+        native.UpdatedUtc !== pending.previous)
+      state.nativePending = null;
+    else if (!pending.acknowledged && Date.now() - pending.since > 20000) {
+      state.nativePending = null;
+      state.message = 'Install request timed out.';
+    }
+  }
+  const installBusy = Boolean(state.nativePending || native?.Busy);
   const enqueue = (action, extra = {}) => {
     globalThis.luatoolsStoreActions ??= [];
     globalThis.luatoolsStoreActions.push({action, appId, ...extra});
@@ -127,6 +156,24 @@
     });
     return item;
   }
+  function workingButton(label, action, parent, variant, busy) {
+    const item = button(label,action,parent,variant);
+    if (busy) {
+      item.disabled = true;
+      item.classList.add('loading');
+      item.setAttribute('aria-busy','true');
+      const spinner = element('span','spinner',null,null);
+      spinner.setAttribute('aria-hidden','true');
+      item.prepend(spinner);
+    }
+    return item;
+  }
+  function activity(parent) {
+    const track = element('div','working',null,parent);
+    track.setAttribute('role','progressbar');
+    track.setAttribute('aria-label','Installation in progress');
+    return track;
+  }
   const actionHandlers = {
     'check-steam-license':() => {
       enqueue('check-steam-license');
@@ -137,8 +184,10 @@
     'open-downloads':() => enqueue('open-downloads'),
     'install':() => enqueue('install'),
     'native-install':() => {
+      if (state.nativePending || native?.Busy) return;
+      state.nativePending = {since:Date.now(),previous:native?.UpdatedUtc ?? null,acknowledged:false};
+      state.message = '';
       enqueue('native-install');
-      state.message = 'Preparing LuaTools installation…';
       render(true);
     },
     'clear-native-status':() => {
@@ -183,15 +232,15 @@
         button('Open Steam Library','library',controls,'primary');
       else {
         if (nativeAvailable) {
-          button(native?.Busy ? 'Preparing installation…' : 'Install with LuaTools',
-            'native-install',controls,'primary').disabled = Boolean(native?.Busy);
+          workingButton(installBusy ? 'Installing…' : 'Install with LuaTools',
+            'native-install',controls,'primary',installBusy);
           button('Steam install dialog','install',controls,'subtle');
         } else {
           button('Steam install dialog','install',controls,'primary');
           element('p','note','SLSsteam configuration is missing. Native installation requires SLSsteam.',content);
         }
-        button(access?.Phase === 'checking' ? 'Checking Steam status…' : 'Check Steam status',
-          'check-steam-license',controls,'subtle').disabled = access?.Phase === 'checking';
+        workingButton(access?.Phase === 'checking' ? 'Checking…' : 'Check Steam status',
+          'check-steam-license',controls,'subtle',access?.Phase === 'checking');
       }
       if (['Installed','Incomplete','Downloading','Staging'].includes(game.SteamInstallState))
         button('Uninstall game','request-uninstall',controls,'subtle');
@@ -204,19 +253,19 @@
         button('Confirm uninstall','confirm-uninstall',choices,'primary');
         button('Cancel','cancel-uninstall',choices);
       }
-      if (native?.Message) element('p','note',native.Message,content);
-      if (native && !native.Busy) button('Clear install status',
+      if (installBusy) activity(content);
+      else if (native?.Message) element('p','note',native.Message,content);
+      if (native && !installBusy) button('Clear install status',
         'clear-native-status',controls,'subtle');
-      if (access?.Message)
-        element('p','note',access.Message + ' This status is informational and may differ from custom Steam integrations.',content);
+      if (access?.Message) element('p','note',access.Message,content);
       if (add?.Message) element('p','note',add.Message,content);
-      if (add?.Busy) element('p','note','The import is still finishing. You can check Downloads.',content);
+      if (add?.Busy) activity(content);
 
     } else {
-      element('p','', 'Get the game manifest from a source and import it into LuaTools.',content);
+
       const controls = element('div','buttons',null,content);
-      button(add?.Phase === 'checking' ? 'Checking sources…' : 'Find available sources',
-        'lookup-sources',controls,'primary').disabled = add?.Busy ?? false;
+      workingButton(add?.Busy ? 'Working…' : 'Find available sources',
+        'lookup-sources',controls,'primary',Boolean(add?.Busy));
       if (add?.Sources?.length) {
         const sourceList = element('div','list',null,content);
         for (const source of add.Sources) {
@@ -457,12 +506,10 @@
     state.message = '';
   if (access && access.Phase !== 'checking' && state.message === 'Checking Steam account access…')
     state.message = '';
-  if (state.message === 'Preparing LuaTools installation…' ||
-      state.message === 'LuaTools is preparing the SLSsteam install. See Downloads for progress.' ||
-      (!native && (state.message === 'Clearing old install status…' ||
-        state.message === 'Previous native install status cleared.')))
+  if (!native && (state.message === 'Clearing old install status…' ||
+      state.message === 'Previous native install status cleared.'))
     state.message = '';
-  const snapshot = JSON.stringify({game,add,job,history,access,native,nativeAvailable,settings:{
+  const snapshot = JSON.stringify({game,add,job,history,access,native,installBusy,nativeAvailable,settings:{
     HasSavedSession:settings.HasSavedSession,SignInPending:settings.SignInPending,
   }});
   function render(force = false) {
@@ -494,8 +541,8 @@
       } else {
         if (game.SteamInstallState === 'NotStarted') {
           if (nativeAvailable)
-            button(native?.Busy ? 'Preparing installation…' : 'Install with LuaTools',
-              'native-install',quick,'primary').disabled = Boolean(native?.Busy);
+            workingButton(installBusy ? 'Installing…' : 'Install with LuaTools',
+              'native-install',quick,'primary',installBusy);
           else
             button('Steam install dialog','install',quick,'primary');
         }
@@ -521,7 +568,8 @@
           render(true);
         };
       }
-      const visibleStatus = native?.Message || state.message;
+      if (installBusy) activity(card);
+      const visibleStatus = installBusy ? '' : (native?.Message || state.message);
       const note = element('div','feedback',visibleStatus,card);
       note.hidden = !visibleStatus;
       note.setAttribute('role','status');
@@ -561,6 +609,8 @@
   globalThis.luatoolsShowStatus = message => {
     if (globalThis.luatoolsStoreNative?.root !== root) return;
     state.message = message ?? '';
+    if (state.nativePending && /already running|no imported Lua|could not|failed/i.test(state.message))
+      state.nativePending = null;
     const status = state.card.querySelector('.feedback');
     if (status) {status.textContent = state.message;status.hidden = !state.message;}
   };
