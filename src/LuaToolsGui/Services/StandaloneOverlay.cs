@@ -379,9 +379,20 @@ internal static class StandaloneOverlay
                             if (steamUri is null && (action is not { } request ||
                                 !TryGetGameActionUri(request.Action, request.AppId, games, out steamUri)))
                                 continue;
-                            try { await OpenGameActionAsync(steamUri!, stop.Token); }
+                            try
+                            {
+                                await OpenGameActionAsync(steamUri!, stop.Token);
+                                if (action?.Action == "uninstall")
+                                    await connection.ShowStatusAsync(NativeSteamOperations.UninstallNote, stop.Token);
+                                else if (action?.Action == "install")
+                                    await connection.ShowStatusAsync(NativeSteamOperations.InstallNote, stop.Token);
+                            }
                             catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
-                            catch (Exception ex) { Console.Error.WriteLine("Steam action: " + ex.Message); }
+                            catch (Exception ex)
+                            {
+                                Console.Error.WriteLine("Steam action: " + ex.Message);
+                                await connection.ShowStatusAsync("Steam did not accept that request: " + ex.Message, stop.Token);
+                            }
                         }
                     }
                     foreach (var uri in connections.Keys.Where(uri => !current.Contains(uri)).ToArray())
@@ -615,10 +626,14 @@ internal static class StandaloneOverlay
         if (game is null) return false;
         uri = action switch
         {
-            "library" => $"steam://nav/games/details/{id}",
+            "library" => NativeSteamOperations.Url(NativeSteamOperations.Operation.OpenLibrary, id),
             "fixes" => $"luatools://fix/{id}",
             "play" when game.SteamInstallState == "Installed" => $"steam://rungameid/{id}",
-            "install" when game.SteamInstallState == "NotStarted" => $"steam://install/{id}",
+            "install" when game.SteamInstallState == "NotStarted" =>
+                NativeSteamOperations.Url(NativeSteamOperations.Operation.Install, id),
+            "uninstall" when game.SteamInstallState is "Installed" or "Incomplete" or
+                "Downloading" or "Staging" =>
+                NativeSteamOperations.Url(NativeSteamOperations.Operation.Uninstall, id),
             _ => null,
         };
         return uri is not null;
