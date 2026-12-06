@@ -8,14 +8,12 @@
     xmlns:local="clr-namespace:LuaToolsGui">
 
     <UserControl.Resources>
-        <!-- Filter/sort ComboBox item display: shows the localized label while the bound value stays the
-             English key (so ManageViewModel's switch/equality logic is untouched). -->
+        
         <DataTemplate x:Key="FilterOptionTemplate">
             <TextBlock Text="{Binding Converter={StaticResource FilterOptionDisplay}}" />
         </DataTemplate>
 
-        <!-- The depot/DLC breakdown (RowButtonStyle + DepotRowTemplate) moved to BuildsView, which shows
-             it per build along with each depot's manifest pin. -->
+        
     </UserControl.Resources>
 
     <Grid x:Name="Root" Margin="8,16,16,8">
@@ -27,7 +25,7 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Header -->
+        
         <Grid Grid.Row="0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
@@ -43,7 +41,7 @@
                 Content="{x:Static res:Strings.Manage_Refresh}" />
         </Grid>
 
-        <!-- Search + Filters toggle -->
+        
         <Grid Grid.Row="1" Margin="0,14,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
@@ -59,7 +57,7 @@
                 Content="{x:Static res:Strings.Manage_Filters}" />
         </Grid>
 
-        <!-- Collapsible filter panel -->
+        
         <Border
             Grid.Row="2"
             Margin="0,10,0,0"
@@ -70,7 +68,7 @@
             CornerRadius="8"
             IsVisible="{Binding IsFilterPanelOpen, Converter={StaticResource BoolToVis}}">
             <StackPanel>
-                <!-- Dropdown row (left) + Clear button (right) -->
+                
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -104,7 +102,7 @@
                         </StackPanel>
                     </WrapPanel>
 
-                    <!-- Clear filters: right-aligned, vertically centered in the row. -->
+                    
                     <Button
                         Grid.Column="1"
                         Margin="12,0,0,0"
@@ -115,7 +113,7 @@
                         IsVisible="{Binding HasActiveFilters, Converter={StaticResource BoolToVis}}" />
                 </Grid>
 
-                <!-- "Still fetching details" notice -->
+                
                 <StackPanel
                     VerticalAlignment="Center"
                     Orientation="Horizontal"
@@ -134,7 +132,7 @@
             </StackPanel>
         </Border>
 
-        <!-- Tile grid (replaces WPF VirtualizingItemsControl with standard Avalonia ItemsControl) -->
+        
         <ItemsControl
             x:Name="TileScroller"
             Grid.Row="3"
@@ -143,8 +141,7 @@
             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
             ScrollViewer.VerticalScrollBarVisibility="Auto"
             IsVisible="{Binding ShowItems, Converter={StaticResource BoolToVis}}">
-            <!-- TODO(port): WPF VirtualizingPanel.CacheLengthUnit/Page/ScrollUnit/VirtualizationMode not
-                 ported; Avalonia ItemsControl virtualizes by default when inside a ScrollViewer. -->
+            
             <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
                     <WrapPanel Orientation="Horizontal" />
@@ -211,12 +208,12 @@
                                     Header="{x:Static res:Strings.Manage_DeleteThisLua}" />
                             </ContextMenu>
                         </Border.ContextMenu>
-                        <!-- Tag carries the page VM so the ContextMenu (outside the visual tree) can reach its commands. -->
+                        
                         <Border.Tag>
                             <Binding ElementName="Root" Path="DataContext" />
                         </Border.Tag>
                         <StackPanel>
-                            <!-- Cover (with a hover delete button) -->
+                            
                             <Border
                                 Height="116"
                                 Background="#11FFFFFF"
@@ -224,12 +221,10 @@
                                 ClipToBounds="True">
                                 <Grid>
                                     <Image Source="{Binding Cover}" Stretch="UniformToFill" />
-                                    <!-- TODO(port): Original used DataTrigger on IsMouseOver/IsSelected to show/hide
-                                         selection toggle and delete buttons (Opacity 0→1). WPF DataTrigger removed;
-                                         buttons are always hidden. Add class-based hover/selection styles if needed. -->
+                                    
                                 </Grid>
                             </Border>
-                            <!-- Info -->
+                            
                             <StackPanel Margin="12,10,12,12">
                                 <TextBlock
                                     Height="36"
@@ -256,7 +251,7 @@
             </ItemsControl.ItemTemplate>
         </ItemsControl>
 
-        <!-- Loading state (first run downloads the Steam app list) -->
+        
         <StackPanel
             Grid.Row="3"
             Margin="0,40,0,0"
@@ -275,7 +270,7 @@
                 Text="{x:Static res:Strings.Manage_LoadingGames}" />
         </StackPanel>
 
-        <!-- Empty state -->
+        
         <StackPanel
             Grid.Row="3"
             Margin="0,40,0,0"
@@ -297,8 +292,8 @@
                 TextWrapping="Wrap" />
         </StackPanel>
 
-        <!-- Selection action bar: floats at the bottom while one or more tiles are selected -->
-        <!-- TODO(port): WPF DropShadowEffect not ported; use BoxShadow or drop shadow if visual depth needed. -->
+        
+        
         <Border
             Grid.Row="3"
             Margin="0,0,0,16"
@@ -329,14 +324,13 @@
             </StackPanel>
         </Border>
 
-        <!-- Pager bar: page numbers centered across the full width (so they sit under the grid's middle),
-             with results-per-page overlaid at the right. Shown once tiles are present. -->
+        
         <Grid
             Grid.Row="4"
             Margin="0,12,0,2"
             IsVisible="{Binding ShowItems, Converter={StaticResource BoolToVis}}">
 
-            <!-- Centered group: prev | page numbers (fixed-width zone) | next -->
+            
             <Grid
                 HorizontalAlignment="Center"
                 IsVisible="{Binding ShowPager, Converter={StaticResource BoolToVis}}">
@@ -386,7 +380,7 @@
                     IsEnabled="{Binding CanGoNext}" />
             </Grid>
 
-            <!-- Right: results-per-page (overlaid at the right edge, doesn't shift the centered pager) -->
+            
             <StackPanel
                 HorizontalAlignment="Right"
                 VerticalAlignment="Center"
@@ -405,14 +399,14 @@
             </StackPanel>
         </Grid>
 
-        <!-- Detail flyout: dim scrim + slide-in panel from the right -->
+        
         <Grid
             Grid.Row="0"
             Grid.RowSpan="5"
             Margin="-8,-16,-16,-8"
             Background="#80000000"
             IsVisible="{Binding IsDetailOpen, Converter={StaticResource BoolToVis}}">
-            <!-- Click the scrim to dismiss -->
+            
             <Border Background="Transparent" PointerPressed="Scrim_PointerPressed" />
             <Border
                 Width="380"
@@ -428,13 +422,13 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <!-- Close -->
+                    
                     <Button
                         Grid.Row="0"
                         HorizontalAlignment="Right"
                         Command="{Binding DataContext.CloseDetailCommand, ElementName=Root}" />
 
-                    <!-- Cover + title -->
+                    
                     <StackPanel Grid.Row="1" Margin="0,4,0,0">
                         <Border
                             Height="170"
@@ -478,7 +472,7 @@
                             Text="{Binding AddedReleaseLabel}" />
                     </StackPanel>
 
-                    <!-- Game info, straight from the cached appdetails blob (no network). -->
+                    
                     <ScrollViewer
                         Grid.Row="2"
                         Margin="0,14,0,0"
@@ -486,10 +480,7 @@
                         <StackPanel
                             Margin="0,0,6,0"
                             DataContext="{Binding DataContext.Overview, ElementName=Root}">
-                            <!-- TODO(port): Original visibility gated by MultiBinding MinHeightToVis with
-                                 ConverterParameter="100" + ActualHeight of ancestor ScrollViewer. Kept
-                                 MinHeightToVis binding below but ConverterParameter is not supported by
-                                 Avalonia's MultiBinding; set a default or drop. -->
+                            
                             <StackPanel.IsVisible>
                                 <MultiBinding Converter="{StaticResource MinHeightToVis}">
                                     <Binding Path="HasAnything" />
@@ -510,8 +501,7 @@
                                 TextWrapping="Wrap"
                                 IsVisible="{Binding HasDescription, Converter={StaticResource BoolToVis}}" />
 
-                            <!-- Developer / publisher. The publisher line only renders when it's a
-                                 different studio (identical for ~40% of apps). -->
+                            
                             <Grid Margin="0,12,0,0" IsVisible="{Binding HasDeveloper, Converter={StaticResource BoolToVis}}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="72" />
@@ -545,7 +535,7 @@
                                     TextWrapping="Wrap" />
                             </Grid>
 
-                            <!-- Genre pills -->
+                            
                             <ItemsControl
                                 Margin="0,12,0,0"
                                 ItemsSource="{Binding Genres}"
@@ -574,7 +564,7 @@
                         </StackPanel>
                     </ScrollViewer>
 
-                    <!-- Actions -->
+                    
                     <StackPanel Grid.Row="3" Margin="0,16,0,0">
                         <TextBlock
                             Margin="0,0,0,8"
@@ -583,7 +573,7 @@
                             Foreground="#d1d5db"
                             Text="{x:Static res:Strings.Manage_ActionsHeader}" />
 
-                        <!-- Steamless progress (only while running) -->
+                        
                         <ProgressBar
                             Height="3"
                             Margin="0,0,0,8"
