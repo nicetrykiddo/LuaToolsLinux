@@ -160,6 +160,10 @@ public class SteamService(SettingsService settings, IPlatformService platform)
             CreateNoWindow = true,
         };
         if (configured) start.ArgumentList.Add("launch");
+        // The in-Steam Store panel needs Steam's Chromium DevTools endpoint.
+        // A .cef-enable-remote-debugging marker is not reliable with every
+        // Steam launcher, so pass the supported flag explicitly as well.
+        start.ArgumentList.Add("-cef-enable-debugging");
         return start;
     }
 
