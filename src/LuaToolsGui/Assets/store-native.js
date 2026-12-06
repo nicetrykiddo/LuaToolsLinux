@@ -154,6 +154,15 @@
       render(true);
     },
     'play':() => enqueue('play'),
+    'request-uninstall':() => { state.pendingUninstall = true; render(true); },
+    'cancel-uninstall':() => { state.pendingUninstall = false; render(true); },
+    'confirm-uninstall':() => {
+      if (!state.pendingUninstall) return;
+      state.pendingUninstall = false;
+      enqueue('uninstall');
+      state.message = 'Opening Steam uninstall confirmation. No files have been removed by LuaTools.';
+      render(true);
+    },
     'library':() => enqueue('library'),
     'fetch-manifests':() => enqueue('fetch-manifests'),
     'cancel-import-download':() => enqueue('cancel-import-download'),
@@ -188,6 +197,18 @@
         } else button('Install in Steam','install',controls,'primary');
         button(access?.Phase === 'checking' ? 'Checking Steam status…' : 'Check Steam status',
           'check-steam-license',controls,'subtle').disabled = access?.Phase === 'checking';
+      }
+      if (['Installed','Incomplete','Downloading','Staging'].includes(game.SteamInstallState))
+        button('Uninstall game','request-uninstall',controls,'subtle');
+      if (state.pendingUninstall) {
+        const confirmation = element('div','confirm',null,content);
+        element('h3','','Confirm Steam uninstall',confirmation);
+        element('p','',
+          'Open Steam\'s uninstall confirmation for ' + game.Name +
+          '? Steam will ask you to confirm removal. Imported Lua is kept.',confirmation);
+        const choices = element('div','buttons',null,confirmation);
+        button('Open Steam uninstall','confirm-uninstall',choices,'primary');
+        button('Cancel','cancel-uninstall',choices);
       }
       if (native?.Message) element('p','note',native.Message,content);
       if (native && !native.Busy) button('Clear install status',
