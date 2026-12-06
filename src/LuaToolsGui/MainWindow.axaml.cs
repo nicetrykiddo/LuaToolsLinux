@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using LuaToolsGui.Controls;
 using LuaToolsGui.Services;
 using LuaToolsGui.Services.Downloads;
 using LuaToolsGui.ViewModels;
@@ -28,6 +29,7 @@ public partial class MainWindow : Window
         _services = services;
         DataContext = viewModel;
         InitializeComponent();
+        Classes.Set("motionOn", DesktopMotion.Enabled);
         this.FindControl<OnboardingView>("OnboardingOverlay")!.DataContext = viewModel.Onboarding;
         WireNavigation();
         _services.GetRequiredService<ToastService>().Attach(PresentToast);
@@ -246,7 +248,9 @@ public partial class MainWindow : Window
             toast.OnAction?.Invoke();
         };
         button.Click += _toastClick;
-        this.FindControl<Border>("ToastHost")!.IsVisible = true;
+        var toastHost = this.FindControl<Border>("ToastHost")!;
+        toastHost.IsVisible = true;
+        DesktopMotion.Play(toastHost, 210, 10);
         _toastTimer.Stop();
         if (toast.OnAction is null) _toastTimer.Start();
     }
@@ -256,7 +260,9 @@ public partial class MainWindow : Window
         var host = this.FindControl<ContentControl>("PageHost");
         if (host is null) return;
         var page = _services?.GetService(pageType) ?? (Control)Activator.CreateInstance(pageType)!;
+        bool changedPage = !ReferenceEquals(host.Content, page);
         host.Content = page;
+        if (changedPage) DesktopMotion.Play(host, 190, 6);
         foreach (var (name, type) in new (string, Type)[]
         {
             ("NavHome", typeof(HomeView)), ("NavAdd", typeof(DownloadView)),
