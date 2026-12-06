@@ -30,7 +30,7 @@ internal static class SaveBackupTool
         title = ValidateTitle(title);
         var args = new List<string> { "backup", preview ? "--preview" : "--gui",
             cloud && !preview ? "--cloud-sync" : "--no-cloud-sync" };
-        if (!preview) args.AddRange(["--ask-downgrade", "--full-limit", "5"]);
+        if (!preview) args.Add("--ask-downgrade");
         args.Add("--");
         args.Add(title);
         return args.ToArray();
@@ -63,7 +63,7 @@ internal static class SaveBackupTool
             await p.WaitForExitAsync();
             throw;
         }
-        var output = (await stdout + "\n" + await stderr).Trim();
+        var output = ((await stdout) + "\n" + (await stderr)).Trim();
         return new Result(p.ExitCode, output);
     }
 
