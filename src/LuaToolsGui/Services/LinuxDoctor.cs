@@ -33,10 +33,13 @@ internal static class LinuxDoctor
         output.WriteLine($"Steam browser debugging: {(browserPort is { } port ? $"reachable on port {port}" : "unavailable")}");
         output.WriteLine($"Steam browser marker: {(steam is not null && File.Exists(Path.Combine(steam, OverlaySetup.BrowserMarker)) ? "present" : "missing")}");
         output.WriteLine($"Overlay autostart: {(OverlayAutoStart.IsEnabled() ? "enabled" : "disabled or not installed")}");
+        output.WriteLine($"Steam session watcher: {(OverlayAutoStart.IsWatchActive() ? "active" : "inactive")}");
         bool overlayRunning = OverlayAutoStart.IsRunning();
         output.WriteLine($"Overlay service: {(overlayRunning ? "running" : "not running")}");
-        if (!overlayRunning && OverlayAutoStart.IsEnabled())
+        if (!overlayRunning && OverlayAutoStart.IsEnabled() && platform.IsSteamRunning())
             output.WriteLine("Overlay repair: luatools-linux --setup-overlay");
+        if (!overlayRunning && !platform.IsSteamRunning())
+            output.WriteLine("Overlay is idle while Steam is closed.");
         output.WriteLine($"Steam Lua directory: {(steam is not null && Directory.Exists(Path.Combine(steam, "config", "stplug-in")) ? "present" : "missing")}");
         output.WriteLine($"LuaTools config: {AppPaths.DataDir}");
         output.WriteLine($"SLSsteam config: {SlsConfigStatus()}");
