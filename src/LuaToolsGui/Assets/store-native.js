@@ -25,6 +25,7 @@
   const add = (settings.StoreAdds ?? []).find(item => item.AppId === appId) ?? null;
   const job = (settings.ManifestJobs ?? []).find(item => item.AppId === appId) ?? null;
   const history = (settings.BuildHistory ?? []).find(item => item.AppId === appId) ?? null;
+  const recentDownloads = settings.RecentDownloads ?? [];
 
   let root = existing;
   let state = globalThis.luatoolsStoreNative;
@@ -580,6 +581,15 @@
     const actions = element('div','buttons',null,content);
     button('Open Steam Downloads','open-downloads',actions);
     button('Full download manager','desktop-downloads',actions,'subtle');
+    if (recentDownloads.length) {
+      const list = element('div','list',null,content);
+      element('h3','','Recent completed desktop downloads',list);
+      for (const record of recentDownloads) {
+        const entry = element('div','row',null,list);
+        element('span','row-title',record.Title + ' · ' + record.Kind,entry);
+        element('small','','App ' + record.AppId,entry);
+      }
+    }
 
   }
 
@@ -628,7 +638,7 @@
        state.message === 'Checking available sources…' ||
        state.message === 'Checking sources…'))
     state.message = '';
-  const snapshot = JSON.stringify({game,add,job,history,settings:{
+  const snapshot = JSON.stringify({game,add,job,history,recentDownloads,settings:{
     HasSavedSession:settings.HasSavedSession,SignInPending:settings.SignInPending,
     AutoUpdateApps:settings.AutoUpdateApps,DnsMode:settings.DnsMode,
     FastFetch:settings.FastFetch,DonateKeys:settings.DonateKeys

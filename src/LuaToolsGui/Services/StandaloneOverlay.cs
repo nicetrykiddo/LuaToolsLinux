@@ -221,6 +221,14 @@ internal static class StandaloneOverlay
                                 ManifestJobs = manifestJobs.Snapshot(),
                                 StoreAdds = storeAdds.Snapshot(),
                                 BuildHistory = buildHistory.Snapshot(),
+                                RecentDownloads = new CacheService().GetDownloadHistory()
+                                    .Where(record => record.Status == "Completed")
+                                    .OrderByDescending(record => record.CompletedAtMs)
+                                    .Take(8)
+                                    .Select(record => new
+                                    {
+                                        record.AppId, record.Title, record.Kind, record.CompletedAtMs
+                                    }).ToArray(),
                             }),
                             StringComparison.Ordinal)
                             .Replace("__LUATOOLS_GAMES_JSON__", JsonSerializer.Serialize(games),

@@ -429,3 +429,16 @@ test('DLC metadata generation requires confirmation and sends the Store App ID',
   assert.equal(request.action,'generate-dlc');
   assert.equal(request.appId,1888660);
 });
+
+test('Store downloads show completed desktop history without stale failures', () => {
+  const f=fixture('https://store.steampowered.com/app/105600/Terraria/');
+  f.evaluate([],[],[],{RecentDownloads:[{AppId:105600,Title:'Terraria',Kind:'Manifest',
+    CompletedAtMs:1796580000000}]});
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'More LuaTools options').click();
+  const tab=children(root.shadow).find(n=>n.attrs.role==='tab'&&n.textContent==='Downloads');
+  tab.click();
+  assert.ok(children(root.shadow).some(n=>n.textContent==='Recent completed desktop downloads'));
+  assert.ok(children(root.shadow).some(n=>n.textContent==='Terraria · Manifest'));
+  assert.ok(findButton(root.shadow,'Full download manager'));
+});
