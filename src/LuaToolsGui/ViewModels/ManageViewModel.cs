@@ -353,6 +353,25 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
     private static void OpenInSteam(LuaTileViewModel tile) =>
         SteamService.OpenUrl($"steam://nav/games/details/{tile.AppId}");
 
+    /// <summary>
+    /// Open Steam's own removal confirmation. Deleting the Lua file is a
+    /// separate action, and this never deletes Steam content directly.
+    /// </summary>
+    [RelayCommand]
+    private static void UninstallFromSteam(LuaTileViewModel? tile)
+    {
+        if (tile is null) return;
+        string? uri = NativeSteamOperations.Url(
+            NativeSteamOperations.Operation.Uninstall, tile.AppId);
+        if (uri is null) return;
+        if (!LuaToolsGui.Platform.MsgBox.Confirm(
+                $"Open Steam's uninstall confirmation for {tile.Name} ({tile.AppId})? " +
+                "Steam controls game-file removal. Your imported Lua is kept.",
+                "Uninstall game in Steam"))
+            return;
+        SteamService.OpenUrl(uri);
+    }
+
     [RelayCommand]
     private static void RevealFile(LuaTileViewModel tile) =>
         SteamService.RevealInExplorer(tile.FilePath);
