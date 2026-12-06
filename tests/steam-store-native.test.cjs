@@ -396,6 +396,25 @@ test('failed Steam install is quiet on purchase page but visible under details',
   assert.ok(diagnostic.textContent.includes('Registered depots: 2'));
 });
 
+test('expanded add panel shows real Steam error and technical diagnostics', () => {
+  const game={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'NotStarted',
+    Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
+  const native={AppId:105600,Phase:'failed',Busy:false,
+    UpdatedUtc:new Date().toISOString(),Message:'Steam error: No subscription',
+    Diagnostics:'AppID: 105600; Steam result: No subscription; manifest: absent'};
+  const f=fixture('https://store.steampowered.com/app/105600/Terraria/',
+    [game],[],[],[],true,[native]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'More LuaTools options').click();
+  const tab=children(root.shadow).find(node=>
+    node.attrs.role==='tab' && node.textContent==='Add game');
+  tab.click();
+  assert.ok(children(root.shadow).some(node=>node.textContent===native.Message));
+  assert.ok(children(root.shadow).some(node=>node.tagName==='pre' &&
+    node.textContent===native.Diagnostics));
+});
+
 test('native install in progress is visible and its action cannot be pressed twice', () => {
   const game = { AppId:1888660, Name:'Mini Pipes', LuaImported:true,
     SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false };
