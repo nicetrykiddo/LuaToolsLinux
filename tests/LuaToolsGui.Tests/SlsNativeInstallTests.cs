@@ -45,6 +45,31 @@ public sealed class SlsNativeInstallTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Fact]
+    public void LuaAppTokensAreRegisteredWithoutActivatingCommentedBuildPins()
+    {
+        string root = Directory.CreateTempSubdirectory("luatools-token-pin-").FullName;
+        try
+        {
+            string file = Path.Combine(root, $"{GameId}.lua");
+            File.WriteAllText(file,
+                $"addappid({GameId})\naddappid(42424556, 1, \"{new string('a', 64)}\")\n" +
+                $"addtoken({GameId}, 1234567890123456789)\n" +
+                $"-- addtoken(42424556, 888)\n" +
+                "-- setManifestid(42424556, \"998877\")\n");
+            var lua = Assert.IsType<LuaContents>(LuaFileParser.Parse(file, GameId));
+            Assert.Equal(1234567890123456789UL, lua.AppTokens[GameId]);
+            Assert.False(lua.AppTokens.ContainsKey(42424556));
+            Assert.False(lua.HasActivePins);
+            var prepared = SlsGameRegistration.Prepare("API: yes\nPlugins: no\n", GameId, lua);
+            Assert.Contains($"  {GameId}: \"1234567890123456789\"", prepared.Text);
+            Assert.Contains("Plugins: no", prepared.Text);
+            Assert.DoesNotContain("ManifestIds:", prepared.Text);
+            Assert.Equal(0, prepared.ManifestCount);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Theory]
     [InlineData("Plugins: yes\n", "Plugins: yes")]
     [InlineData("Plugins: no\n", "Plugins: no")]
