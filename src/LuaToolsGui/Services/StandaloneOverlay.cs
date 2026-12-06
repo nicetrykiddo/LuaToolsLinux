@@ -786,9 +786,9 @@ internal static class StandaloneOverlay
                 string? build = null;
                 if (action.GetString() is "rename-build" or "delete-build")
                 {
-                    if (!value.TryGetProperty("buildHash", out var hash) ||
-                        hash.ValueKind != JsonValueKind.String ||
-                        hash.GetString() is not { Length: 64 } valid ||
+                    if (!value.TryGetProperty("buildHash", out var buildHashValue) ||
+                        buildHashValue.ValueKind != JsonValueKind.String ||
+                        buildHashValue.GetString() is not { Length: 64 } valid ||
                         !valid.All(Uri.IsHexDigit)) return null;
                     build = valid;
                 }
