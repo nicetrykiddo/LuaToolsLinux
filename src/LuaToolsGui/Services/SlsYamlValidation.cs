@@ -58,10 +58,15 @@ internal static class SlsYamlValidation
                         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)))
                     throw new InvalidDataException("SLSsteam config setting " + name +
                         " must be a boolean.");
-                if (ListSettings.Contains(name) && pair.Value is not YamlSequenceNode)
+                // Empty YAML sections are valid: our writer fills them with entries.
+                bool emptySection = pair.Value is YamlScalarNode empty &&
+                    string.IsNullOrEmpty(empty.Value);
+                if (ListSettings.Contains(name) && pair.Value is not YamlSequenceNode &&
+                    !emptySection)
                     throw new InvalidDataException("SLSsteam config section " + name +
                         " must be a list.");
-                if (MapSettings.Contains(name) && pair.Value is not YamlMappingNode)
+                if (MapSettings.Contains(name) && pair.Value is not YamlMappingNode &&
+                    !emptySection)
                     throw new InvalidDataException("SLSsteam config section " + name +
                         " must be a mapping.");
             }
