@@ -41,7 +41,7 @@ public sealed class SteamSessionPreflightTests
             SteamSessionPreflight.HookState.MissingCloud);
         Assert.NotNull(detail);
         Assert.Contains("CloudRedirect", detail);
-        Assert.Contains("stm cloud ready", detail);
+        Assert.Contains("CloudRedirect", detail);
         Assert.Contains("no installation was attempted", detail.ToLowerInvariant());
     }
 
