@@ -406,16 +406,10 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
     {
         try
         {
-            if (File.Exists(path)) File.Delete(path);
-            if (_steam.HasSlsSteam && long.TryParse(Path.GetFileNameWithoutExtension(path), out long appId))
-            {
-                SlsManifestPinSync.Sync(appId, null);
-                if (File.Exists(SlsManifestPinSync.ConfigPath))
-                    SlsGameRegistration.UnregisterFile(SlsManifestPinSync.ConfigPath, appId);
-                if (SteamSessionPreflight.Inspect() == SteamSessionPreflight.HookState.Loaded)
-                    try { SlsSteamPipe.Send("reloadlua"); }
-                    catch (IOException) { }
-            }
+            if (!long.TryParse(Path.GetFileNameWithoutExtension(path), out long appId) ||
+                appId is <= 0 or > uint.MaxValue)
+                throw new InvalidDataException("Invalid Lua App ID.");
+            LuaToolsCleanup.Remove(appId, _steam, new LuaVault(_steam), new CacheService());
             return true;
         }
         catch (Exception ex)

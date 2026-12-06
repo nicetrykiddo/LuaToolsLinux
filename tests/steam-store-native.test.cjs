@@ -331,3 +331,30 @@ test('old Store import errors disappear after Lua is successfully imported', () 
   assert.ok(children(root.shadow).some(node=>
     node.textContent==='No active manifest sync for this game.'));
 });
+
+test('Store removal requires confirmation and preserves Steam purchase controls', () => {
+  const game={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'Installed',
+    Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
+  const f=fixture('https://store.steampowered.com/app/105600/Terraria/',[game]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'More LuaTools options').click();
+  const add=children(root.shadow).find(node=>
+    node.attrs.role==='tab' && node.textContent==='Add game');
+  add.click();
+  assert.ok(findButton(root.shadow,'Remove from LuaTools'));
+  assert.equal(findButton(root.shadow,'Confirm removal'),undefined);
+  findButton(root.shadow,'Remove from LuaTools').click();
+  assert.ok(findButton(root.shadow,'Confirm removal'));
+  assert.ok(children(root.shadow).some(node=>
+    node.textContent.includes('Steam game files are NOT deleted')));
+  findButton(root.shadow,'Cancel').click();
+  assert.equal(findButton(root.shadow,'Confirm removal'),undefined);
+  findButton(root.shadow,'Remove from LuaTools').click();
+  findButton(root.shadow,'Confirm removal').click();
+  const request=f.evaluate();
+  assert.equal(request.action,'remove-luatools');
+  assert.equal(request.appId,105600);
+  assert.ok(f.product.contains(f.purchase));
+  assert.equal(findButton(root.shadow,'Confirm removal'),undefined);
+});

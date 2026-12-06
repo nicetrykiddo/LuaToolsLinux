@@ -116,7 +116,8 @@
     purchase.parentElement?.insertBefore(root, purchase);
     state = {root, shadow, card, tab:'add', expanded:false, previous:'',
       message:'', replacement:null, appId, sourceName:'', lastSource:'',
-      filePending:false,filePendingSince:0,luaImportedBefore:game.LuaImported};
+      filePending:false,filePendingSince:0,luaImportedBefore:game.LuaImported,
+      removing:false,confirmRemove:false};
     globalThis.luatoolsStoreNative = state;
   } else {
     if (root.nextSibling !== purchase && root.parentElement !== purchase.parentElement)
@@ -137,6 +138,10 @@
     state.pendingSource = null;
   }
   state.luaImportedBefore = game.LuaImported;
+  if (!game.LuaImported) {
+    state.removing = false;
+    state.confirmRemove = false;
+  }
   let nextAction = null;
   if (globalThis.luatoolsSelectedFile) nextAction = {action:'import-file', appId};
   else if (globalThis.luatoolsStoreActions?.length) nextAction = globalThis.luatoolsStoreActions.shift();
@@ -187,6 +192,14 @@
     'resume-manifests':() => enqueue('resume-manifests'),
     'cancel-manifests':() => enqueue('cancel-manifests'),
     'remove-manifests':() => enqueue('remove-manifests'),
+    'remove-luatools':() => {
+      if (state.removing || !game.LuaImported) return;
+      state.removing = true;
+      state.confirmRemove = false;
+      state.message = 'Removing LuaTools data…';
+      enqueue('remove-luatools');
+      render(true);
+    },
     'sign-in':() => enqueue('sign-in'),
     'replace-lua':() => { enqueue('replace-lua'); state.replacement = null; state.message = 'Applying reviewed replacement…'; render(); },
     'cancel-import':() => { enqueue('cancel-import'); state.replacement = null; state.message = 'Replacement cancelled.'; render(); },
@@ -203,6 +216,28 @@
       element('p','note','Lua imported. Manage versions, depots and fixes with LuaTools.',content);
       if (add?.Message && !staleAddFailure) element('p','note',add.Message,content);
       if (add?.Busy) activity(content);
+      const cleanupControls = element('div','buttons',null,content);
+      workingButton(state.removing ? 'Removing…' : 'Remove from LuaTools',
+        'ask-remove-luatools',cleanupControls,'subtle',state.removing);
+      actionHandlers['ask-remove-luatools'] = () => {
+        if (state.removing) return;
+        state.confirmRemove = true;
+        render(true);
+      };
+      if (state.confirmRemove) {
+        const confirmation = element('div','confirm',null,content);
+        element('h3','','Remove LuaTools data?',confirmation);
+        element('p','',
+          'Deletes the imported Lua, its saved builds and this app’s SLSsteam registration. ' +
+          'Steam game files are NOT deleted. Installed games can remain in Steam Library.',confirmation);
+        const choices = element('div','buttons',null,confirmation);
+        button('Confirm removal','remove-luatools',choices,'primary');
+        button('Cancel','cancel-remove-luatools',choices);
+        actionHandlers['cancel-remove-luatools'] = () => {
+          state.confirmRemove = false;
+          render(true);
+        };
+      }
     } else {
 
       const controls = element('div','buttons',null,content);
@@ -530,6 +565,8 @@
   globalThis.luatoolsShowStatus = message => {
     if (globalThis.luatoolsStoreNative?.root !== root) return;
     state.message = message ?? '';
+    if (state.removing && !state.message.startsWith('Removing LuaTools data'))
+      state.removing = false;
     const status = state.card.querySelector('.feedback');
     if (status) {status.textContent = state.message;status.hidden = !state.message;}
   };

@@ -255,6 +255,34 @@ internal static class StandaloneOverlay
                                 catch (Exception ex) { Console.Error.WriteLine("Overlay import: " + ex.Message); }
                                 continue;
                             }
+                            if (action is { Action: "remove-luatools" } removal)
+                            {
+                                var selected = games.FirstOrDefault(game => game.AppId == removal.AppId);
+                                string result;
+                                if (selected is null || (!selected.LuaImported &&
+                                    !vault.HasVariants(removal.AppId)))
+                                    result = "No LuaTools data found for this app.";
+                                else if (storeAdds.ForGame(removal.AppId)?.Busy == true ||
+                                    manifestJobs.ForGame(removal.AppId)?.Pending == true)
+                                    result = "An import is still active. Cancel or finish it before removing.";
+                                else
+                                {
+                                    try
+                                    {
+                                        await using var held = await SharedDownloadLock.AcquireAppAsync(
+                                            removal.AppId, stop.Token);
+                                        result = LuaToolsCleanup.Remove(removal.AppId, steam, vault,
+                                            new CacheService());
+                                    }
+                                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                                        or InvalidDataException)
+                                    {
+                                        result = "Removal failed: " + ex.Message;
+                                    }
+                                }
+                                await connection.ShowStatusAsync(result, stop.Token);
+                                continue;
+                            }
                             if (action is { Action: "load-build-history" } historyRequest)
                             {
                                 buildHistory.Load(historyRequest.AppId);

@@ -313,13 +313,13 @@
   <data name="Manage_SharedDepot" xml:space="preserve"><value>Shared depot</value></data>
   <data name="Manage_DlcName" xml:space="preserve"><value>DLC {0}</value></data>
   <data name="Manage_Delete_Title" xml:space="preserve"><value>Remove lua file</value></data>
-  <data name="Manage_Delete_Body" xml:space="preserve"><value>Remove "{0}" (App ID {1})?
+  <data name="Manage_Delete_Body" xml:space="preserve"><value>Remove "{0}" (App ID {1}) from LuaTools?
 
-This deletes its .lua file from Steam\config\stplug-in.</value></data>
+This removes the imported Lua, saved builds and app registration. Steam game files are kept. Restart Steam to refresh Library.</value></data>
   <data name="Manage_DeleteMany_Title" xml:space="preserve"><value>Remove lua files</value></data>
-  <data name="Manage_DeleteMany_Body" xml:space="preserve"><value>Remove {0} lua files?
+  <data name="Manage_DeleteMany_Body" xml:space="preserve"><value>Remove {0} games from LuaTools?
 
-This deletes the .lua files from Steam\config\stplug-in.</value></data>
+This deletes their imported Lua files, saved builds and app registrations. Steam game files are kept.</value></data>
   <data name="Manage_RemoveFailed_Title" xml:space="preserve"><value>Remove failed</value></data>
   <data name="Manage_RemoveFailed_File" xml:space="preserve"><value>Couldn't delete the file:
 {0}</value></data>

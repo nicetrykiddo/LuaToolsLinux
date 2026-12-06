@@ -32,7 +32,7 @@ internal static class SharedDownloadLock
             }
             catch (IOException)
             {
-                await Task.Delay(125, ct);
+                await Task.Delay(125, ct).ConfigureAwait(false);
             }
         }
     }

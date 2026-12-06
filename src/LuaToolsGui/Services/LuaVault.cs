@@ -634,6 +634,29 @@ public class LuaVault
         return true;
     }
 
+    public bool ClearApp(long appId)
+    {
+        if (appId is <= 0 or > uint.MaxValue)
+            throw new ArgumentOutOfRangeException(nameof(appId));
+        bool existed;
+        lock (_gate)
+        {
+            string directory = AppDir(appId);
+            existed = Directory.Exists(directory);
+            if (existed)
+            {
+                if (new DirectoryInfo(directory).LinkTarget is not null ||
+                    Directory.EnumerateFileSystemEntries(directory, "*",
+                        SearchOption.AllDirectories).Any(path =>
+                            (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0))
+                    throw new IOException("Saved build folder contains a symbolic link. Review it manually.");
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+        if (existed) VaultChanged?.Invoke(appId);
+        return existed;
+    }
+
     // ── Helpers ─────────────────────────────────────────────────────
 
     /// <summary>Read the lua to fill in the metadata the Builds page shows without re-parsing every file.</summary>
