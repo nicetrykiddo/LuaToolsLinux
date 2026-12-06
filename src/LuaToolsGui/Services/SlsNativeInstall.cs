@@ -158,6 +158,17 @@ internal static class SlsNativeInstall
             Save(BuildStatus(appId, "running",
                 $"Registered {prepared.DepotCount} depots and {prepared.DlcCount} DLC entries with SLSsteam…"));
 
+            // Plugins are read when SLSsteam initializes its Lua environment.
+            // If previously disabled, allow one full Steam restart before
+            // attempting native installation with an incompletely initialized hook.
+            if (prepared.RequiresPluginRestart && configOverride is null)
+                return Finish(BuildStatus(appId, "restart-required",
+                    "SLSsteam plugins were enabled. Restart Steam with SLSsteam before installing.") with
+                {
+                    Diagnostics = NativeInstallDiagnostics.ForAttempt(
+                        appId, "Plugin activation pending Steam restart", prepared, lua, steam)
+                });
+
             if (prepared.ConfigChanged && configOverride is null)
             {
                 Save(BuildStatus(appId, "running", "Syncing Steam integration…"));

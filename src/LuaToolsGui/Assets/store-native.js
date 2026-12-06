@@ -268,7 +268,7 @@
         button('Cancel','cancel-uninstall',choices);
       }
       if (installBusy) activity(content);
-      if (native?.Phase === 'failed' && !installBusy) {
+      if ((native?.Phase === 'failed' || native?.Phase === 'restart-required') && !installBusy) {
         const failure = element('div','feedback error',native.Message || 'Installation failed.',content);
         failure.setAttribute('role','alert');
         if (native.Diagnostics) {
@@ -589,6 +589,7 @@
       };
       if (job?.Pending || add?.Busy || native) {
         button(installBusy ? 'Installing…' :
+          native?.Phase === 'restart-required' ? 'Restart required' :
           native?.Phase === 'failed' ? 'Install failed' : 'Installation details',
           'expand-downloads',quick);
         actionHandlers['expand-downloads'] = () => {

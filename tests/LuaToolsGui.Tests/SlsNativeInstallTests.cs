@@ -71,10 +71,10 @@ public sealed class SlsNativeInstallTests
     }
 
     [Theory]
-    [InlineData("Plugins: yes\n", "Plugins: yes")]
-    [InlineData("Plugins: no\n", "Plugins: no")]
-    [InlineData("", null)]
-    public void RegistrationPreservesExistingPluginSetting(string source, string? expected)
+    [InlineData("Plugins: yes\n", false)]
+    [InlineData("Plugins: no\n", true)]
+    [InlineData("", true)]
+    public void RegistrationEnablesRequiredSlsPluginsAndTracksRestart(string source, bool restartRequired)
     {
         string root = Directory.CreateTempSubdirectory("luatools-plugin-preserve-").FullName;
         try
@@ -83,11 +83,10 @@ public sealed class SlsNativeInstallTests
             File.WriteAllText(luaFile,
                 $"addappid({GameId})\naddappid(42424556, 1, \"{new string('a', 64)}\")\n");
             var lua = Assert.IsType<LuaContents>(LuaFileParser.Parse(luaFile, GameId));
-            string updated = SlsGameRegistration.Prepare(source, GameId, lua).Text;
-            if (expected is null)
-                Assert.DoesNotContain("Plugins:", updated);
-            else
-                Assert.Contains(expected, updated);
+            var prepared = SlsGameRegistration.Prepare(source, GameId, lua);
+            Assert.Contains("Plugins: yes", prepared.Text);
+            Assert.Equal(restartRequired, prepared.RequiresPluginRestart);
+            Assert.False(SlsGameRegistration.Prepare(prepared.Text, GameId, lua).RequiresPluginRestart);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
