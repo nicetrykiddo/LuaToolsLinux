@@ -4,7 +4,10 @@ namespace LuaToolsGui.Services;
 
 internal static class SlsGameRegistration
 {
-    internal sealed record Prepared(string Text, int DepotCount, int DlcCount, int ManifestCount);
+    internal sealed record Prepared(string Text, int DepotCount, int DlcCount, int ManifestCount)
+    {
+        public bool ConfigChanged { get; init; }
+    }
 
     internal static Prepared Prepare(string original, long appId, LuaContents lua)
     {
@@ -83,7 +86,11 @@ internal static class SlsGameRegistration
             if (!acquired) throw new IOException("SLSsteam config is busy.");
             string current = File.ReadAllText(configPath);
             Prepared prepared = Prepare(current, appId, lua);
-            if (prepared.Text != current) WriteAtomic(configPath, prepared.Text);
+            if (prepared.Text != current)
+            {
+                WriteAtomic(configPath, prepared.Text);
+                return prepared with { ConfigChanged = true };
+            }
             return prepared;
         }
         finally { if (acquired) gate.ReleaseMutex(); }
