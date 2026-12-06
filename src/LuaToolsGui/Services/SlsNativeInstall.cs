@@ -147,8 +147,15 @@ internal static class SlsNativeInstall
 
             string? steamRoot = steam.EffectivePath;
             long logPosition = SteamInstallFailureLog.Snapshot(steamRoot);
+            // New SLSsteam registrations require asynchronous Steam app-info/license
+            // callbacks. A fixed 750 ms sleep can race that update.
+            bool? subscribed = await AwaitSubscriptionAsync(appId,
+                (id, token) => SlsSteamHealthProbe.GetSubscriptionAsync(id, token), ct);
+            if (subscribed == false)
+                return Finish(BuildStatus(appId, "failed",
+                    "Steam reports no subscription for this game."));
+
             commandSender ??= command => SlsSteamPipe.Send(command, pipeOverride);
-            await Task.Delay(TimeSpan.FromMilliseconds(750), ct);
             commandSender(SlsSteamPipe.InstallCommand(appId));
 
             Save(BuildStatus(appId, "running", "Install command sent. Waiting for Steam…"));
@@ -189,6 +196,21 @@ internal static class SlsNativeInstall
             return Finish(BuildStatus(appId, "failed", "Native Steam installation failed: " +
                 Redact(ex.Message)));
         }
+    }
+
+    internal static async Task<bool?> AwaitSubscriptionAsync(long appId,
+        Func<long, CancellationToken, Task<bool?>> reader, CancellationToken ct,
+        int attempts = 8, TimeSpan? delay = null)
+    {
+        if (attempts <= 0) throw new ArgumentOutOfRangeException(nameof(attempts));
+        for (int i = 0; i < attempts; i++)
+        {
+            bool? subscribed = await reader(appId, ct);
+            if (subscribed != false) return subscribed;
+            if (i + 1 < attempts)
+                await Task.Delay(delay ?? TimeSpan.FromMilliseconds(600), ct);
+        }
+        return false;
     }
 
     private static Status Finish(Status status)
