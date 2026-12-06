@@ -2,10 +2,6 @@ using System.Diagnostics;
 
 namespace LuaToolsGui.Services;
 
-/// <summary>
-/// Check the existing Steam session without stopping or restarting it. A successful
-/// process launch alone does not prove that the native Steam integration is loaded.
-/// </summary>
 internal static class SteamSessionPreflight
 {
     internal enum HookState { NotRunning, Loaded, Missing, MissingCloud, Unknown }
@@ -57,12 +53,12 @@ internal static class SteamSessionPreflight
     internal static string? Explain(HookState state) => state switch
     {
         HookState.Missing =>
-            "Steam is running without its native integration hook. Close Steam normally, then start it through the configured Steam launcher before retrying. No installation was attempted.",
+            "Steam is running without SLSsteam loaded. Close Steam normally, launch it with the SLSsteam wrapper, and retry. No installation was attempted.",
         HookState.NotRunning =>
-            "Steam is not running. Start Steam through the configured launcher, then retry.",
+            "Steam is not running. Start it with the configured SLSsteam launcher and retry.",
         HookState.MissingCloud =>
-            "Steam is running without CloudRedirect loaded. Close Steam normally and start it using the configured STM launcher. Check 'stm cloud ready' before retrying; no installation was attempted.",
-        _ => null,
+            "Steam is running without CloudRedirect loaded. Relaunch with the configured CloudRedirect wrapper if cloud saves are required. No installation was attempted.",
+        _ => null
     };
 
     internal static bool CloudRedirectInstalled()
@@ -77,40 +73,33 @@ internal static class SteamSessionPreflight
             File.Exists(Path.Combine(dir, "cloud_redirect.so"));
     }
 
-    internal static async Task<string?> EnsureAsync(SteamService steam, CancellationToken ct)
+    internal static async Task<string?> EnsureSlsAsync(SteamService steam, CancellationToken ct)
     {
-        if (!OperatingSystem.IsLinux() || !steam.HasSlsSteam) return null;
+        if (!OperatingSystem.IsLinux() || !steam.HasSlsSteam)
+            return "SLSsteam is not configured on this Linux system.";
 
-        // STM's native install path requires its CloudRedirect save hook, even
-        // when the AceSLS hook is already present. Test the running process, not
-        // just the .so on disk, or the installer fails later with exit code 2.
-        bool requireCloudRedirect = CloudRedirectInstalled();
-        var current = Inspect(requireCloudRedirect);
-        // An already running session must have both hooks when STM needs
-        // CloudRedirect. MissingCloud is a failure, not a ready session.
-        if (current is HookState.Missing or HookState.MissingCloud)
-            return Explain(current);
-        if (current == HookState.Unknown)
-            return "Could not verify the running Steam integration hooks. Check Steam setup before retrying.";
-        if (current != HookState.NotRunning) return null;
+        HookState state = Inspect();
+        if (state == HookState.Loaded) return null;
+        if (state == HookState.Missing) return Explain(state);
+        if (state == HookState.Unknown)
+            return "The running Steam integration could not be verified. Check SLSsteam and retry.";
 
-        // No running Steam to disrupt: it is safe to use LuaTools' hook-aware
-        // launcher here. Never automatically restart an existing Steam session.
         bool started;
         try { started = await Task.Run(steam.StartSteam, ct); }
         catch (OperationCanceledException) { throw; }
-        catch { return "Steam could not be launched. Start it normally and retry."; }
-        if (!started) return "The configured Steam launcher failed. Open Steam and retry.";
+        catch { return "Could not launch Steam through SLSsteam."; }
+        if (!started) return "The SLSsteam launcher failed to start Steam.";
 
-        for (int attempt = 0; attempt < 40; attempt++)
+        for (int i = 0; i < 40; i++)
         {
-            await Task.Delay(500, ct);
-            current = Inspect(requireCloudRedirect);
-            if (current == HookState.Loaded) return null;
-            // Unknown hook state cannot prove the background Steam launcher
-            // finished configuring the running process.
-            if (current == HookState.Unknown && !SteamService.IsSteamRunning()) continue;
+            await Task.Delay(TimeSpan.FromMilliseconds(500), ct);
+            state = Inspect();
+            if (state == HookState.Loaded) return null;
+            if (state == HookState.Missing) return Explain(state);
         }
-        return Explain(current) ?? "Steam did not become ready. Confirm it opened, then retry.";
+        return Explain(state) ?? "Steam did not report SLSsteam loaded. Check its launcher and restart Steam.";
     }
+
+    internal static Task<string?> EnsureAsync(SteamService steam, CancellationToken ct) =>
+        EnsureSlsAsync(steam, ct);
 }
