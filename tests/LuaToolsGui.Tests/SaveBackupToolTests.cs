@@ -15,13 +15,13 @@ public sealed class SaveBackupToolTests
     [Theory]
     [InlineData(true, "--cloud-sync")]
     [InlineData(false, "--no-cloud-sync")]
-    public void BackupUsesPromptsAndVersionRetention(bool cloud, string expected)
+    public void BackupUsesPromptsAndRespectsRetentionSettings(bool cloud, string expected)
     {
         var args = SaveBackupTool.BackupArguments("Portal 2", false, cloud);
         Assert.Contains(expected, args);
         Assert.Contains("--gui", args);
         Assert.Contains("--ask-downgrade", args);
-        Assert.Contains("--full-limit", args);
+        Assert.DoesNotContain("--full-limit", args);
         Assert.DoesNotContain("--force", args);
     }
 
