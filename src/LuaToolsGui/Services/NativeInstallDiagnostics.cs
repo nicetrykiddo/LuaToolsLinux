@@ -10,6 +10,10 @@ internal static class NativeInstallDiagnostics
         SlsGameRegistration.Prepared registration, LuaContents lua, SteamService steam)
     {
         int activePins = lua.Entries.Count(entry => entry.HasKey && entry.ManifestId is not null);
+        var requestCodeIds = ReadManifestRequestCodeIds(registration.Text);
+        int pinsWithCodes = lua.Entries
+            .Where(entry => entry.HasKey && entry.ManifestId is not null)
+            .Count(entry => requestCodeIds.Contains(entry.ManifestId!));
         int cachedPins = 0;
         string? depotCache = steam.DepotCacheDir;
         if (depotCache is not null)
@@ -49,8 +53,34 @@ internal static class NativeInstallDiagnostics
             $"Registered DLCs: {registration.DlcCount}",
             $"Active manifest pins: {activePins}",
             $"Cached pinned manifests: {cachedPins}/{activePins}",
+            $"Manifest request codes in config: {requestCodeIds.Count}",
+            $"Pinned manifests with request codes: {pinsWithCodes}/{activePins}",
             $"Lua app tokens: {lua.AppTokens.Count}",
             $"Steam appmanifest: {manifestState}"
         });
+    }
+
+    private static HashSet<string> ReadManifestRequestCodeIds(string yaml)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        bool inside = false;
+        foreach (string raw in yaml.Replace("\r\n", "\n").Split('\n'))
+        {
+            if (raw.StartsWith("MRCIds:", StringComparison.Ordinal))
+            {
+                inside = true;
+                continue;
+            }
+            if (inside && raw.Length > 0 && !char.IsWhiteSpace(raw[0]))
+                inside = false;
+            if (!inside) continue;
+            string line = raw.Trim();
+            int colon = line.IndexOf(':');
+            if (colon < 1 || line.StartsWith('#')) continue;
+            string key = line[..colon].Trim(' ', '\'', '"');
+            if (ulong.TryParse(key, out _) && line[(colon + 1)..].Trim().Length > 0)
+                ids.Add(key);
+        }
+        return ids;
     }
 }
