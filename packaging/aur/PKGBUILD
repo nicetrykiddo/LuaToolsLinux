@@ -31,7 +31,7 @@ source=("${_luatools_source}::${_luatools_url}"
 sha256sums=('SKIP' 'SKIP'
             'bebf0545ee4798dd1a98156e97842d8606e64e138ed8120d5d3ee2d37cf2fcbd'
             '04ed216dd004b09216c80cb664fb060325813c9eba97e7cf5e2dadb014123e09'
-            '7bd861b3b44819f81550364e00df8847475a8178a02449f8b182a697e3ba2835')
+            '0b1a08d2ee93b01525e8fca05b4da6c5ff184b8ad56677913fb5074a5ca048a2')
 
 pkgver() {
   cd "$srcdir/$_luatools_source"
@@ -55,11 +55,13 @@ package() {
   install -d "$pkgdir/usr/lib/luatools-linux" "$pkgdir/usr/bin" \
     "$pkgdir/usr/share/applications" "$pkgdir/usr/share/pixmaps" \
     "$pkgdir/usr/share/licenses/$pkgname" \
-    "$pkgdir/etc/xdg/autostart"
+    "$pkgdir/etc/xdg/autostart" "$pkgdir/usr/lib/systemd/user"
   cp -a "$srcdir/luatools-publish/." "$pkgdir/usr/lib/luatools-linux/"
   install -m755 "$srcdir/luatools-linux" "$pkgdir/usr/bin/luatools-linux"
   install -m644 "$srcdir/luatools-linux.desktop" "$pkgdir/usr/share/applications/luatools-linux.desktop"
   install -m644 "$srcdir/luatools-overlay.desktop" "$pkgdir/etc/xdg/autostart/luatools-overlay.desktop"
+  install -m644 "$srcdir/$_luatools_source/packaging/aur/luatools-steam-session.path" "$pkgdir/usr/lib/systemd/user/luatools-steam-session.path"
+  install -m644 "$srcdir/$_luatools_source/packaging/aur/luatools-steam-session.service" "$pkgdir/usr/lib/systemd/user/luatools-steam-session.service"
   install -m644 "$srcdir/$_luatools_source/src/LuaToolsGui/Assets/icon.png" "$pkgdir/usr/share/pixmaps/luatools-linux.png"
   install -m644 "$srcdir/$_luatools_source/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }
