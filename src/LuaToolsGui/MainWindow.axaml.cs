@@ -57,7 +57,7 @@ public partial class MainWindow : Window
             }
             var cache = _services.GetRequiredService<CacheService>();
             if (!cache.OnboardingComplete && Program.StartupUrl is null)
-                viewModel.Onboarding.IsOpen = true;
+                viewModel.Onboarding.OpenSetup();
             viewModel.Onboarding.RefreshHome = () =>
                 _services.GetRequiredService<HomeViewModel>().LoadAsync();
             _protocolTimer.Start();
@@ -166,6 +166,8 @@ public partial class MainWindow : Window
         var settings = _services.GetRequiredService<SettingsViewModel>();
         settings.RequestSignIn = () => _services.GetRequiredService<AuthService>().SignInAsync();
         settings.RequestShowWindow = RestoreFromTray;
+        settings.RequestOpenSetup = () => _vm.Onboarding.OpenSetup(review: true);
+        _vm.Onboarding.RequestSettings = NavigateToSettings;
     }
 
     private async Task OpenGameAsync(long appId)
