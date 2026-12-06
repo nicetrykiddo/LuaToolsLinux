@@ -45,3 +45,12 @@ build-release.ps1
 *.p12
 *.pem
 *.snk
+
+/work/
+/packaging/aur/pkg/
+/packaging/aur/src/
+/packaging/aur/DepotDownloaderMod/
+/packaging/aur/LuaToolsLinux/
+/packaging/aur/LuaToolsLinux-checkout/
+/packaging/aur/*.pkg.tar.*
+/packaging/aur/*.src.tar.*
