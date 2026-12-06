@@ -264,7 +264,6 @@
         button('Cancel','cancel-uninstall',choices);
       }
       if (installBusy) activity(content);
-      else if (native?.Message) element('p','note',native.Message,content);
       if (native && !installBusy) button('Clear install status',
         'clear-native-status',controls,'subtle');
       if (access?.Message) element('p','note',access.Message,content);
@@ -571,7 +570,8 @@
         render(true);
       };
       if (job?.Pending || add?.Busy || native) {
-        button(native?.Busy ? 'Installation progress' : 'Installation details',
+        button(installBusy ? 'Installing…' :
+          native?.Phase === 'failed' ? 'Install failed' : 'Installation details',
           'expand-downloads',quick);
         actionHandlers['expand-downloads'] = () => {
           state.expanded = true;
@@ -580,11 +580,10 @@
         };
       }
       if (installBusy) activity(card);
-      const visibleStatus = installBusy ? '' : (native?.Message || state.message);
+      const visibleStatus = installBusy ? '' : state.message;
       const note = element('div','feedback',visibleStatus,card);
       note.hidden = !visibleStatus;
       note.setAttribute('role','status');
-      if (native?.Phase === 'failed') note.className += ' error';
       return;
     }
     const close = element('div','buttons',null,card);
