@@ -77,7 +77,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock
                                 FontSize="12.5"
-                                Foreground="#e5e7eb"
+                                Foreground="#e5e5e5"
                                 Text="{Binding Title}"
                                 TextTrimming="CharacterEllipsis" />
                             <Border
@@ -85,13 +85,13 @@
                                 Margin="6,0,0,0"
                                 Padding="5,1"
                                 VerticalAlignment="Center"
-                                Background="#2a2440"
+                                Background="#203449"
                                 CornerRadius="4"
                                 IsVisible="{Binding IsDlc, Converter={StaticResource BoolToVis}}">
                                 <TextBlock
                                     FontSize="9.5"
                                     FontWeight="SemiBold"
-                                    Foreground="#c4b5fd"
+                                    Foreground="#a1c9ec"
                                     Text="DLC" />
                             </Border>
                             <Border
@@ -112,14 +112,14 @@
                         <TextBlock
                             Margin="0,1,0,0"
                             FontSize="10.5"
-                            Foreground="#6b7280"
+                            Foreground="#999999"
                             Text="{Binding Meta}" />
                         
                         <TextBlock
                             Margin="0,2,0,0"
                             FontFamily="Consolas"
                             FontSize="10.5"
-                            Foreground="#4b5563"
+                            Foreground="#909090"
                             Text="{Binding ManifestLabel}"
                             TextTrimming="CharacterEllipsis"
                             IsVisible="{Binding HasManifest, Converter={StaticResource BoolToVis}}" />
@@ -160,7 +160,7 @@
                 <Border
                     Width="46"
                     Height="22"
-                    Background="#11FFFFFF"
+                    Background="#252525"
                     ClipToBounds="True"
                     CornerRadius="3">
                     <Image Source="{Binding Cover}" Stretch="UniformToFill" />
@@ -172,7 +172,7 @@
                         TextTrimming="CharacterEllipsis" />
                     <TextBlock
                         FontSize="10"
-                        Foreground="#8b96f0"
+                        Foreground="#80b5e6"
                         Text="{Binding VariantBadge}"
                         TextTrimming="CharacterEllipsis"
                         IsVisible="{Binding VariantBadge, Converter={StaticResource NullToCollapsed}}" />
@@ -195,7 +195,7 @@
                         TextTrimming="CharacterEllipsis" />
                     <TextBlock
                         FontSize="10.5"
-                        Foreground="#6b7280"
+                        Foreground="#999999"
                         Text="{Binding Meta}"
                         TextTrimming="CharacterEllipsis" />
                 </StackPanel>
@@ -217,7 +217,7 @@
         </DataTemplate>
     </UserControl.Resources>
 
-    <Grid x:Name="Root" Margin="8,16,16,8">
+    <Grid x:Name="Root" Margin="28,28,28,20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -231,13 +231,13 @@
             </Grid.ColumnDefinitions>
             <StackPanel>
                 <TextBlock
-                    FontSize="22"
-                    FontWeight="Bold"
+                    Classes="pageTitle"
+                    
                     Text="{x:Static res:Strings.Builds_Title}" />
                 <TextBlock
                     Margin="0,2,0,0"
                     FontSize="11.5"
-                    Foreground="#9ca3af"
+                    Foreground="#a5a5a5"
                     Text="{x:Static res:Strings.Builds_Subtitle}"
                     TextWrapping="Wrap" />
             </StackPanel>
@@ -282,8 +282,8 @@
             
             <Border
                 Padding="10"
-                Background="#0DFFFFFF"
-                BorderBrush="#1FFFFFFF"
+                Background="#202020"
+                BorderBrush="#303030"
                 BorderThickness="1"
                 CornerRadius="8">
                 <Grid>
@@ -301,7 +301,7 @@
                         Margin="4,16,4,0"
                         VerticalAlignment="Top"
                         FontSize="11.5"
-                        Foreground="#6b7280"
+                        Foreground="#999999"
                         Text="{Binding EmptyMessage}"
                         TextWrapping="Wrap"
                         IsVisible="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
@@ -338,7 +338,7 @@
                                 Margin="6,0"
                                 VerticalAlignment="Center"
                                 FontSize="11.5"
-                                Foreground="#9ca3af"
+                                Foreground="#a5a5a5"
                                 Text="{Binding PageLabel}"
                                 TextAlignment="Center" />
                             <Button
@@ -356,7 +356,7 @@
                                 Margin="0,0,6,0"
                                 VerticalAlignment="Center"
                                 FontSize="11"
-                                Foreground="#6b7280"
+                                Foreground="#999999"
                                 Text="{x:Static res:Strings.Manage_ResultsPerPage}" />
                             <ComboBox
                                 MinWidth="66"
@@ -378,13 +378,13 @@
                     <ctrls:SymbolIcon
                         HorizontalAlignment="Center"
                         FontSize="42"
-                        Foreground="#4b5563"
+                        Foreground="#909090"
                         Glyph="&#xEA83;" />
                     <TextBlock
                         Margin="0,10,0,0"
                         HorizontalAlignment="Center"
                         FontSize="13"
-                        Foreground="#6b7280"
+                        Foreground="#999999"
                         Text="{x:Static res:Strings.Builds_NoSelection}"
                         TextWrapping="Wrap" />
                 </StackPanel>
@@ -406,7 +406,7 @@
                         <TextBlock
                             Margin="0,2,0,0"
                             FontSize="11.5"
-                            Foreground="#9ca3af"
+                            Foreground="#a5a5a5"
                             Text="{Binding AppId, StringFormat={x:Static res:Strings.Common_AppId}}" />
                     </StackPanel>
                     <TextBlock
@@ -414,7 +414,7 @@
                         HorizontalAlignment="Right"
                         VerticalAlignment="Top"
                         FontSize="11.5"
-                        Foreground="#6b7280"
+                        Foreground="#999999"
                         Text="{Binding LatestBuildLabel}"
                         IsVisible="{Binding LatestBuildLabel, Converter={StaticResource NullToCollapsed}}" />
 
@@ -423,15 +423,15 @@
                         Grid.Row="1"
                         Margin="0,12,0,0"
                         Padding="12"
-                        Background="#0DFFFFFF"
-                        BorderBrush="#1FFFFFFF"
+                        Background="#202020"
+                        BorderBrush="#303030"
                         BorderThickness="1"
                         CornerRadius="8">
                         <StackPanel>
                             <TextBlock
                                 FontSize="12"
                                 FontWeight="SemiBold"
-                                Foreground="#d1d5db"
+                                Foreground="#cdcdcd"
                                 Text="{x:Static res:Strings.Builds_ActiveBuild}" />
 
                             <ComboBox
@@ -500,7 +500,7 @@
                             <Expander Header="Recent Steam builds" Margin="0,12,0,0" IsExpanded="False">
                                 <StackPanel Spacing="7" Margin="4,8,4,4">
                                     <TextBlock Text="{Binding HistoryMessage}"
-                                               TextWrapping="Wrap" FontSize="11" Foreground="#9ca3af" />
+                                               TextWrapping="Wrap" FontSize="11" Foreground="#a5a5a5" />
                                     <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto">
                                         <ItemsControl ItemsSource="{Binding HistoricalBuilds}">
                                             <ItemsControl.ItemTemplate>
@@ -541,7 +541,7 @@
                         <TextBlock
                             FontSize="12"
                             FontWeight="SemiBold"
-                            Foreground="#d1d5db"
+                            Foreground="#cdcdcd"
                             Text="{x:Static res:Strings.Builds_Editor_Title}" />
                         <TextBox
                             Grid.Row="1"
@@ -594,7 +594,7 @@
                             Margin="2,12,0,0"
                             VerticalAlignment="Top"
                             FontSize="11.5"
-                            Foreground="#6b7280"
+                            Foreground="#999999"
                             Text="{x:Static res:Strings.Builds_Depot_NoMatch}"
                             TextWrapping="Wrap"
                             IsVisible="{Binding HasNoDepotMatches, Converter={StaticResource BoolToVis}}" />
@@ -616,7 +616,7 @@
                                     Margin="8,0,0,0"
                                     VerticalAlignment="Center"
                                     FontSize="12"
-                                    Foreground="#9ca3af"
+                                    Foreground="#a5a5a5"
                                     Text="{x:Static res:Strings.Manage_LoadingDepotInfo}" />
                             </StackPanel>
                             <TextBlock
@@ -629,7 +629,7 @@
                             <TextBlock
                                 Margin="0,0,0,6"
                                 FontSize="10.5"
-                                Foreground="#8b96f0"
+                                Foreground="#80b5e6"
                                 Text="{x:Static res:Strings.Builds_Depot_InactiveNote}"
                                 TextWrapping="Wrap"
                                 IsVisible="{Binding EditingInactiveBuild, Converter={StaticResource BoolToVis}}" />
@@ -646,9 +646,9 @@
                                     <TextBlock
                                         FontSize="13"
                                         FontWeight="SemiBold"
-                                        Foreground="#d1d5db">
+                                        Foreground="#cdcdcd">
                                         <Run Text="{Binding InLuaToggleLabel, Mode=OneWay}" />
-                                        <Run Foreground="#6b7280" Text="{Binding InLuaCount, StringFormat='({0})', Mode=OneWay}" />
+                                        <Run Foreground="#999999" Text="{Binding InLuaCount, StringFormat='({0})', Mode=OneWay}" />
                                     </TextBlock>
                                 </Button>
                                 <ItemsControl
@@ -672,14 +672,14 @@
                                         FontWeight="SemiBold"
                                         Foreground="#f0a868">
                                         <Run Text="{Binding MissingToggleLabel, Mode=OneWay}" />
-                                        <Run Foreground="#6b7280" Text="{Binding MissingCount, StringFormat='({0})', Mode=OneWay}" />
+                                        <Run Foreground="#999999" Text="{Binding MissingCount, StringFormat='({0})', Mode=OneWay}" />
                                     </TextBlock>
                                 </Button>
                                 <StackPanel IsVisible="{Binding IsMissingExpanded, Converter={StaticResource BoolToVis}}">
                                     <TextBlock
                                         Margin="0,2,0,0"
                                         FontSize="10.5"
-                                        Foreground="#6b7280"
+                                        Foreground="#999999"
                                         Text="{x:Static res:Strings.Manage_MissingHint}"
                                         TextWrapping="Wrap" />
                                     <ItemsControl
@@ -701,16 +701,16 @@
                                     <TextBlock
                                         FontSize="13"
                                         FontWeight="SemiBold"
-                                        Foreground="#9ca3af">
+                                        Foreground="#a5a5a5">
                                         <Run Text="{Binding UnknownToggleLabel, Mode=OneWay}" />
-                                        <Run Foreground="#6b7280" Text="{Binding UnknownCount, StringFormat='({0})', Mode=OneWay}" />
+                                        <Run Foreground="#999999" Text="{Binding UnknownCount, StringFormat='({0})', Mode=OneWay}" />
                                     </TextBlock>
                                 </Button>
                                 <StackPanel IsVisible="{Binding IsUnknownExpanded, Converter={StaticResource BoolToVis}}">
                                     <TextBlock
                                         Margin="0,2,0,0"
                                         FontSize="10.5"
-                                        Foreground="#6b7280"
+                                        Foreground="#999999"
                                         Text="{x:Static res:Strings.Manage_UnknownHint}"
                                         TextWrapping="Wrap" />
                                     <ItemsControl
@@ -778,13 +778,13 @@
                                                                 Margin="6,0,0,0"
                                                                 Padding="5,1"
                                                                 VerticalAlignment="Center"
-                                                                Background="#2a2440"
+                                                                Background="#203449"
                                                                 CornerRadius="4"
                                                                 IsVisible="{Binding IsDlc, Converter={StaticResource BoolToVis}}">
                                                                 <TextBlock
                                                                     FontSize="9.5"
                                                                     FontWeight="SemiBold"
-                                                                    Foreground="#c4b5fd"
+                                                                    Foreground="#a1c9ec"
                                                                     Text="DLC" />
                                                             </Border>
                                                             <Border
@@ -804,12 +804,12 @@
                                                         </Grid>
                                                         <TextBlock
                                                             FontSize="11"
-                                                            Foreground="#6b7280"
+                                                            Foreground="#999999"
                                                             Text="{Binding Meta}" />
                                                         <TextBlock
                                                             Margin="0,2,0,0"
                                                             FontSize="10.5"
-                                                            Foreground="#6b7280"
+                                                            Foreground="#999999"
                                                             Text="{x:Static res:Strings.Builds_Select_SharedHint}"
                                                             TextWrapping="Wrap"
                                                             IsVisible="{Binding IsShared, Converter={StaticResource BoolToVis}}" />
@@ -834,7 +834,7 @@
                                 <TextBlock
                                     VerticalAlignment="Center"
                                     FontSize="11.5"
-                                    Foreground="#6b7280"
+                                    Foreground="#999999"
                                     Text="{x:Static res:Strings.Builds_Select_SaveTo}" />
                                 <TextBlock
                                     MaxWidth="420"
@@ -857,7 +857,7 @@
                             <TextBlock
                                 Margin="0,6,0,0"
                                 FontSize="11.5"
-                                Foreground="#6b7280"
+                                Foreground="#999999"
                                 Text="{Binding SpaceLabel}"
                                 TextWrapping="Wrap" />
 
@@ -869,7 +869,7 @@
                                     Margin="0,0,10,0"
                                     VerticalAlignment="Center"
                                     FontSize="11.5"
-                                    Foreground="#6b7280"
+                                    Foreground="#999999"
                                     Text="{x:Static res:Strings.Builds_Select_None}"
                                     IsVisible="{Binding HasDepotSelection, Converter={StaticResource InverseBoolToVis}}" />
                                 <Button
