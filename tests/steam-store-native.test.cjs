@@ -283,6 +283,3 @@ test('downloads panel is only about manifest operations', () => {
   assert.equal(findButton(root.shadow,'Clear install status'),undefined);
   assert.equal(findButton(root.shadow,'Install with LuaTools'),undefined);
 });
-
-
-});
