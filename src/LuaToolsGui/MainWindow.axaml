@@ -7,8 +7,8 @@
         xmlns:res="clr-namespace:LuaToolsGui.Resources"
         x:Class="LuaToolsGui.MainWindow"
         Title="LuaTools"
-        Width="1080"
-        Height="720"
+        Width="1180"
+        Height="760"
         MinWidth="760"
         MinHeight="560"
         WindowStartupLocation="CenterScreen"
@@ -17,104 +17,159 @@
     <Window.Styles>
         <Style Selector="Button.navItem">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="#D9D7E5" />
+            <Setter Property="Foreground" Value="#CDCDCD" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="12,9" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="Cursor" Value="Hand" />
         </Style>
-        <Style Selector="Button.navItem:pointerover">
-            <Setter Property="Background" Value="#292634" />
+        <Style Selector="Button.navItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#242424" />
             <Setter Property="Foreground" Value="#FFFFFF" />
         </Style>
-        <Style Selector="Button.navItem.selected">
-            <Setter Property="Background" Value="#393044" />
-            <Setter Property="Foreground" Value="#F4D9FF" />
+        <Style Selector="Button.navItem.selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#303030" />
+            <Setter Property="Foreground" Value="#F4F4F4" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style Selector="Button.navAction">
-            <Setter Property="Background" Value="#24202F" />
-            <Setter Property="Foreground" Value="#E5D6F4" />
-            <Setter Property="BorderBrush" Value="#473A56" />
+            <Setter Property="Background" Value="#222222" />
+            <Setter Property="Foreground" Value="#DDDDDD" />
+            <Setter Property="BorderBrush" Value="#393939" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="12,9" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="Cursor" Value="Hand" />
         </Style>
     </Window.Styles>
 
-    <Grid RowDefinitions="Auto,*" Background="#0F1016">
-        <!-- Title bar spacer -->
-        <TextBlock Grid.Row="0"
-                   Height="40"
-                   Text="LuaTools"
-                   FontWeight="Bold"
-                   Margin="12,0,0,0"
-                   VerticalAlignment="Center"
-                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+    <Grid RowDefinitions="Auto,*" Background="#181818">
+        <!-- Compact workspace header; native system window decorations retained. -->
+        <Border Grid.Row="0" Height="43" Background="#171717" BorderBrush="#2B2B2B" BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="218,*" Margin="16,0">
+                <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+                    <Border Width="24" Height="24" Background="#303030" CornerRadius="7">
+                        <Path Data="M 3,3 L 9,8 L 3,13 M 10,13 L 16,13" Stroke="#E7E7E7" StrokeThickness="1.6" Stretch="Uniform" Width="13" Height="13" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Text="LuaTools" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="Desktop workspace" Foreground="#999999" FontSize="12" VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
 
         <Grid Grid.Row="1" ColumnDefinitions="Auto,*">
             <!-- Nav rail -->
             <Border Grid.Column="0"
-                    Background="#181821"
-                    BorderBrush="#34313D" BorderThickness="0,0,1,0"
-                    MinWidth="190"
-                    Padding="10,12">
-                <DockPanel>
+                    Background="#171717"
+                    BorderBrush="#2B2B2B" BorderThickness="0,0,1,0"
+                    Width="230"
+                    Padding="9,12">
+                <DockPanel LastChildFill="False">
                     <StackPanel DockPanel.Dock="Top" Spacing="2">
-                        <Button x:Name="NavHome" Classes="navItem" Content="{x:Static res:Strings.Nav_Home}"
+                        <TextBlock Text="Workspace" FontSize="11" Foreground="#929292" Margin="10,0,0,7" />
+                        <Button x:Name="NavHome" Classes="navItem"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Left"
                                 Margin="0,0,0,2"
-                                Command="{Binding NavigateHomeCommand}" />
-                        <Button x:Name="NavAdd" Classes="navItem" Content="{x:Static res:Strings.Nav_Add}"
+                                Command="{Binding NavigateHomeCommand}" AutomationProperties.Name="{x:Static res:Strings.Nav_Home}">
+                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <Path Width="15" Height="15" Stretch="Uniform" Stroke="#B4B4B4" StrokeThickness="1.4" Data="M 2,8 L 10,2 L 18,8 M 4,7 L 4,18 L 8,18 L 8,12 L 12,12 L 12,18 L 16,18 L 16,7" VerticalAlignment="Center" />
+                                <TextBlock Text="{x:Static res:Strings.Nav_Home}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="NavAdd" Classes="navItem"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Left"
                                 Margin="0,0,0,2"
-                                Command="{Binding NavigateDownloadViewCommand}" />
-                        <Button x:Name="NavManage" Classes="navItem" Content="{x:Static res:Strings.Nav_Manage}"
+                                Command="{Binding NavigateDownloadViewCommand}" AutomationProperties.Name="{x:Static res:Strings.Nav_Add}">
+                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <Path Width="15" Height="15" Stretch="Uniform" Stroke="#B4B4B4" StrokeThickness="1.4" Data="M 3,3 L 17,3 L 17,17 L 3,17 Z M 6,10 L 14,10 M 10,6 L 10,14" VerticalAlignment="Center" />
+                                <TextBlock Text="{x:Static res:Strings.Nav_Add}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="NavManage" Classes="navItem"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Left"
                                 Margin="0,0,0,2"
-                                Command="{Binding NavigateManagePageCommand}" />
-                        <Button x:Name="NavBuilds" Classes="navItem" Content="{x:Static res:Strings.Nav_Builds}"
+                                Command="{Binding NavigateManagePageCommand}" AutomationProperties.Name="{x:Static res:Strings.Nav_Manage}">
+                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <Path Width="15" Height="15" Stretch="Uniform" Stroke="#B4B4B4" StrokeThickness="1.4" Data="M 2,4 L 8,4 L 8,10 L 2,10 Z M 12,4 L 18,4 L 18,10 L 12,10 Z M 2,13 L 8,13 L 8,19 L 2,19 Z M 12,13 L 18,13 L 18,19 L 12,19 Z" VerticalAlignment="Center" />
+                                <TextBlock Text="{x:Static res:Strings.Nav_Manage}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="NavBuilds" Classes="navItem"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Left"
                                 Margin="0,0,0,2"
-                                Command="{Binding NavigateBuildsPageCommand}" />
-                        <Button x:Name="NavMode" Classes="navItem" Content="{x:Static res:Strings.Nav_Mode}"
+                                Command="{Binding NavigateBuildsPageCommand}" AutomationProperties.Name="{x:Static res:Strings.Nav_Builds}">
+                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <Path Width="15" Height="15" Stretch="Uniform" Stroke="#B4B4B4" StrokeThickness="1.4" Data="M 2,7 L 10,2 L 18,7 L 10,12 Z M 2,7 L 2,15 L 10,19 L 18,15 L 18,7 M 10,12 L 10,19" VerticalAlignment="Center" />
+                                <TextBlock Text="{x:Static res:Strings.Nav_Builds}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="NavMode" Classes="navItem"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Left"
                                 Margin="0,0,0,2"
-                                Command="{Binding NavigateModePageCommand}" />
-                        <Button x:Name="NavFixes" Classes="navItem" Content="{x:Static res:Strings.Nav_Fixes}"
+                                Command="{Binding NavigateModePageCommand}" AutomationProperties.Name="{x:Static res:Strings.Nav_Mode}">
+                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <Path Width="15" Height="15" Stretch="Uniform" Stroke="#B4B4B4" StrokeThickness="1.4" Data="M 2,5 L 18,5 M 2,10 L 18,10 M 2,15 L 18,15 M 6,2 L 6,8 M 14,7 L 14,13 M 9,12 L 9,18" VerticalAlignment="Center" />
+                                <TextBlock Text="{x:Static res:Strings.Nav_Mode}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="NavFixes" Classes="navItem"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Left"
                                 Margin="0,0,0,2"
-                                Command="{Binding NavigateFixesPageCommand}" />
-                        <Button x:Name="NavPlugin" Classes="navItem" Content="Plugin"
+                                Command="{Binding NavigateFixesPageCommand}" AutomationProperties.Name="{x:Static res:Strings.Nav_Fixes}">
+                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <Path Width="15" Height="15" Stretch="Uniform" Stroke="#B4B4B4" StrokeThickness="1.4" Data="M 4,17 L 12,9 L 12,4 L 16,2 L 14,7 L 18,7 L 16,12 L 11,12 L 3,19 Z" VerticalAlignment="Center" />
+                                <TextBlock Text="{x:Static res:Strings.Nav_Fixes}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="NavPlugin" Classes="navItem"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Left"
                                 Margin="0,0,0,2"
-                                Command="{Binding NavigatePluginPageCommand}" />
+                                Command="{Binding NavigatePluginPageCommand}" AutomationProperties.Name="Plugin">
+                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <Path Width="15" Height="15" Stretch="Uniform" Stroke="#B4B4B4" StrokeThickness="1.4" Data="M 7,2 L 7,7 M 13,2 L 13,7 M 5,7 L 15,7 L 15,11 C 15,15 5,15 5,11 Z M 10,14 L 10,19" VerticalAlignment="Center" />
+                                <TextBlock Text="Plugin" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
 
-                    <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="0,8,0,0">
+                    <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="0,14,0,0">
+                        <TextBlock Text="System" FontSize="11" Foreground="#929292" Margin="10,0,0,7" />
                         <Button Classes="navAction" Content="{x:Static res:Strings.Nav_RestartSteam}"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Left"
                                 Click="RestartSteam_Click" />
-                        <Button x:Name="NavDownloads" Classes="navItem" Content="{x:Static res:Strings.Nav_Downloads}"
+                        <Button x:Name="NavDownloads" Classes="navItem"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Left"
-                                Command="{Binding NavigateDownloadsPageCommand}" />
-                        <Button x:Name="NavSettings" Classes="navItem" Content="{x:Static res:Strings.Nav_Settings}"
+                                Command="{Binding NavigateDownloadsPageCommand}" AutomationProperties.Name="{x:Static res:Strings.Nav_Downloads}">
+                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <Path Width="15" Height="15" Stretch="Uniform" Stroke="#B4B4B4" StrokeThickness="1.4" Data="M 10,2 L 10,13 M 5,8 L 10,13 L 15,8 M 3,14 L 3,18 L 17,18 L 17,14" VerticalAlignment="Center" />
+                                <TextBlock Text="{x:Static res:Strings.Nav_Downloads}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="NavSettings" Classes="navItem"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Left"
-                                Command="{Binding NavigateSettingsPageCommand}" />
+                                Command="{Binding NavigateSettingsPageCommand}" AutomationProperties.Name="{x:Static res:Strings.Nav_Settings}">
+                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <Path Width="15" Height="15" Stretch="Uniform" Stroke="#B4B4B4" StrokeThickness="1.4" Data="M 10,2 L 12,5 L 16,5 L 17,8 L 15,10 L 17,12 L 16,15 L 12,15 L 10,18 L 8,15 L 4,15 L 3,12 L 5,10 L 3,8 L 4,5 L 8,5 Z M 10,7 A 3,3 0 1 0 10,13 A 3,3 0 1 0 10,7" VerticalAlignment="Center" />
+                                <TextBlock Text="{x:Static res:Strings.Nav_Settings}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
 
-                    <StackPanel DockPanel.Dock="Bottom" Margin="8,4,8,8" Spacing="4">
+                    <StackPanel DockPanel.Dock="Bottom" Margin="8,4,8,8" Spacing="8">
                         <Button Content="{x:Static res:Strings.Nav_SignInDiscord}"
                                 HorizontalAlignment="Stretch"
                                 IsVisible="{Binding IsGuest}"
@@ -125,13 +180,13 @@
                         <TextBlock Text="{Binding FooterStatus}"
                                    FontSize="11"
                                    TextTrimming="CharacterEllipsis"
-                                   Foreground="#6b7280" />
+                                   Foreground="#999999" />
                     </StackPanel>
                 </DockPanel>
             </Border>
 
             <!-- Content host -->
-            <Border Grid.Column="1">
+            <Border Grid.Column="1" Background="#181818">
                 <ContentControl x:Name="PageHost" />
             </Border>
         </Grid>
@@ -141,7 +196,7 @@
 
         <Border x:Name="ToastHost" Grid.RowSpan="2" IsVisible="False"
                 HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="20" Padding="14"
-                MaxWidth="360" Background="#24252b" BorderBrush="#555b66" BorderThickness="1"
+                MaxWidth="360" Background="#252525" BorderBrush="#3C3C3C" BorderThickness="1"
                 CornerRadius="8">
             <StackPanel Spacing="5">
                 <TextBlock x:Name="ToastTitle" FontWeight="Bold" TextWrapping="Wrap" />
