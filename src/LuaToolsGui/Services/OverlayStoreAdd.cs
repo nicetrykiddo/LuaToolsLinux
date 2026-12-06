@@ -71,9 +71,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                     .ThenBy(source => source.Label, StringComparer.OrdinalIgnoreCase)
                     .ToArray();
                 Volatile.Write(ref entry.Current, new View(appId, "ready",
-                    sources.Any(source => source.CanDownload)
-                        ? "Select a source to import this game."
-                        : "No downloadable sources are available. Check the provider statuses below.",
+                    sources.Any(source => source.CanDownload) ? null : "No sources available.",
                     sources));
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested)
