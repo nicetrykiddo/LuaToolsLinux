@@ -132,8 +132,7 @@ public sealed class SlsNativeInstallTests
                 readinessCheck: _ => Task.FromResult<string?>(null),
                 commandSender: sent.Add,
                 stateReader: _ => SteamLibraryService.InstallState.Downloading,
-                verificationWindow: TimeSpan.Zero,
-                subscriptionReader: (_, _) => Task.FromResult<bool?>(true));
+                verificationWindow: TimeSpan.Zero);
             Assert.Equal("started", result.Phase);
             Assert.Equal(new[] { $"install|{GameId}|0" }, sent);
             Assert.Contains("Plugins: no", File.ReadAllText(config));
@@ -170,8 +169,7 @@ public sealed class SlsNativeInstallTests
             var result = await SlsNativeInstall.RunAsync(appId, steam, CancellationToken.None,
                 configOverride: config, readinessCheck: _ => Task.FromResult<string?>(null),
                 commandSender: _ => { }, stateReader: _ => null,
-                verificationWindow: TimeSpan.Zero,
-                subscriptionReader: (_, _) => Task.FromResult<bool?>(true));
+                verificationWindow: TimeSpan.Zero);
             Assert.Equal("unconfirmed", result.Phase);
             Assert.Equal("No Steam download detected.", result.Message);
             Assert.DoesNotContain("started downloading", result.Message, StringComparison.OrdinalIgnoreCase);
@@ -235,8 +233,7 @@ public sealed class SlsNativeInstallTests
                     File.AppendAllText(contentLog,
                         $"[2026-12-06 19:32:32] Failed installing AppID {appId} ({reason})\n");
                 },
-                stateReader: _ => null, verificationWindow: TimeSpan.Zero,
-                subscriptionReader: (_, _) => Task.FromResult<bool?>(true));
+                stateReader: _ => null, verificationWindow: TimeSpan.Zero);
             Assert.Equal(new[] { $"install|{appId}|0" }, sent);
             Assert.Equal("failed", result.Phase);
             Assert.Equal("Steam rejected the install: " + reason, result.Message);
@@ -246,35 +243,6 @@ public sealed class SlsNativeInstallTests
             File.Delete(Path.Combine(AppPaths.DataDir, "native-installs", $"{appId}.json"));
             Directory.Delete(root, recursive: true);
         }
-    }
-
-    [Fact]
-    public async Task WaitsForSteamAppSubscriptionToBecomeAvailable()
-    {
-        var states = new Queue<bool?>([false, false, true]);
-        var result = await SlsNativeInstall.AwaitSubscriptionAsync(
-            105600, (_, _) => Task.FromResult(states.Dequeue()),
-            CancellationToken.None, attempts: 3, delay: TimeSpan.Zero);
-        Assert.Equal(true, result);
-        Assert.Empty(states);
-    }
-
-    [Fact]
-    public async Task DoesNotMistakeMissingSubscriptionForReadyState()
-    {
-        var result = await SlsNativeInstall.AwaitSubscriptionAsync(
-            105600, (_, _) => Task.FromResult<bool?>(false),
-            CancellationToken.None, attempts: 2, delay: TimeSpan.Zero);
-        Assert.Equal(false, result);
-    }
-
-    [Fact]
-    public async Task UnknownSteamSubscriptionDoesNotBlockInstallFallback()
-    {
-        var result = await SlsNativeInstall.AwaitSubscriptionAsync(
-            105600, (_, _) => Task.FromResult<bool?>(null),
-            CancellationToken.None, attempts: 2, delay: TimeSpan.Zero);
-        Assert.Null(result);
     }
 
     [Fact]
