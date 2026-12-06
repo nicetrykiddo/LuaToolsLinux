@@ -149,7 +149,7 @@ internal static class SlsNativeInstall
             await Task.Delay(TimeSpan.FromMilliseconds(750), ct);
             commandSender(SlsSteamPipe.InstallCommand(appId));
 
-            Save(BuildStatus(appId, "running", "SLSsteam received the install request. Checking Steam Downloads…"));
+            Save(BuildStatus(appId, "running", "Install command sent. Waiting for Steam…"));
             stateReader ??= id => new SteamLibraryService(steam).EnumerateTracked()
                 .FirstOrDefault(entry => entry.AppId == id)?.State;
 
@@ -161,17 +161,17 @@ internal static class SlsNativeInstall
                 var state = stateReader(appId);
                 if (state == SteamLibraryService.InstallState.Installed)
                     return Finish(BuildStatus(appId, "installed",
-                        "Steam reports the game installed. Open its Library page to play."));
+                        "Game installed."));
                 if (state is SteamLibraryService.InstallState.Downloading or
                     SteamLibraryService.InstallState.Staging)
                     return Finish(BuildStatus(appId, "started",
-                        "Steam started downloading or staging the game. See Steam Downloads."));
+                        "Steam download started."));
                 if (DateTimeOffset.UtcNow >= until) break;
                 await Task.Delay(TimeSpan.FromMilliseconds(500), ct);
             } while (true);
 
-            return Finish(BuildStatus(appId, "staged",
-                "SLSsteam received the request, but Steam download progress is not confirmed. Check Steam Downloads."));
+            return Finish(BuildStatus(appId, "unconfirmed",
+                "No Steam download detected."));
         }
         catch (OperationCanceledException)
         {
