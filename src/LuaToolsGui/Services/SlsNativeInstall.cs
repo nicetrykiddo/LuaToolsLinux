@@ -109,6 +109,15 @@ internal static class SlsNativeInstall
         _ = Task.Run(async () =>
         {
             try { await RunAsync(appId, steam, stop); }
+            catch (Exception ex)
+            {
+                // A background failure must settle the UI rather than leaving
+                // a permanent loading state. Never let the cleanup throw.
+                try { Save(BuildStatus(appId, "failed",
+                    "Install failed: " + Redact(ex.Message))); }
+                catch (Exception saveError) when (saveError is IOException or
+                    UnauthorizedAccessException) { }
+            }
             finally { InFlight.TryRemove(appId, out _); }
         }, CancellationToken.None);
         return true;
