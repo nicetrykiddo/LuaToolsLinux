@@ -379,7 +379,8 @@ test('failed Steam install is quiet on purchase page but visible under details',
   const game={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'NotStarted',
     Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
   const native={AppId:105600,Phase:'failed',Busy:false,UpdatedUtc:new Date().toISOString(),
-    Message:'Steam rejected the install: No subscription'};
+    Message:'Steam error: No subscription',
+    Diagnostics:'AppID: 105600\\nSteam result: No subscription\\nRegistered depots: 2\\nSteam appmanifest: absent'};
   const f=fixture('https://store.steampowered.com/app/105600/Terraria/',
     [game],[],[],[],true,[native]);
   f.evaluate();
@@ -388,6 +389,11 @@ test('failed Steam install is quiet on purchase page but visible under details',
   assert.ok(findButton(root.shadow,'Install failed'));
   findButton(root.shadow,'Install failed').click();
   assert.ok(children(root.shadow).some(node=>node.textContent===native.Message));
+  const diagnostic = children(root.shadow).find(node => node.tagName==='pre' &&
+    node.className==='diagnostics');
+  assert.ok(diagnostic);
+  assert.ok(diagnostic.textContent.includes('Steam result: No subscription'));
+  assert.ok(diagnostic.textContent.includes('Registered depots: 2'));
 });
 
 test('native install in progress is visible and its action cannot be pressed twice', () => {
