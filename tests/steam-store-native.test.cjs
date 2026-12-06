@@ -271,7 +271,7 @@ test('source response clears stale request message and preserves failed status',
   assert.ok(children(root.shadow).some(node => node.textContent==='Network error'));
 });
 
-test('STM option appears in Store when installed and submits native install per game', () => {
+test('LuaTools native install appears in Store and submits one request per game', () => {
   const game = { AppId:2406770, Name:'Bodycam', LuaImported:true,
     SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false };
   const f = fixture('https://store.steampowered.com/app/2406770/Bodycam/',
