@@ -18,6 +18,24 @@ public sealed class StandaloneOverlayTests
         Assert.Empty(StandaloneOverlay.ParseCdpPorts("--remote-debugging-port=80\0"));
     }
 
+    [Theory]
+    [InlineData("Steam browser rejected Runtime.evaluate (-32000): Cannot find context with specified id")]
+    [InlineData("Execution context was destroyed.")]
+    [InlineData("Cannot find context with id 54")]
+    public void StaleCefContextIsRecoverableAfterNavigation(string error)
+    {
+        Assert.True(StandaloneOverlay.IsMissingExecutionContext(error));
+    }
+
+    [Theory]
+    [InlineData("Target closed")]
+    [InlineData("Runtime.evaluate permission denied")]
+    [InlineData("Steam browser response was too large")]
+    public void UnrelatedBrowserFailuresAreNotSilentlyDiscarded(string error)
+    {
+        Assert.False(StandaloneOverlay.IsMissingExecutionContext(error));
+    }
+
     [Fact]
     public void BrowserProtocolErrorsPreserveActionableReason()
     {
