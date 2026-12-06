@@ -106,7 +106,7 @@
                 </Transitions>
             </Setter>
         </Style>
-        <Style Selector="Window.motionOn TextBox:focus-within /template/ Border#PART_BorderElement">
+        <Style Selector="Window.motionOn TextBox:focus:not(:error) /template/ Border#PART_BorderElement">
             <Setter Property="BorderBrush" Value="#6B9CCE" />
         </Style>
         <Style Selector="Window.motionOn ToggleButton">
@@ -127,6 +127,32 @@
                     <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
                 </Transitions>
             </Setter>
+        </Style>
+        <Style Selector="Window.motionOn ComboBox /template/ PathIcon#DropDownGlyph">
+            <Setter Property="RenderTransform" Value="rotate(0deg)" />
+            <Setter Property="Transitions">
+                <Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.16" Easing="CubicEaseOut" /></Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Window.motionOn ComboBox[IsDropDownOpen=True] /template/ PathIcon#DropDownGlyph">
+            <Setter Property="RenderTransform" Value="rotate(180deg)" />
+        </Style>
+        <Style Selector="Window.motionOn ComboBox[IsDropDownOpen=True] /template/ Border#PopupBorder">
+            <Style.Animations>
+                <Animation Duration="0:0:0.14" Easing="CubicEaseOut">
+                    <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.65" /></KeyFrame>
+                    <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+        <Style Selector="Window.motionOn CheckBox">
+            <Setter Property="RenderTransform" Value="scale(1)" />
+            <Setter Property="Transitions">
+                <Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12" Easing="CubicEaseOut" /></Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Window.motionOn CheckBox:pressed">
+            <Setter Property="RenderTransform" Value="scale(0.97)" />
         </Style>
         <Style Selector="ToolTip">
             <Setter Property="Background" Value="#292929" />
