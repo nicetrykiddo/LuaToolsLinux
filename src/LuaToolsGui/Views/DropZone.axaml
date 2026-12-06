@@ -11,55 +11,26 @@
     <Grid>
         <!-- The drop box -->
         <Border
-            MinHeight="92"
-            Padding="16,14"
-            Background="#0AFFFFFF"
-            BorderBrush="#28FFFFFF"
-            BorderThickness="1.4"
-            CornerRadius="10">
+            MinHeight="104"
+            Padding="16"
+            Background="#202020"
+            BorderBrush="#363636"
+            BorderThickness="1"
+            CornerRadius="12">
 
-            <StackPanel
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                Orientation="Horizontal">
-                <ctrls:SymbolIcon
-                    VerticalAlignment="Center"
-                    FontSize="22"
-                    Foreground="#a78bfa"
-                    Glyph="&#xE896;" />
-                <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
-                    <TextBlock
-                        FontSize="13.5"
-                        FontWeight="SemiBold"
-                        Foreground="#e5e7eb"
-                        Text="{x:Static res:Strings.Drop_Title}" />
-                    <!-- The box also takes a dragged SteamDB / Steam store link (installs that appid)                         a separate line because Drop_Title is already translated into 29 languages and
-                         rewording it would leave every one of them describing the old behaviour. -->
-                    <TextBlock
-                        Margin="0,2,0,0"
-                        FontSize="11.5"
-                        Foreground="#9ca3af"
-                        Text="{x:Static res:Strings.Drop_LinkHint}" />
-
-                    <!-- Alternative to dragging: pick files from a dialog. Reuses the same install path. -->
-                    <Button
-                        Margin="0,8,0,0"
-                        Padding="10,5"
-                        HorizontalAlignment="Left"
-                        Click="OnBrowseClick"
-                        Content="{x:Static res:Strings.Drop_BrowseFiles}"
-                        FontSize="11.5" />
-
-                    <!-- Result banner (inline under the hint) -->
-                    <TextBlock
-                        Margin="0,8,0,0"
-                        FontSize="12"
-                        Text="{Binding ResultText}"
-                        TextWrapping="Wrap"
-                        Foreground="#34d399"
-                        IsVisible="{Binding HasResult, Converter={StaticResource BoolToVis}}" />
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <Border Width="38" Height="38" CornerRadius="9" Background="#2B2B2B" VerticalAlignment="Top" Margin="0,0,14,0">
+                    <Path Width="18" Height="18" Stretch="Uniform" Stroke="#D5D5D5" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 10,14 L 10,2 M 5,7 L 10,2 L 15,7 M 3,12 L 3,18 L 17,18 L 17,12" />
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4" Margin="0,0,12,0">
+                    <TextBlock FontSize="14" FontWeight="SemiBold" Text="{x:Static res:Strings.Drop_Title}" TextWrapping="Wrap" />
+                    <TextBlock FontSize="12" Classes="muted" Text="{x:Static res:Strings.Drop_LinkHint}" TextWrapping="Wrap" />
+                    <TextBlock FontSize="12" Text="{Binding ResultText}" TextWrapping="Wrap" Foreground="#34d399"
+                               IsVisible="{Binding HasResult, Converter={StaticResource BoolToVis}}" />
                 </StackPanel>
-            </StackPanel>
+                <Button Grid.Column="2" Classes="accent" VerticalAlignment="Center" Click="OnBrowseClick"
+                        Content="{x:Static res:Strings.Drop_BrowseFiles}" />
+            </Grid>
         </Border>
     </Grid>
 </UserControl>
