@@ -35,6 +35,24 @@
             <Setter Property="Background" Value="#2D2D2D" />
             <Setter Property="BorderBrush" Value="#545454" />
         </Style>
+            <Style Selector="Window.motionOn Button.recentGame">
+            <Setter Property="RenderTransform" Value="scale(1)" />
+            <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.15" />
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.19" Easing="CubicEaseOut" />
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Window.motionOn Button.recentGame:pointerover">
+            <Setter Property="RenderTransform" Value="translate(0px,-2px) scale(1.012)" />
+        </Style>
+        <Style Selector="Window.motionOn Button.recentGame:pressed">
+            <Setter Property="RenderTransform" Value="scale(0.975)" />
+        </Style>
     </UserControl.Styles>
 
     <Grid>
