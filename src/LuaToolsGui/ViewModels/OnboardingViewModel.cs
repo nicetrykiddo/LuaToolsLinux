@@ -69,7 +69,7 @@ public partial class OnboardingViewModel : ObservableObject
     public void OpenSetup(bool review = false)
     {
         if (IsBusy) return;
-        if (review)
+        if (review && _cache.OnboardingComplete)
         {
             ApplyRecommended = false;
             InstallPlugin = false;
