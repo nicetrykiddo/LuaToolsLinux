@@ -104,6 +104,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
             string? staged = null;
             try
             {
+                await using var appLock = await SharedDownloadLock.AcquireAppAsync(appId, cancellation.Token);
                 var auth = new AuthService();
                 bool hubcapSource = source == "Sadie (Morrenus)";
                 if (!hubcapSource && !await auth.InitializeAsync())
@@ -139,6 +140,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                             prior.Sources));
                         return;
                     }
+                    await using var installLock = await SharedDownloadLock.AcquireInstallAsync(cancellation.Token);
                     InstallResult result = ManifestJobFactory.IsZip(staged)
                         ? installer.InstallZip(staged, appId, source: "Steam Store", allowLuaOverwrite: false)
                         : installer.InstallLua(staged, appId, source: "Steam Store", allowOverwrite: false);

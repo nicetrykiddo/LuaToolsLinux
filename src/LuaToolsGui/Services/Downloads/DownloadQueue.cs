@@ -316,6 +316,8 @@ public class DownloadQueue : IHostedService
 
         try
         {
+            await using var appLock = await SharedDownloadLock.AcquireAppAsync(item.Job.AppId, ct);
+
             // ── 1. Download ──────────────────────────────────────────
             // Progress is time-throttled here rather than in the services: a report arrives per 80 KB
             // chunk (~25,000 for a 2 GB zip) and posting each one would flood the UI thread.
@@ -366,6 +368,7 @@ public class DownloadQueue : IHostedService
             JobResult result;
             try
             {
+                await using var installLock = await SharedDownloadLock.AcquireInstallAsync(ct);
                 result = await Task.Run(() => item.Job.InstallAsync(file!, item, ct), CancellationToken.None);
             }
             finally { _installGate.Release(); }
