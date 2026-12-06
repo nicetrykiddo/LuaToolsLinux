@@ -277,11 +277,11 @@ internal static class StandaloneOverlay
                             if (action is { Action: "native-install" } native)
                             {
                                 var selected = games.FirstOrDefault(game => game.AppId == native.AppId);
-                                string message = selected is { LuaImported: true } &&
-                                    SlsNativeInstall.Start(native.AppId, steam, stop.Token)
-                                    ? "LuaTools is preparing the SLSsteam install. See Downloads for progress."
-                                    : "An install is already running or no imported Lua exists for this game.";
-                                await connection.ShowStatusAsync(message, stop.Token);
+                                if (selected is { LuaImported: true } &&
+                                    SlsNativeInstall.Start(native.AppId, steam, stop.Token))
+                                    continue;
+                                await connection.ShowStatusAsync(
+                                    "Installation could not start.", stop.Token);
                                 continue;
                             }
                             if (action is { Action: "check-steam-license" } license)
