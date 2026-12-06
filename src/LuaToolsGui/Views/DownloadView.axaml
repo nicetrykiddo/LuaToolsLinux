@@ -9,7 +9,7 @@
     xmlns:vm="clr-namespace:LuaToolsGui.ViewModels">
 
     <UserControl.Resources>
-        <!-- One diff row: clickable → SteamDB. Real name on top, "id · size · OS · lang" below, DLC/SHARED chip right. -->
+        
         <DataTemplate x:Key="DiffRowTemplate">
             <Button
                 Margin="0,0,0,2"
@@ -80,7 +80,7 @@
             </Button>
         </DataTemplate>
 
-        <!-- One featured card: wide capsule art + name; whole card is a button. Shared by both rows. -->
+        
         <DataTemplate x:Key="FeaturedCardTemplate">
             <Button
                 Width="190"
@@ -138,12 +138,12 @@
                 Foreground="#9ca3af"
                 Text="{x:Static res:Strings.Add_Subtitle}" />
 
-            <!-- Search -->
+            
             <TextBox
                 Watermark="{x:Static res:Strings.Add_SearchPlaceholder}"
                 Text="{Binding SearchText}" />
 
-            <!-- Autocomplete results -->
+            
             <Border
                 Margin="0,6,0,0"
                 Background="#14141c"
@@ -191,13 +191,12 @@
                 </ItemsControl>
             </Border>
 
-            <!-- Featured rows (Steam top-sellers / new-releases). Idle-only: the whole block hides once you
-                 search or pick a game. Two stacked labeled rows, each a horizontally-scrolling card strip. -->
+            
             <StackPanel
                 Margin="0,18,0,0"
                 IsVisible="{Binding ShowFeatured, Converter={StaticResource BoolToVis}}">
 
-                <!-- Top Sellers row -->
+                
                 <StackPanel IsVisible="{Binding HasTopSellers, Converter={StaticResource BoolToVis}}">
                     <TextBlock
                         FontSize="13"
@@ -209,7 +208,7 @@
                         HorizontalScrollBarVisibility="Auto"
                         PointerWheelChanged="FeaturedStrip_PreviewMouseWheel"
                         VerticalScrollBarVisibility="Disabled">
-                        <!-- Bottom margin keeps the horizontal scrollbar off the cover art. -->
+                        
                         <ItemsControl
                             Margin="0,0,0,12"
                             ItemTemplate="{StaticResource FeaturedCardTemplate}"
@@ -223,7 +222,7 @@
                     </ScrollViewer>
                 </StackPanel>
 
-                <!-- New Releases row -->
+                
                 <StackPanel Margin="0,16,0,0" IsVisible="{Binding HasNewReleases, Converter={StaticResource BoolToVis}}">
                     <TextBlock
                         FontSize="13"
@@ -235,7 +234,7 @@
                         HorizontalScrollBarVisibility="Auto"
                         PointerWheelChanged="FeaturedStrip_PreviewMouseWheel"
                         VerticalScrollBarVisibility="Disabled">
-                        <!-- Bottom margin keeps the horizontal scrollbar off the cover art. -->
+                        
                         <ItemsControl
                             Margin="0,0,0,12"
                             ItemTemplate="{StaticResource FeaturedCardTemplate}"
@@ -250,7 +249,7 @@
                 </StackPanel>
             </StackPanel>
 
-            <!-- Game info card -->
+            
             <Border
                 Margin="0,14,0,0"
                 Background="#0DFFFFFF"
@@ -303,7 +302,7 @@
                 </StackPanel>
             </Border>
 
-            <!-- FastFetch toggle -->
+            
             <Grid
                 Margin="0,12,0,0"
                 IsVisible="{Binding HasDetails, Converter={StaticResource BoolToVis}}">
@@ -327,7 +326,7 @@
                     IsChecked="{Binding FastFetch, Mode=TwoWay}" />
             </Grid>
 
-            <!-- Fetch button -->
+            
             <Button
                 Margin="0,14,0,0"
                 HorizontalAlignment="Stretch"
@@ -340,7 +339,7 @@
                 </Grid>
             </Button>
 
-            <!-- Error -->
+            
             <TextBlock
                 Margin="0,12,0,0"
                 FontSize="13"
@@ -349,7 +348,7 @@
                 TextWrapping="Wrap"
                 IsVisible="{Binding Error, Converter={StaticResource NullToCollapsed}}" />
 
-            <!-- Install result banner (green on success, amber on partial/failed) -->
+            
             <Border
                 Margin="0,12,0,0"
                 Padding="12,9"
@@ -372,7 +371,7 @@
                         FontSize="13"
                         Text="{Binding InstallStatus}"
                         TextWrapping="Wrap" />
-                    <!-- Reveal only makes sense on a successful install. -->
+                    
                     <StackPanel Grid.Column="2" Orientation="Horizontal">
                         <Button
                             Command="{Binding RevealInstalledCommand}"
@@ -386,20 +385,20 @@
                         <Button
                             Margin="8,0,0,0"
                             Command="{Binding InstallInSteamCommand}"
-                            Content="Install in Steam"
+                            Content="Steam install dialog"
                             ToolTip.Tip="Use Steam's own install dialog; Steam checks account access and manages downloads."
                             IsVisible="{Binding CanInstallInSteam, Converter={StaticResource BoolToVis}}" />
                         <Button
                             Margin="8,0,0,0"
-                            Command="{Binding InstallWithStmCommand}"
-                            Content="Install via STM (test backend)"
-                            ToolTip.Tip="Temporary external integration retained until LuaTools has feature parity."
-                            IsVisible="{Binding CanInstallWithStm, Converter={StaticResource BoolToVis}}" />
+                            Command="{Binding InstallNativeCommand}"
+                            Content="Install with LuaTools"
+                            ToolTip.Tip="Register imported depots through SLSsteam and request a native Steam download."
+                            IsVisible="{Binding CanNativeInstall, Converter={StaticResource BoolToVis}}" />
                     </StackPanel>
                 </Grid>
             </Border>
 
-            <!-- Manifest sources -->
+            
             <ItemsControl
                 Margin="0,12,0,0"
                 ItemsSource="{Binding Sources}"
@@ -437,7 +436,7 @@
                                             IsVisible="{Binding NeedsKey, Converter={StaticResource BoolToVis}}" />
                                     </StackPanel>
 
-                                    <!-- Usage + supporter badges -->
+                                    
                                     <StackPanel
                                         Grid.Column="1"
                                         Margin="0,0,8,0"
@@ -477,7 +476,7 @@
                                         </Border>
                                     </StackPanel>
 
-                                    <!-- Status badge -->
+                                    
                                     <Border
                                         Grid.Column="2"
                                         Margin="0,0,8,0"
@@ -513,7 +512,7 @@
                                         Content="{x:Static res:Strings.Add_Download}"
                                         IsVisible="{Binding CanDownload, Converter={StaticResource BoolToVis}}" />
 
-                                    <!-- Key-gated and not configured -->
+                                    
                                     <TextBlock
                                         Grid.Column="4"
                                         VerticalAlignment="Center"
@@ -524,7 +523,7 @@
                                         IsVisible="{Binding IsLocked, Converter={StaticResource BoolToVis}}" />
                                 </Grid>
 
-                                <!--  Progress is owned by the shared download queue; this row is just a view onto it.  -->
+                                
                                 <ProgressBar
                                     Margin="0,8,0,0"
                                     IsIndeterminate="{Binding QueueItem.IsIndeterminate, FallbackValue=False}"
@@ -552,7 +551,7 @@
                                         Text="{Binding QueueItem.EtaLabel}" />
                                 </StackPanel>
 
-                                <!--  Queued behind something else: say so, since nothing is moving yet.  -->
+                                
                                 <TextBlock
                                     Margin="0,5,0,0"
                                     FontSize="11"
@@ -565,9 +564,9 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <!-- DLC info -->
+            
             <StackPanel Margin="0,12,0,0" IsVisible="{Binding HasDlcInfo, Converter={StaticResource BoolToVis}}">
-                <!-- Stat tiles -->
+                
                 <UniformGrid Columns="3">
                     <Border
                         Margin="0,0,4,0"
@@ -631,7 +630,7 @@
                     </Border>
                 </UniformGrid>
 
-                <!-- Depot list -->
+                
                 <ItemsControl
                     MaxHeight="220"
                     Margin="0,10,0,0"
@@ -639,7 +638,7 @@
                     <ItemsControl.Template>
                         <ControlTemplate TargetType="ItemsControl">
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <!-- Right margin keeps the scrollbar in its own lane instead of sitting on the rows. -->
+                                
                                 <ItemsPresenter Margin="0,0,12,0" />
                             </ScrollViewer>
                         </ControlTemplate>
@@ -682,7 +681,7 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <!-- Generate -->
+                
                 <Button
                     Margin="0,10,0,0"
                     HorizontalAlignment="Stretch"
@@ -704,7 +703,7 @@
                     TextWrapping="Wrap" />
             </StackPanel>
 
-            <!-- Already have files? Drag them in -->
+            
             <TextBlock
                 Margin="0,24,0,0"
                 FontSize="13"
@@ -715,7 +714,7 @@
         </StackPanel>
     </ScrollViewer>
 
-    <!-- Overwrite confirm: dim scrim + centered before/after diff -->
+    
     <Grid
         Background="#99000000"
         IsVisible="{Binding IsConfirmingOverwrite, Converter={StaticResource BoolToVis}}">
@@ -753,9 +752,9 @@
                     Grid.Row="2"
                     Margin="0,14,0,0"
                     VerticalScrollBarVisibility="Auto">
-                    <!-- Right margin keeps the scrollbar in its own lane instead of sitting on the rows. -->
+                    
                     <StackPanel Margin="0,0,12,0">
-                        <!-- No changes note -->
+                        
                         <TextBlock
                             FontSize="12.5"
                             Foreground="#6b7280"
@@ -763,7 +762,7 @@
                             TextWrapping="Wrap"
                             IsVisible="{Binding ConfirmNoChanges, Converter={StaticResource NullToCollapsed}}" />
 
-                        <!-- Adding -->
+                        
                         <StackPanel IsVisible="{Binding HasDiffAdded, Converter={StaticResource BoolToVis}}">
                             <TextBlock
                                 FontSize="13"
@@ -776,7 +775,7 @@
                                 ItemsSource="{Binding DiffAdded}" />
                         </StackPanel>
 
-                        <!-- Removing -->
+                        
                         <StackPanel Margin="0,10,0,0" IsVisible="{Binding HasDiffRemoved, Converter={StaticResource BoolToVis}}">
                             <TextBlock
                                 FontSize="13"
@@ -791,7 +790,7 @@
                     </StackPanel>
                 </ScrollViewer>
 
-                <!-- Actions -->
+                
                 <StackPanel
                     Grid.Row="3"
                     Margin="0,16,0,0"
@@ -810,7 +809,7 @@
         </Border>
     </Grid>
 
-    <!-- Drag-and-drop overwrite confirm (the DropZone's own flow), page-spanning. -->
+    
     <views:ConfirmOverlay DataContext="{Binding Drop}" />
     </Grid>
 </UserControl>
