@@ -703,7 +703,7 @@
     </ctrls:SmoothScrollViewer>
 
     
-    <Grid
+    <Grid ctrls:DesktopMotion.Reveal="True"
         Background="#99000000"
         IsVisible="{Binding IsConfirmingOverwrite, Converter={StaticResource BoolToVis}}">
         <Border
