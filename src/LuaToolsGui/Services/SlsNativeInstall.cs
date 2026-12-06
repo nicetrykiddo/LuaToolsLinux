@@ -34,6 +34,8 @@ internal static class SlsNativeInstall
             if (status?.AppId != appId ||
                 DateTimeOffset.UtcNow - status.UpdatedUtc > TimeSpan.FromDays(7))
                 return null;
+            if (status.Phase == "staged")
+                status = status with { Phase = "unconfirmed", Message = "No Steam download detected." };
             return status.Busy && DateTimeOffset.UtcNow - status.UpdatedUtc > TimeSpan.FromMinutes(6)
                 ? status with { Phase = "failed", Message = "The previous Steam installation request stopped unexpectedly." }
                 : status;
