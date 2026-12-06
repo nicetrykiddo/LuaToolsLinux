@@ -67,8 +67,8 @@ public sealed class SlsNativeInstallTests
 
     [Theory]
     [InlineData("AdditionalApps: [123]", "unsupported inline YAML")]
-    [InlineData("API: no\\nAPI: no", "repeats setting API")]
-    [InlineData("AdditionalApps:\\nAdditionalApps:", "repeats section AdditionalApps")]
+    [InlineData("API: no\nAPI: no", "repeats setting API")]
+    [InlineData("AdditionalApps:\nAdditionalApps:", "repeats section AdditionalApps")]
     public void RejectsAmbiguousSlssteamYamlWithoutSilentlyDuplicatingKeys(
         string source, string reason)
     {
@@ -77,11 +77,10 @@ public sealed class SlsNativeInstallTests
         {
             string luaFile = Path.Combine(root, $"{GameId}.lua");
             File.WriteAllText(luaFile,
-                $"addappid({GameId})\\naddappid(42424556, 1, \\"{new string('a', 64)}\\")\\n"
-                    .Replace("\\\\n", "\\n"));
+                $"addappid({GameId})\naddappid(42424556, 1, \"{new string('a', 64)}\")\n");
             var lua = Assert.IsType<LuaContents>(LuaFileParser.Parse(luaFile, GameId));
             var error = Assert.Throws<InvalidDataException>(() =>
-                SlsGameRegistration.Prepare(source.Replace("\\\\n", "\\n"), GameId, lua));
+                SlsGameRegistration.Prepare(source, GameId, lua));
             Assert.Contains(reason, error.Message);
         }
         finally { Directory.Delete(root, recursive: true); }
