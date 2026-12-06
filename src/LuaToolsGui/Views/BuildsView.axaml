@@ -240,12 +240,6 @@
                     Foreground="#9ca3af"
                     Text="{x:Static res:Strings.Builds_Subtitle}"
                     TextWrapping="Wrap" />
-                <TextBlock Margin="0,5,0,0"
-                           Text="{Binding NativeInstallStatus}"
-                           FontSize="11"
-                           Foreground="#93c5fd"
-                           TextWrapping="Wrap"
-                           IsVisible="{Binding NativeInstallStatus, Converter={StaticResource NullToCollapsed}}" />
             </StackPanel>
             <StackPanel
                 Grid.Column="1"
@@ -267,12 +261,6 @@
                     Content="{x:Static res:Strings.Builds_Action_Download}"
                     IsEnabled="{Binding HasSelection}"
                     IsVisible="{Binding IsBrowseMode, Converter={StaticResource BoolToVis}}" />
-                <Button
-                    Margin="8,0,0,0"
-                    Command="{Binding NativeInstallCommand}"
-                    Content="Install with LuaTools"
-                    ToolTip.Tip="Use LuaTools and SLSsteam to request a native Steam download."
-                    IsVisible="{Binding CanNativeInstall, Converter={StaticResource BoolToVis}}" />
                 <Button
                     Margin="8,0,0,0"
                     Command="{Binding OpenInManageCommand}"

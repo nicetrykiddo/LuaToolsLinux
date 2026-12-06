@@ -174,8 +174,6 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
         IsRenaming = false;
         DepotSearchText = "";
         RefreshVariants();
-        NativeInstallStatus = SlsNativeInstall.Read(value.AppId)?.Message;
-        OnPropertyChanged(nameof(CanNativeInstall));
         _ = LoadDepotsAsync();
         _ = LoadBuildHistoryAsync();
     }
@@ -330,31 +328,6 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     public bool CanRename => SelectedVariant is not null;
 
     [ObservableProperty] private string? _latestBuildLabel;
-
-    [ObservableProperty] private bool _nativeInstallBusy;
-    [ObservableProperty] private string? _nativeInstallStatus;
-    public bool CanNativeInstall => ActiveGame is { } game && SlsNativeInstall.IsAvailable &&
-        SlsNativeInstall.ImportedLuaPath(_steam, game.AppId) is not null && !NativeInstallBusy;
-
-    [RelayCommand]
-    private async Task NativeInstallAsync()
-    {
-        if (ActiveGame is not { } game || !CanNativeInstall) return;
-        long appId = game.AppId;
-        NativeInstallBusy = true;
-        OnPropertyChanged(nameof(CanNativeInstall));
-        NativeInstallStatus = "Preparing native install with SLSsteam…";
-        try
-        {
-            var result = await SlsNativeInstall.RunAsync(appId, _steam, CancellationToken.None);
-            NativeInstallStatus = result.Message;
-        }
-        finally
-        {
-            NativeInstallBusy = false;
-            OnPropertyChanged(nameof(CanNativeInstall));
-        }
-    }
 
     private readonly SteamBuildHistory _buildHistory = new();
     private long _buildHistoryRequest;
