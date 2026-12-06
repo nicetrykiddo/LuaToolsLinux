@@ -25,11 +25,8 @@ public partial class SourceRowViewModel : ObservableObject
     public bool IsAvailable => Status == "available";
     public string StatusLabel => Status.ToUpperInvariant();
 
-    /// <summary>Hide the status badge when availability is unknown (e.g. a Hubcap row with no key set.
-    /// We can't check, so we don't show a misleading badge; the "needs key" hint covers it instead).</summary>
     public bool ShowStatus => Status != "unknown";
 
-    /// <summary>Hubcap key not configured. Show a hint instead of a download button.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanDownload))]
     private bool _isLocked;
@@ -37,14 +34,10 @@ public partial class SourceRowViewModel : ObservableObject
     [ObservableProperty] private string? _statsText;
     [ObservableProperty] private bool _isSupporter;
 
-    /// <summary>The queue item for this row's in-flight download, if any. The row's progress bar binds
-    /// straight through to it, so the queue stays the only owner of download state.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanDownload))]
     private DownloadItem? _queueItem;
 
-    // Guard against re-queuing from a double-click while the item is still live. The queue's DedupeKey
-    // would collapse it anyway; this just keeps the button from looking clickable.
     public bool CanDownload => IsAvailable && !IsLocked && QueueItem?.IsActive != true;
 
     public SourceRowViewModel(DownloadViewModel parent, string name, string status)
@@ -69,11 +62,8 @@ public partial class SourceRowViewModel : ObservableObject
     }
 }
 
-/// <summary>One row in the overwrite-confirm diff (a depot/DLC the new lua adds or removes).</summary>
 public record DiffRow(string Title, string Meta, bool IsDlc, bool IsShared, string SteamDbUrl);
 
-/// <summary>A featured-game card on the Add page (Steam top-sellers / new-releases strips). Clicking it
-/// loads that appid's details just like picking a search result.</summary>
 public record FeaturedItem(long AppId, string Name, string? Image);
 
 public partial class DownloadViewModel : ObservableObject
@@ -95,29 +85,22 @@ public partial class DownloadViewModel : ObservableObject
     private CancellationTokenSource? _searchCts;
     private CancellationTokenSource? _detailsCts;
 
-    // Per-confirm steamcmd lookup: depot/DLC id → its real depot info (name/size/os/lang).
     private IReadOnlyDictionary<long, ContentDepot> _depotsById = new Dictionary<long, ContentDepot>();
 
-    /// <summary>Set by App so a guest hitting "Download" can be sent through the Discord sign-in flow.</summary>
     public Func<Task>? RequestSignIn { get; set; }
 
-    /// <summary>Set by App: navigate to Manage and open this appid's detail (the install banner's "Reveal").</summary>
     public Action<long>? NavigateToGame { get; set; }
 
     public ObservableCollection<SteamSearchResult> SearchResults { get; } = [];
     public ObservableCollection<SourceRowViewModel> Sources { get; } = [];
     public ObservableCollection<DlcDepot> DlcDepots { get; } = [];
 
-    // ── Featured strips (Steam top-sellers / new-releases), shown when the page is idle ──
     public ObservableCollection<FeaturedItem> TopSellers { get; } = [];
     public ObservableCollection<FeaturedItem> NewReleases { get; } = [];
 
-    // Per-row visibility so an empty category collapses (raised in LoadFeaturedAsync).
     public bool HasTopSellers => TopSellers.Count > 0;
     public bool HasNewReleases => NewReleases.Count > 0;
 
-    /// <summary>Show the featured strips only when the user hasn't started anything, no text typed, no
-    /// results open, no game loaded, no install banner. Once they search or pick a game, the strips hide.</summary>
     public bool ShowFeatured =>
         (TopSellers.Count > 0 || NewReleases.Count > 0)
         && string.IsNullOrWhiteSpace(SearchText)
@@ -157,10 +140,8 @@ public partial class DownloadViewModel : ObservableObject
 
     public bool HasDlcInfo => DlcInfo is not null;
     public bool DlcComplete => DlcInfo?.MissingCount == 0;
-    // haveCount > 0 → keys exist; missingCount == 0 → addappid alone suffices (mirrors the website rule)
     public bool CanGenerateDlc => DlcInfo is not null && (DlcInfo.HaveCount > 0 || DlcInfo.MissingCount == 0);
 
-    /// <summary>True while the DLC job is queued or running (drives the button's spinner/disabled state).</summary>
     public bool IsGenerating => DlcQueueItem?.IsActive == true;
     [ObservableProperty] private string? _error;
 
@@ -170,24 +151,13 @@ public partial class DownloadViewModel : ObservableObject
 
     public bool HasLastDownload => LastDownload is not null;
 
-    /// <summary>Drag-and-drop installer shown on the Add page.</summary>
     public DropInstallViewModel Drop { get; }
 
-    // Set while a luatools://install/silent/<id> install runs so the download path skips the interactive
-    // overwrite-confirm overlay (there's no surfaced window for the user to confirm it on).
     private bool _silentInstall;
 
-    /// <summary>
-    /// Called by the protocol handler for luatools://install/&lt;appid&gt;. Seeds the app, fetches details,
-    /// enables FastFetch, and auto-fires the download. When <paramref name="onComplete"/> is supplied
-    /// (the silent variant) the whole fetch→download→install chain runs headless and the final outcome
-    /// is reported back via the callback (message, isError) so the caller can pop a tray notification.
-    /// </summary>
     public async Task ProtocolInstall(long appId, Action<string, bool>? onComplete = null)
     {
         _silentInstall = onComplete is not null;
-        // Cleared so the completion await below can't latch onto a PREVIOUS protocol install's item and
-        // report its stale outcome when this one enqueues nothing (no sources, or the fetch failed).
         _lastEnqueued = null;
         FastFetch = true;
         _suppressSearch = true;
@@ -211,9 +181,6 @@ public partial class DownloadViewModel : ObservableObject
         if (HasDetails)
             await FetchCommand.ExecuteAsync(null);
 
-        // The download is no longer inline: FetchAsync only ENQUEUES it. Wait for the queue item to
-        // reach a terminal state before reporting, otherwise the caller's tray balloon fires early and
-        // (on a cold silent launch) App's post-balloon shutdown timer can kill the app mid-download.
         if (onComplete is not null)
         {
             var item = _lastEnqueued;
@@ -227,16 +194,8 @@ public partial class DownloadViewModel : ObservableObject
         }
     }
 
-    // The most recent item this view model queued. ProtocolInstall awaits it so the silent-install
-    // callback reflects the real outcome rather than "the download started".
     private DownloadItem? _lastEnqueued;
 
-    // ── Steam-plugin headless add (reflected over HTTP; no window) ────
-    /// <summary>Headless add driven by the Steam store plugin. Seeds the appid and runs the SAME
-    /// FetchAsync pipeline the app UI uses (dynamic sources + Hubcap synth + key-gating + usage +
-    /// FastFetch auto-download). The plugin polls state via the HTTP server and, when FastFetch is
-    /// off, picks a source with <see cref="DownloadSourceByNameAsync"/>. Unlike ProtocolInstall this
-    /// does NOT force FastFetch. It respects the user's setting so the plugin popup matches the app.</summary>
     public async Task StartPluginAddAsync(long appId)
     {
         _silentInstall = true; // headless: no surfaced window to confirm an overwrite on
@@ -260,7 +219,6 @@ public partial class DownloadViewModel : ObservableObject
         if (HasDetails) await FetchCommand.ExecuteAsync(null);
     }
 
-    /// <summary>Plugin picked a source by name (FastFetch-off path). Download+install it headlessly.</summary>
     public Task DownloadSourceByNameAsync(string name)
     {
         _silentInstall = true;
@@ -271,7 +229,6 @@ public partial class DownloadViewModel : ObservableObject
     }
 
 
-    // ── Install result banner ───────────────────────────────────────
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasInstallResult))]
     [NotifyPropertyChangedFor(nameof(ShowFeatured))]
@@ -289,12 +246,12 @@ public partial class DownloadViewModel : ObservableObject
     private bool _steamIntegrationWarning;
     [ObservableProperty] private bool _canRestartSteamForInstall;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanInstallWithStm))]
-    private bool _stmInstallBusy;
+    [NotifyPropertyChangedFor(nameof(CanNativeInstall))]
+    private bool _nativeInstallBusy;
 
-    public bool CanInstallWithStm => !StmInstallBusy && _installedAppId is long id && id > 0 &&
-        StmNativeInstall.IsAvailable &&
-        StmNativeInstall.ImportedLuaPath(_steam, id) is not null;
+    public bool CanNativeInstall => !NativeInstallBusy && _installedAppId is long id && id > 0 &&
+        SlsNativeInstall.IsAvailable &&
+        SlsNativeInstall.ImportedLuaPath(_steam, id) is not null;
 
     public bool CanInstallInSteam => _installedAppId is long id &&
         NativeSteamOperations.Url(NativeSteamOperations.Operation.Install, id) is not null;
@@ -312,14 +269,14 @@ public partial class DownloadViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task InstallWithStmAsync()
+    private async Task InstallNativeAsync()
     {
-        if (!CanInstallWithStm || _installedAppId is not long appId) return;
-        StmInstallBusy = true;
-        InstallStatus = "STM is staging depots and preparing the native Steam download…";
+        if (!CanNativeInstall || _installedAppId is not long appId) return;
+        NativeInstallBusy = true;
+        InstallStatus = "LuaTools is registering depots with SLSsteam and requesting the Steam download…";
         try
         {
-            var result = await StmNativeInstall.RunAsync(appId, _steam, CancellationToken.None);
+            var result = await SlsNativeInstall.RunAsync(appId, _steam, CancellationToken.None);
             InstallStatus = result.Message;
             InstallFailed = result.Phase == "failed";
             SteamIntegrationWarning = result.Phase == "staged";
@@ -327,9 +284,9 @@ public partial class DownloadViewModel : ObservableObject
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             InstallFailed = true;
-            InstallStatus = "STM could not prepare the native install: " + ex.Message;
+            InstallStatus = "LuaTools could not prepare the native install: " + ex.Message;
         }
-        finally { StmInstallBusy = false; }
+        finally { NativeInstallBusy = false; }
     }
     private bool HasInstallWarning => InstallFailed || SteamIntegrationWarning;
     public Avalonia.Media.IBrush InstallBannerBackground => new Avalonia.Media.SolidColorBrush(
@@ -340,11 +297,8 @@ public partial class DownloadViewModel : ObservableObject
         Avalonia.Media.Color.Parse(HasInstallWarning ? "#f59e0b" : "#22c55e"));
     public bool HasInstallResult => InstallStatus is not null;
 
-    // The appid the banner's "Reveal" opens. Captured at install time so it survives the user clearing
-    // the search box (which nulls Details) while the banner is still showing.
     private long? _installedAppId;
 
-    // ── Overwrite confirm overlay (base game whose lua already exists) ──
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDiffAdded))]
     private List<DiffRow> _diffAdded = [];
@@ -360,15 +314,10 @@ public partial class DownloadViewModel : ObservableObject
     public bool HasDiffAdded => DiffAdded.Count > 0;
     public bool HasDiffRemoved => DiffRemoved.Count > 0;
 
-    // Set while an overwrite overlay is open; the confirm/cancel commands complete it, which unblocks
-    // the queue job waiting in ConfirmOverwriteAsync.
     private TaskCompletionSource<bool>? _pendingConfirm;
 
-    // Only one overlay can be shown at a time (there is a single set of overlay properties), so
-    // simultaneous confirmations serialize here rather than overwriting each other's diff.
     private readonly SemaphoreSlim _confirmGate = new(1, 1);
 
-    /// <summary>The in-flight DLC generate, so the DLC button can disable itself while it runs.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsGenerating))]
     private DownloadItem? _dlcQueueItem;
@@ -379,8 +328,6 @@ public partial class DownloadViewModel : ObservableObject
     [ObservableProperty] private bool _fastFetch;
     partial void OnFastFetchChanged(bool value) => _settings.FastFetch = value;
 
-    /// <summary>Re-sync the FastFetch toggle from the saved setting when the Add view appears. The Settings
-    /// page exposes the same toggle, and both VMs are singletons that otherwise only read it at startup.</summary>
     public void SyncFastFetch() => FastFetch = _settings.FastFetch;
 
     public DownloadViewModel(LuaToolsApiClient api, SteamService steam, HubcapService hubcap, SettingsService settings,
@@ -406,11 +353,6 @@ public partial class DownloadViewModel : ObservableObject
         _fastFetch = settings.FastFetch;
     }
 
-    /// <summary>
-    /// Pre-fill from the Manage page "Update" action and fetch the app's details directly. The appid
-    /// is authoritative here, so resolve it straight away. Don't route through search (bare numbers
-    /// are now treated as title queries, not appids, so the text path would search instead of resolve).
-    /// </summary>
     public void SeedSearch(long appId)
     {
         _suppressSearch = true;
@@ -423,7 +365,6 @@ public partial class DownloadViewModel : ObservableObject
         _ = FetchDetailsDebouncedAsync(appId.ToString());
     }
 
-    /// <summary>Guests can browse but must sign in for gated actions. Returns true if a sign-in was triggered.</summary>
     private async Task<bool> PromptSignInIfGuestAsync(string message)
     {
         if (!_auth.IsGuest) return false;
@@ -433,7 +374,6 @@ public partial class DownloadViewModel : ObservableObject
         return true;
     }
 
-    // ── Search ──────────────────────────────────────────────────────
 
     partial void OnSearchTextChanged(string value)
     {
@@ -442,8 +382,6 @@ public partial class DownloadViewModel : ObservableObject
         ResetResults();
         Details = null;
 
-        // Cleared the box → back to the idle/featured state: dismiss the leftover install banner
-        // (ResetResults already cleared Error). Otherwise HasInstallResult keeps the featured strips hidden.
         if (string.IsNullOrWhiteSpace(value))
             InstallStatus = null;
 
@@ -551,7 +489,6 @@ public partial class DownloadViewModel : ObservableObject
         catch { Details = null; }
     }
 
-    /// <summary>Click a featured-strip card → load that game's details (same path as a search result).</summary>
     [RelayCommand]
     private async Task SelectFeaturedAsync(FeaturedItem item)
     {
@@ -574,9 +511,6 @@ public partial class DownloadViewModel : ObservableObject
         catch { Details = null; }
     }
 
-    /// <summary>Fetch the Steam featured strips once (top sellers + new releases). Best-effort: on failure
-    /// the collections stay empty and the strips simply don't render. Steam hardware (Deck, Index, …) is
-    /// filtered out via the hardware blacklist.</summary>
     public async Task LoadFeaturedAsync()
     {
         if (TopSellers.Count > 0 || NewReleases.Count > 0) return; // already loaded
@@ -594,7 +528,6 @@ public partial class DownloadViewModel : ObservableObject
     [RelayCommand]
     private void CloseResults() => IsResultsOpen = false;
 
-    // ── Fetch (sources or DLC info, depending on app type) ─────────
 
     private bool CanFetch() => HasDetails && !IsChecking;
 
@@ -602,7 +535,6 @@ public partial class DownloadViewModel : ObservableObject
     private async Task FetchAsync()
     {
         if (Details is null) return;
-        // DLC info is login-only; manifest source checking is public (guests allowed).
         if (Details.IsDlc && await PromptSignInIfGuestAsync(Resources.Strings.Add_SignIn_Dlc)) return;
         ResetResults();
         IsChecking = true;
@@ -617,7 +549,6 @@ public partial class DownloadViewModel : ObservableObject
                 }
                 DlcInfo = await _api.GetDlcInfoAsync(Details.AppId.ToString(), Details.BaseAppId);
                 DlcDepots.Clear();
-                // Included depots first, then missing: mirrors the website ordering
                 foreach (var d in DlcInfo?.Depots.OrderByDescending(d => d.Included) ?? Enumerable.Empty<DlcDepot>())
                     DlcDepots.Add(d);
             }
@@ -625,11 +556,8 @@ public partial class DownloadViewModel : ObservableObject
             {
                 var statuses = await _api.CheckSourcesAsync(Details.AppId.ToString());
 
-                // The manifest backend no longer reports the Hubcap/Morrenus source. Synthesize it
-                // ourselves from a direct Hubcap status check (or show it locked if no key is set).
                 await AddHubcapSourceAsync(statuses, Details.AppId.ToString());
 
-                // Premium (key-gated) sources first, like the website
                 foreach (var (name, status) in statuses.OrderByDescending(kv => SourceMeta.Get(kv.Key).RequiresUserKey ? 1 : 0))
                     Sources.Add(new SourceRowViewModel(this, name, status));
 
@@ -667,21 +595,13 @@ public partial class DownloadViewModel : ObservableObject
         }
     }
 
-    /// <summary>The Hubcap source name as the website/source-meta keys it.</summary>
     private const string HubcapSourceName = "Sadie (Morrenus)";
 
-    /// <summary>
-    /// Inject the Hubcap row into the source-status map. The manifest backend no longer returns it, so
-    /// availability comes from a direct Hubcap status check using the user's own key. With no key we still
-    /// surface the row (as "available") so it shows up locked with the "needs a key" hint.
-    /// </summary>
     private async Task AddHubcapSourceAsync(Dictionary<string, string> statuses, string appid)
     {
         string? key = _settings.HubcapApiKey;
         if (string.IsNullOrEmpty(key))
         {
-            // No key → we genuinely can't check (the status endpoint needs the key). Mark it "unknown"
-            // so the row shows up locked with the "needs a key" hint and NO misleading availability badge.
             statuses[HubcapSourceName] = "unknown";
             return;
         }
@@ -695,7 +615,6 @@ public partial class DownloadViewModel : ObservableObject
         var keyRows = Sources.Where(s => s.NeedsKey).ToList();
         if (keyRows.Count == 0) return;
 
-        // No key configured → lock the premium rows (the row shows the "needs Hubcap key" hint).
         string? key = _settings.HubcapApiKey;
         if (string.IsNullOrEmpty(key))
         {
@@ -712,10 +631,6 @@ public partial class DownloadViewModel : ObservableObject
         }
     }
 
-    /// <summary>
-    /// Refresh the standard "X/25" daily usage badge on every non-Hubcap source row (those count
-    /// toward the lua.tools daily limit; Hubcap sources show their own X/800 instead). Signed-in only.
-    /// </summary>
     public async Task RefreshStandardUsageAsync()
     {
         var standardRows = Sources.Where(s => !s.NeedsKey).ToList();
@@ -739,24 +654,11 @@ public partial class DownloadViewModel : ObservableObject
         }
     }
 
-    // ── Downloads ───────────────────────────────────────────────────
 
-    /// <summary>
-    /// Base-game manifest zip. Builds a job and hands it to the shared queue; the download, the
-    /// overwrite confirmation and the install all happen there.
-    /// </summary>
-    /// <remarks>
-    /// Returns as soon as the item is queued, so several games can be added back to back. The old
-    /// "one at a time" behaviour came from a <c>Sources.Any(s =&gt; s.IsDownloading)</c> gate; duplicate
-    /// suppression is now the queue's DedupeKey, and the queue's concurrency cap (default 1) decides
-    /// how many actually run at once.
-    /// </remarks>
     public async Task<DownloadItem?> DownloadFromSourceAsync(SourceRowViewModel source)
     {
         if (Details is null) return null;
 
-        // Hubcap downloads use the user's OWN key and never touch lua.tools, so a guest with a key
-        // configured can download without signing in. Every other source still needs a lua.tools account.
         bool hubcapWithKey = source.NeedsKey && !string.IsNullOrEmpty(_settings.HubcapApiKey);
         if (!hubcapWithKey && await PromptSignInIfGuestAsync(Resources.Strings.Add_SignIn_Download)) return null;
 
@@ -764,15 +666,12 @@ public partial class DownloadViewModel : ObservableObject
         LastDownload = null;
         InstallStatus = null;
 
-        // Captured now, not read from Details later: once the download is backgrounded the user can load
-        // a different game before the confirmation appears, and the dialog must still name THIS one.
         long appId = Details.AppId;
         string gameName = Details.Name;
         bool needsKey = source.NeedsKey;
 
         var job = _jobs.CreateManifestJob(
             appId, gameName, source.Name, needsKey,
-            // Silent/headless installs have no surfaced window to confirm on, so they skip the gate.
             confirm: _silentInstall ? null : (file, _, ct) => ConfirmOverwriteAsync(file, appId, gameName, ct),
             onFinished: (item, result) => OnManifestFinished(item, result, needsKey),
             onReveal: () => NavigateToGame?.Invoke(appId));
@@ -783,7 +682,6 @@ public partial class DownloadViewModel : ObservableObject
         return queued;
     }
 
-    /// <summary>DLC lua: download and install silently (it's just an unlock, no confirm).</summary>
     [RelayCommand]
     private async Task GenerateDlcAsync()
     {
@@ -803,21 +701,16 @@ public partial class DownloadViewModel : ObservableObject
         DlcQueueItem = _lastEnqueued = _queue.Enqueue(job);
     }
 
-    /// <summary>
-    /// Terminal callback for a manifest/DLC job: drive the install banner and refresh the usage badge.
-    /// Runs on the dispatcher.
-    /// </summary>
     private void OnManifestFinished(DownloadItem item, JobResult? result, bool needsKey)
     {
         _installedAppId = item.AppId; // the banner's "Reveal" target, even after the search is cleared
-        OnPropertyChanged(nameof(CanInstallWithStm));
+        OnPropertyChanged(nameof(CanNativeInstall));
         OnPropertyChanged(nameof(CanInstallInSteam));
         SteamIntegrationWarning = false;
         CanRestartSteamForInstall = false;
 
         if (result is null)
         {
-            // Cancelled, or failed before the install phase. item.Message already holds the reason.
             if (item.Status == DownloadStatus.Failed) Error = item.Message;
             else { InstallStatus = item.Message; InstallFailed = true; }
         }
@@ -834,7 +727,6 @@ public partial class DownloadViewModel : ObservableObject
                 _ = CheckSteamIntegrationAsync(item.AppId);
         }
 
-        // Usage just changed: Hubcap against the key's own quota, everything else against the 25/day.
         _ = needsKey ? ApplyHubcapStateAsync() : RefreshStandardUsageAsync();
     }
 
@@ -846,7 +738,6 @@ public partial class DownloadViewModel : ObservableObject
             return;
         }
 
-        // The file watcher may run a moment after LuaInstaller finishes writing the Lua.
         SteamFlipperHealth state = SteamFlipperHealth.ManifestPending;
         for (int attempt = 0; attempt < 12; attempt++)
         {
@@ -888,28 +779,10 @@ public partial class DownloadViewModel : ObservableObject
         catch (Exception ex) { Error = ex.Message; }
     }
 
-    // ── Install + overwrite confirm ─────────────────────────────────
 
-    /// <summary>
-    /// The queue's confirmation gate for a manifest whose lua is already installed: show the
-    /// before/after diff overlay and block until the user answers. True installs, false discards.
-    /// </summary>
-    /// <remarks>
-    /// <para>Called by <see cref="DownloadQueue"/> from a background thread, so everything here marshals
-    /// to the dispatcher. While this is awaited the item has already released its concurrency slot, so
-    /// an overlay the user ignores delays only its own install.</para>
-    ///
-    /// <para><paramref name="appId"/> and <paramref name="gameName"/> are passed in rather than read
-    /// from <c>Details</c>: the user can load a different game while this download is in flight, and the
-    /// overlay must describe the game that was actually downloaded.</para>
-    ///
-    /// <para>Only one overlay can be open at a time (there is a single set of overlay properties), so
-    /// concurrent confirmations queue behind <c>_confirmGate</c>.</para>
-    /// </remarks>
     private async Task<bool> ConfirmOverwriteAsync(
         DownloadedFile file, long appId, string gameName, CancellationToken ct)
     {
-        // No existing lua → nothing to confirm against, install straight away.
         string? existing = _installer.ReadInstalledLua(appId);
         if (existing is null) return true;
 
@@ -925,7 +798,6 @@ public partial class DownloadViewModel : ObservableObject
 
             await LuaToolsGui.Platform.UiThread.InvokeAsync(async () =>
             {
-                // Names from caches + one steamcmd call (cached per app) → real names, sizes, OS, language.
                 await _appList.EnsureLoadedAsync();
                 _depotsById = await BuildDepotLookupAsync(appId);
                 DiffAdded = diff.Added.Select(ToDiffRow).ToList();
@@ -935,7 +807,6 @@ public partial class DownloadViewModel : ObservableObject
                 _pendingConfirm = tcs;
                 IsConfirmingOverwrite = true;
 
-                // Lazily resolve any DLC rows still showing a bare id via appdetails, then rebuild.
                 var unnamed = diff.Added.Concat(diff.Removed)
                     .Where(e => DiffDisplayName(e) is null)
                     .Select(e => e.Id).Distinct().ToList();
@@ -951,7 +822,6 @@ public partial class DownloadViewModel : ObservableObject
                 }
             });
 
-            // Cancelling the download while the overlay is open closes it and declines.
             await using var reg = ct.Register(() => tcs.TrySetResult(false));
             bool answer = await tcs.Task;
 
@@ -985,7 +855,6 @@ public partial class DownloadViewModel : ObservableObject
         _pendingConfirm?.TrySetResult(false);
     }
 
-    /// <summary>Fetch the app's depots from steamcmd (cached) and index by depot id + dlcappid.</summary>
     private async Task<IReadOnlyDictionary<long, ContentDepot>> BuildDepotLookupAsync(long appId)
     {
         var map = new Dictionary<long, ContentDepot>();
@@ -999,7 +868,6 @@ public partial class DownloadViewModel : ObservableObject
         return map;
     }
 
-    /// <summary>Real Steam name for a lua entry (DLC name from caches, or lua comment); null if unknown.</summary>
     private string? DiffDisplayName(LuaEntry e)
     {
         var d = _depotsById.GetValueOrDefault(e.Id);
@@ -1011,7 +879,6 @@ public partial class DownloadViewModel : ObservableObject
         return _appList.GetName(e.Id) ?? _appInfo.GetCached(e.Id)?.Name ?? e.Comment;
     }
 
-    /// <summary>Enriched diff row: real name + "id · size · OS · lang" + DLC/SHARED chip + SteamDB link.</summary>
     private DiffRow ToDiffRow(LuaEntry e)
     {
         var d = _depotsById.GetValueOrDefault(e.Id);
@@ -1055,13 +922,10 @@ public partial class DownloadViewModel : ObservableObject
         _ => os
     };
 
-    /// <summary>Extract the .lua from a manifest zip and parse it (without installing). A bare-lua
-    /// download (no zip wrapper) is parsed directly so the overwrite-diff still works for those sources.</summary>
     private static LuaContents? ExtractLuaFromZip(string zipPath, long appId)
     {
         try
         {
-            // bare .lua → parse as-is. Same byte sniff the install path uses.
             if (!ManifestJobFactory.IsZip(zipPath)) return LuaFileParser.Parse(zipPath, appId);
 
             using var archive = System.IO.Compression.ZipFile.OpenRead(zipPath);
@@ -1077,14 +941,12 @@ public partial class DownloadViewModel : ObservableObject
         catch { return null; }
     }
 
-    /// <summary>The install banner's "Reveal" → open this game in the Manage detail view.</summary>
     [RelayCommand]
     private void RevealInstalled()
     {
         if ((_installedAppId ?? Details?.AppId) is { } appId) NavigateToGame?.Invoke(appId);
     }
 
-    // ── Helpers ─────────────────────────────────────────────────────
 
     private void ResetResults()
     {
@@ -1097,12 +959,6 @@ public partial class DownloadViewModel : ObservableObject
         _fastFetchSource = null;
     }
 
-    /// <summary>
-    /// Extract an appid from a Steam/SteamDB store URL (…/app/&lt;id&gt;), or from a bare number of 5+
-    /// digits. Short numbers go through normal title search instead. Game titles like "007", "500"
-    /// or "1942" are numbers too. Tradeoff: very old games with short appids (e.g. 500 = Left 4 Dead)
-    /// won't auto-resolve from a bare number and must be searched or pasted as a URL.
-    /// </summary>
     private static string? ExtractAppId(string input)
     {
         string trimmed = input.Trim();
