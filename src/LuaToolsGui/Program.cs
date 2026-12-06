@@ -27,6 +27,24 @@ public static class Program
             Services.LinuxDoctor.Print(Console.Out);
             return;
         }
+        if (args.Contains("--repair-sls-config", StringComparer.Ordinal))
+        {
+            try
+            {
+                string path = Services.SlsManifestPinSync.ConfigPath;
+                bool changed = Services.SlsYamlValidation.RepairFile(path);
+                Console.WriteLine(changed
+                    ? "SLSsteam config repaired and backed up. Restart Steam with SLSsteam."
+                    : "SLSsteam config is valid. No changes made.");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                or InvalidDataException)
+            {
+                Console.Error.WriteLine("SLSsteam config repair failed: " + ex.Message);
+                Environment.ExitCode = 1;
+            }
+            return;
+        }
         // Set the UI culture before any Avalonia element is created, so resource lookups pick up
         // the right language from the first frame.
         ApplyUiCulture();

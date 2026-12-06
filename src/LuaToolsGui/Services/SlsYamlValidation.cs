@@ -73,6 +73,40 @@ internal static class SlsYamlValidation
         }
     }
 
+    internal static bool RepairFile(string path)
+    {
+        using var gate = new Mutex(false, "LuaToolsGui.SlsConfig");
+        bool acquired = false;
+        try
+        {
+            try { acquired = gate.WaitOne(TimeSpan.FromSeconds(10)); }
+            catch (AbandonedMutexException) { acquired = true; }
+            if (!acquired) throw new IOException("SLSsteam config is busy.");
+            string original = File.ReadAllText(path);
+            string repaired = NormalizeKnownListIndentation(original);
+            Validate(repaired);
+            if (original == repaired) return false;
+            string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(temp, repaired);
+                if (OperatingSystem.IsLinux())
+                    File.SetUnixFileMode(temp, File.GetUnixFileMode(path));
+                BackupIfMissing(path);
+                File.Move(temp, path, overwrite: true);
+                return true;
+            }
+            finally
+            {
+                if (File.Exists(temp)) File.Delete(temp);
+            }
+        }
+        finally
+        {
+            if (acquired) gate.ReleaseMutex();
+        }
+    }
+
     internal static void Validate(string text)
     {
         // Empty source is supported when creating a fresh complete mapping.

@@ -9,6 +9,42 @@ public sealed class SlsNativeInstallTests
     private const long GameId = 42424555;
 
     [Fact]
+    public void RepairCommandPreservesOriginalAndIsIdempotent()
+    {
+        string folder = Directory.CreateTempSubdirectory("luatools-sls-repair-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, "config.yaml");
+            const string before = "API: yes\nAdditionalApps:\n- 200900\n\n  - 1888660\n";
+            File.WriteAllText(path, before);
+            Assert.True(SlsYamlValidation.RepairFile(path));
+            Assert.Equal(before, File.ReadAllText(path + ".luatools.bak"));
+            string after = File.ReadAllText(path);
+            SlsYamlValidation.Validate(after);
+            Assert.Contains("AdditionalApps:\n  - 200900", after);
+            Assert.False(SlsYamlValidation.RepairFile(path));
+            Assert.Equal(after, File.ReadAllText(path));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    [Fact]
+    public void RepairCommandRejectsUnrelatedSyntaxErrorsWithoutModification()
+    {
+        string folder = Directory.CreateTempSubdirectory("luatools-sls-invalid-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, "config.yaml");
+            const string before = "DisableFamilyShareLock: no\n  - 200900\n";
+            File.WriteAllText(path, before);
+            Assert.Throws<InvalidDataException>(() => SlsYamlValidation.RepairFile(path));
+            Assert.Equal(before, File.ReadAllText(path));
+            Assert.False(File.Exists(path + ".luatools.bak"));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    [Fact]
     public void RepairsUnindentedAppListWithoutChangingOtherSettings()
     {
         const string malformed =
