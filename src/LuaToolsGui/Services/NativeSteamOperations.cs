@@ -1,11 +1,5 @@
 namespace LuaToolsGui.Services;
 
-/// <summary>
-/// Steam-owned install and removal commands. Uses the registered steam://
-/// protocol rather than launching a third-party CLI or modifying Steam files.
-/// These requests open Steam's standard confirmation flow: accepting a request
-/// is NOT evidence that a download finished or that the account owns the app.
-/// </summary>
 internal static class NativeSteamOperations
 {
     internal enum Operation { Install, Uninstall, OpenLibrary, OpenDownloads }
