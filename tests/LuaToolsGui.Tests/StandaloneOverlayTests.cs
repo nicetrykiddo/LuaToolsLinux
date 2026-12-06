@@ -7,6 +7,28 @@ namespace LuaToolsGui.Tests;
 
 public sealed class StandaloneOverlayTests
 {
+    [Theory]
+    [InlineData("--type=renderer\\0--remote-debugging-port=43111\\0", 43111)]
+    [InlineData("--remote-debugging-port=8080\\0", 8080)]
+    public void DiscoversOnlyExplicitSteamWebhelperDebugPort(string raw, int expected)
+    {
+        var ports = StandaloneOverlay.ParseCdpPorts(raw.Replace("\\0", "\\0"));
+        Assert.Contains(expected, ports);
+        Assert.Empty(StandaloneOverlay.ParseCdpPorts("--not-a-browser=43111\\0"));
+        Assert.Empty(StandaloneOverlay.ParseCdpPorts("--remote-debugging-port=80\\0"));
+    }
+
+    [Fact]
+    public void BrowserProtocolErrorsPreserveActionableReason()
+    {
+        using var payload = System.Text.Json.JsonDocument.Parse(
+            """{"id":2,"error":{"code":-32000,"message":"Cannot find context with specified id"}}""");
+        string reason = StandaloneOverlay.ExplainCdpError("Runtime.evaluate", payload.RootElement);
+        Assert.Contains("-32000", reason);
+        Assert.Contains("Cannot find context", reason);
+        Assert.Contains("Runtime.evaluate", reason);
+    }
+
     [Fact]
     public void LuaReplacementReviewShowsEffectivePinsWithoutExposingKeys()
     {
