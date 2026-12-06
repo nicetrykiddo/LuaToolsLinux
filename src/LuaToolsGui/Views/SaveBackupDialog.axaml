@@ -1,0 +1,41 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctrls="clr-namespace:LuaToolsGui.Controls"
+        x:Class="LuaToolsGui.Views.SaveBackupDialog"
+        Title="Game save backups" Width="740" Height="620" MinWidth="460" MinHeight="450"
+        WindowStartupLocation="CenterOwner">
+    <Grid x:Name="Root" RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="24">
+        <StackPanel Spacing="6">
+            <TextBlock Classes="pageTitle" Text="Game save backups"/>
+            <TextBlock Classes="muted" Text="Google Drive when connected, or local versioned backups. Powered by Ludusavi's native Linux and Proton save discovery." TextWrapping="Wrap"/>
+            <TextBlock x:Name="Availability" Text="Checking save manager…" TextWrapping="Wrap"/>
+        </StackPanel>
+        <Border Grid.Row="1" Margin="0,16,0,12" Padding="12" Background="#202020" BorderBrush="#383838" BorderThickness="1" CornerRadius="8">
+            <StackPanel Spacing="8">
+                <TextBlock Classes="sectionTitle" Text="Storage and recovery"/>
+                <CheckBox x:Name="UseDrive" Content="Sync to configured Google Drive provider"/>
+                <TextBlock Classes="muted" Text="Connect Google Drive in Ludusavi → Other → Cloud. Unchecked uses local storage only. Manage backup locations and restore versions in the save manager." TextWrapping="Wrap"/>
+                <WrapPanel Orientation="Horizontal">
+                    <Button x:Name="ManagerButton" Content="Configure storage / restore" Click="Manager_Click" Margin="0,0,8,0" IsEnabled="False"/>
+                    <Button Content="Refresh availability" Click="Refresh_Click"/>
+                    <Button Content="Get save manager" Click="GetManager_Click" Margin="8,0,0,0"/>
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+        <StackPanel Grid.Row="2" Spacing="8">
+            <TextBlock Classes="sectionTitle" Text="Back up a game"/>
+            <TextBox x:Name="GameTitle" Watermark="Exact game title in Ludusavi"/>
+            <TextBlock Classes="muted" Text="Close the game before backup. Preview what will be included first. No automatic restore or forced cloud overwrite." TextWrapping="Wrap"/>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="PreviewButton" Content="Preview" Click="Preview_Click" IsEnabled="False"/>
+                <Button x:Name="BackupButton" Classes="accent" Content="Create backup" Click="Backup_Click" IsEnabled="False"/>
+            </StackPanel>
+        </StackPanel>
+        <Border Grid.Row="3" Background="#1B1B1B" CornerRadius="8" Margin="0,12" Padding="10">
+            <ctrls:SmoothScrollViewer VerticalScrollBarVisibility="Auto">
+                <SelectableTextBlock x:Name="Report" Text="Select a game and preview its saves." FontSize="12" TextWrapping="Wrap"/>
+            </ctrls:SmoothScrollViewer>
+        </Border>
+        <TextBlock Grid.Row="4" x:Name="Status" Classes="muted" TextWrapping="Wrap"/>
+    </Grid>
+</Window>
