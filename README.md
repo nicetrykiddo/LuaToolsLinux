@@ -32,13 +32,13 @@ On Arch, the installed background service integrates LuaTools **into each game's
 - **Add game** checks available manifest providers, lets you choose a source, downloads and imports the Lua and depot manifest files, and reports progress. A saved **lua.tools sign-in** is needed for downloads. You can also import a local Lua, ZIP, or depot manifest.
 - **Versions** switches saved Lua builds and shows recent dated build IDs from SteamDB's read-only RSS; the desktop **Builds** page uses the exact same feed. Open full history when older records are absent. Build IDs alone are not depot manifest IDs, so downloading arbitrary historical builds is not yet automated. **Depots** lists installed and pinned manifests, with missing-manifest synchronization.
 - **Fixes** shows applied local fixes and lets you revert them; the online fix catalog and patch application still require the desktop app.
-- **Downloads** shows this game's manifest import/synchronization and offers Steam's own Downloads view. If the optional [STM](https://gitlab.com/stmproject/stm) CLI is installed, the **Install via STM** button in Steam Store or the desktop Add/Builds pages sends the currently imported Lua to the native STM handoff without showing a terminal. The same small status record is visible in both interfaces. STM must already be configured with its SLSsteam backend; **staging isn't proof that the Steam download started**.
+- **Downloads** shows manifest import/synchronization and Steam download status. **Install with LuaTools** registers imported depot metadata in the existing SLSsteam configuration and sends `reloadlua` and `install|APPID|0` through SLSsteam's local API. LuaTools reports **started** only after Steam shows actual download or staging progress. No separate installer CLI is invoked. Removing a game requests uninstall through SLSsteam, with Steam's uninstall dialog as fallback. Imported Lua files remain until explicitly deleted.
 
 Steam remains responsible for account access, game installation and launching. The desktop app and Store integration share settings, installed Lua files, depot cache and saved builds. **Their active download queues are not yet a single shared live queue**, and Library page integration is still planned; this is specifically for game Store pages. These boundaries are deliberate rather than pretending the Steam client exposes an official customization API.
 
 For diagnostics only, use `luatools-linux --doctor` or `luatools-linux --setup-overlay`. Neither command is needed for everyday imports.
 
-The optional Linux **Mode** page offers verified slsteam-moon v3.0 integration and leaves SteamFlipper installations untouched. Game installation and launch still require a real Steam test.
+The Linux **Mode** page supports slsteam-moon integration and leaves SteamFlipper installations untouched. Steam Store integration and a complete game launch were manually verified with an earlier external backend; the independent SLSsteam handoff still needs a fresh live install test.
 
 1. Start Steam and sign in with the account you intend to use.
 2. Start `luatools-linux` from the application menu or terminal. Use **Settings** to confirm the detected Steam directory.
@@ -50,11 +50,11 @@ Run `luatools-linux --doctor` for a **read-only** report of the Steam path, inte
 
 ## What is different here?
 
-This fork keeps a full desktop client and has a local Arch package recipe, a native depot helper, a Lua vault/build switcher, a download queue, and a service test suite. It is not yet proven better overall than the alternatives. [The sourced comparison](COMPARISON.md) covers [luatools-moon](https://github.com/swwayps/luatools-moon), [Water's desktop port](https://gitlab.com/waterguyjp/luatools-linux), [STM](https://gitlab.com/stmproject/stm), and older forks without inventing untested feature parity.
+This port includes the full desktop client, a local Arch package recipe, a Linux depot helper, a Lua build vault, in-Steam Store controls, a native SLSsteam API client and a test suite. [The implementation comparison](COMPARISON.md) discusses other Linux approaches without claiming unverified feature parity.
 
 ## Current limits
 
-- The optional STM native-install bridge has mock-process and UI tests. A complete add → Steam install → game launch test has not passed on this port. STM's source is AGPL-3.0, so this bridge invokes the separately installed executable instead of vendoring its code or native plugins.
+- The SLSsteam-native installer has API, configuration, safety and UI tests. A new end-to-end live install using only this backend is still pending. SLSsteam itself, Steam and working depot metadata remain required. This project does not bundle third-party native plugins.
 - The AUR recipe is local; no `yay -S` package exists until it is submitted.
 - CloudRedirect is hidden on Linux. Wine is needed for Windows-only helper programs.
 - The published folder has no automatic in-place updater. See [LINUX.md](LINUX.md) for the detailed record.
