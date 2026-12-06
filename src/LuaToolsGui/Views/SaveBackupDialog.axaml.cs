@@ -11,6 +11,7 @@ public partial class SaveBackupDialog : Window
     private SaveBackupTool.Tool? _tool;
     private bool _busy;
     private string? _previewTitle;
+    private CancellationTokenSource? _previewStop;
 
     public SaveBackupDialog()
     {
@@ -27,6 +28,7 @@ public partial class SaveBackupDialog : Window
         PreviewButton.IsEnabled = !_busy && _tool is not null;
         BackupButton.IsEnabled = !_busy && _tool is not null && _previewTitle is not null &&
             _previewTitle == GameTitle.Text?.Trim();
+        CancelButton.IsEnabled = _previewStop is not null;
         GameTitle.IsEnabled = !_busy;
         UseDrive.IsEnabled = !_busy;
     }
@@ -62,6 +64,7 @@ public partial class SaveBackupDialog : Window
         catch (Exception ex) { Status.Text = ex.Message; }
     }
 
+    private void Cancel_Click(object? sender, RoutedEventArgs e) => _previewStop?.Cancel();
     private async void Preview_Click(object? sender, RoutedEventArgs e) => await RunAsync(true);
     private async void Backup_Click(object? sender, RoutedEventArgs e) => await RunAsync(false);
 
@@ -71,20 +74,22 @@ public partial class SaveBackupDialog : Window
         string title = GameTitle.Text?.Trim() ?? "";
         if (!preview && _previewTitle != title) return;
         _busy = true;
+        if (preview) _previewStop = new CancellationTokenSource(TimeSpan.FromMinutes(5));
         UpdateButtons();
         try
         {
             Status.Text = preview ? "Scanning game saves…" : "Backing up. Follow any confirmation dialogs.";
             if (!preview) _previewTitle = null;
             var args = SaveBackupTool.BackupArguments(title, preview, UseDrive.IsChecked == true);
-            var result = await SaveBackupTool.RunAsync(_tool, args);
+            var result = await SaveBackupTool.RunAsync(_tool, args, _previewStop?.Token ?? CancellationToken.None);
             Report.Text = result.Output.Length == 0 ? "(No report was returned.)" : result.Output;
             if (preview && result.ExitCode == 0 && result.Output.Length > 0) _previewTitle = title;
             Status.Text = result.ExitCode == 0
                 ? (preview ? "Preview finished. Review the listed saves before continuing." : "Save manager finished. Check the report for backup and cloud status.")
                 : $"Save manager returned code {result.ExitCode}. Review the report and retry.";
         }
+        catch (OperationCanceledException) { _previewTitle = null; Status.Text = "Preview cancelled or timed out."; }
         catch (Exception ex) { Status.Text = ex.Message; }
-        finally { _busy = false; UpdateButtons(); }
+        finally { _previewStop?.Dispose(); _previewStop = null; _busy = false; UpdateButtons(); }
     }
 }
