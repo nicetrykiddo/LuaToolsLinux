@@ -14,7 +14,16 @@ public static class Program
     {
         if (args.Contains("--overlay-service", StringComparer.Ordinal))
         {
-            Services.StandaloneOverlay.RunAsync().GetAwaiter().GetResult();
+            if (args.Contains("--steam-session", StringComparer.Ordinal))
+                Services.SteamSessionLifetime.RunAsync().GetAwaiter().GetResult();
+            else
+                Services.StandaloneOverlay.RunAsync().GetAwaiter().GetResult();
+            return;
+        }
+        if (args.Contains("--watch-steam", StringComparer.Ordinal))
+        {
+            Environment.ExitCode = Services.OverlayAutoStart.IsDisabled() ||
+                Services.OverlayAutoStart.ActivateWatch() ? 0 : 1;
             return;
         }
         if (args.Contains("--setup-overlay", StringComparer.Ordinal))
