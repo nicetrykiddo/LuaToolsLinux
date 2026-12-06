@@ -131,10 +131,10 @@ public sealed class StandaloneOverlayTests
     [InlineData("library", 2406770, "Installed", "steam://nav/games/details/2406770")]
     [InlineData("fixes", 2406770, "Installed", "luatools://fix/2406770")]
     [InlineData("play", 2406770, "Installed", "steam://rungameid/2406770")]
-    [InlineData("install", 2406770, "NotStarted", "steam://install/2406770")]
-    [InlineData("uninstall", 2406770, "Installed", "steam://uninstall/2406770")]
-    [InlineData("uninstall", 2406770, "Downloading", "steam://uninstall/2406770")]
-    [InlineData("uninstall", 2406770, "Incomplete", "steam://uninstall/2406770")]
+    [InlineData("install", 2406770, "NotStarted", null)]
+    [InlineData("uninstall", 2406770, "Installed", null)]
+    [InlineData("uninstall", 2406770, "Downloading", null)]
+    [InlineData("uninstall", 2406770, "Incomplete", null)]
     [InlineData("uninstall", 2406770, "NotStarted", null)]
     [InlineData("install", 2406770, "Downloading", null)]
     [InlineData("play", 2406770, "Incomplete", null)]
@@ -242,9 +242,8 @@ public sealed class StandaloneOverlayTests
             Assert.DoesNotContain(library.EnumerateInstalled(), game => game.AppId == 1888660);
             Assert.False(StandaloneOverlay.TryGetGameActionUri("play", 1888660,
                 [state], out _));
-            Assert.True(StandaloneOverlay.TryGetGameActionUri("install", 1888660,
-                [state], out string? uri));
-            Assert.Equal("steam://install/1888660", uri);
+            Assert.False(StandaloneOverlay.TryGetGameActionUri("install", 1888660,
+                [state], out _));
         }
         finally { Directory.Delete(root, recursive: true); }
     }
