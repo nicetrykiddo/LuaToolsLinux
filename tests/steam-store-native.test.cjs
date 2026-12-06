@@ -371,3 +371,41 @@ test('old native failure can be dismissed in Store without deleting an imported 
   assert.ok(findButton(root.shadow,'Install via STM'));
   assert.ok(children(root.shadow).some(node => node.textContent==='Lua imported'));
 });
+
+test('uninstall requires two explicit clicks and preserves imported Lua in the Store UI', () => {
+  const game = {AppId:1888660,Name:'Mini Pipes',LuaImported:true,
+    SteamInstallState:'Installed',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
+  const f=fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/',[game]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Manage game').click();
+  const addTab=children(root.shadow).find(node =>
+    node.attrs.role==='tab' && node.textContent==='Add game');
+  assert.ok(addTab);
+  addTab.click();
+  assert.ok(findButton(root.shadow,'Uninstall game'));
+  assert.equal(findButton(root.shadow,'Open Steam uninstall'), undefined);
+  findButton(root.shadow,'Uninstall game').click();
+  assert.ok(findButton(root.shadow,'Open Steam uninstall'));
+  findButton(root.shadow,'Cancel').click();
+  assert.equal(findButton(root.shadow,'Open Steam uninstall'), undefined);
+  findButton(root.shadow,'Uninstall game').click();
+  findButton(root.shadow,'Open Steam uninstall').click();
+  const action=f.evaluate();
+  assert.equal(action.action,'uninstall');
+  assert.equal(action.appId,1888660);
+  assert.ok(children(root.shadow).some(node => node.textContent==='Lua imported'));
+});
+
+test('no uninstall button is offered when the Steam install is absent', () => {
+  const game={AppId:1888660,Name:'Mini Pipes',LuaImported:true,
+    SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
+  const f=fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/',[game]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Manage game').click();
+  const addTab=children(root.shadow).find(node =>
+    node.attrs.role==='tab' && node.textContent==='Add game');
+  addTab.click();
+  assert.equal(findButton(root.shadow,'Uninstall game'),undefined);
+});
