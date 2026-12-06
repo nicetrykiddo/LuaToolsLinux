@@ -2,7 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace LuaToolsGui.Services;
 
-/// <summary>Keep slsteam-moon's per-app version pins in sync with LuaTools' active Lua.</summary>
 internal static class SlsManifestPinSync
 {
     internal static string ConfigPath
@@ -49,7 +48,6 @@ internal static class SlsManifestPinSync
     {
         if (appId <= 0 || appId > uint.MaxValue) throw new ArgumentOutOfRangeException(nameof(appId));
         var lines = File.ReadAllLines(config).ToList();
-        // Do not append a duplicate YAML key if a user has an inline or annotated map.
         var matching = Enumerable.Range(0, lines.Count)
             .Where(index => lines[index].StartsWith("ManifestPins:", StringComparison.Ordinal)).ToArray();
         if (matching.Length > 1 ||
@@ -98,8 +96,6 @@ internal static class SlsManifestPinSync
         WriteConfig(config, lines);
     }
 
-    // Two independent LuaTools interfaces can write the same YAML file. Serialize the
-    // complete read/modify/write operation across processes so a concurrent edit isn't lost.
     private static void WithConfigLock(Action write)
     {
         using var gate = new Mutex(false, "LuaToolsGui.SlsConfig");
@@ -116,7 +112,6 @@ internal static class SlsManifestPinSync
 
     private static void WriteConfig(string config, IReadOnlyCollection<string> lines)
     {
-        // Stage next to the original so replacement is atomic on the same filesystem.
         string target = string.Join(Environment.NewLine, lines) + Environment.NewLine;
         if (File.ReadAllText(config) == target) return;
         string temp = config + "." + Guid.NewGuid().ToString("N") + ".tmp";
