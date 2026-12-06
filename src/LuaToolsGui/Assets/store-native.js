@@ -1,9 +1,5 @@
 (() => {
-  // Remove the deprecated floating LuaTools button from previously injected builds.
-  // The only supported Linux UI is the inline control on individual Store app pages.
   document.getElementById('luatools-local-overlay')?.remove();
-  // Runs every few seconds in an isolated Steam CEF world; no page-level globals or
-  // framework hooks are modified. Store routes are the only supported surface.
   const match = /^\/app\/([1-9]\d{0,9})(?:\/|$)/.exec(location.pathname);
   const appId = match ? Number(match[1]) : null;
   const games = __LUATOOLS_GAMES_JSON__;
@@ -14,8 +10,6 @@
     return null;
   }
 
-  // Steam's product page uses the purchase area directly beneath the Wishlist bar.
-  // Use a conservative fallback, not document.body or a second floating application.
   const purchase = document.querySelector('#game_area_purchase') ??
     document.querySelector('#game_area_purchase_section') ??
     document.querySelector('.game_area_purchase_game');
@@ -33,7 +27,7 @@
   const history = (settings.BuildHistory ?? []).find(item => item.AppId === appId) ?? null;
   const access = (settings.SteamAccess ?? []).find(item => item.AppId === appId) ?? null;
   const native = (settings.NativeInstalls ?? []).find(item => item.AppId === appId) ?? null;
-  const stmAvailable = Boolean(settings.StmAvailable);
+  const nativeAvailable = Boolean(settings.NativeAvailable);
 
   let root = existing;
   let state = globalThis.luatoolsStoreNative;
@@ -105,7 +99,6 @@
       message:'', replacement:null, appId, sourceName:'', lastSource:''};
     globalThis.luatoolsStoreNative = state;
   } else {
-    // Steam may reorder purchase-area nodes after loading the page.
     if (root.nextSibling !== purchase && root.parentElement !== purchase.parentElement)
       purchase.parentElement?.insertBefore(root, purchase);
   }
@@ -145,7 +138,7 @@
     'install':() => enqueue('install'),
     'native-install':() => {
       enqueue('native-install');
-      state.message = 'Preparing native Steam installation…';
+      state.message = 'Preparing LuaTools installation…';
       render(true);
     },
     'clear-native-status':() => {
@@ -190,10 +183,13 @@
       else if (game.SteamInstallState !== 'NotStarted')
         button('Open Steam Library','library',controls,'primary');
       else {
-        button('Install in Steam','install',controls,'primary');
-        if (stmAvailable) {
-          button(native?.Busy ? 'Preparing external test…' : 'External test backend (STM)',
-            'native-install',controls,'subtle').disabled = Boolean(native?.Busy);
+        if (nativeAvailable) {
+          button(native?.Busy ? 'Preparing installation…' : 'Install with LuaTools',
+            'native-install',controls,'primary').disabled = Boolean(native?.Busy);
+          button('Steam install dialog','install',controls,'subtle');
+        } else {
+          button('Steam install dialog','install',controls,'primary');
+          element('p','note','SLSsteam configuration is missing. Native installation requires SLSsteam.',content);
         }
         button(access?.Phase === 'checking' ? 'Checking Steam status…' : 'Check Steam status',
           'check-steam-license',controls,'subtle').disabled = access?.Phase === 'checking';
@@ -204,10 +200,9 @@
         const confirmation = element('div','confirm',null,content);
         element('h3','','Confirm Steam uninstall',confirmation);
         element('p','',
-          'Open Steam\'s uninstall confirmation for ' + game.Name +
-          '? Steam will ask you to confirm removal. Imported Lua is kept.',confirmation);
+          'Remove ' + game.Name + ' from Steam through SLSsteam? This may remove game files. Imported Lua is kept.',confirmation);
         const choices = element('div','buttons',null,confirmation);
-        button('Open Steam uninstall','confirm-uninstall',choices,'primary');
+        button('Confirm uninstall','confirm-uninstall',choices,'primary');
         button('Cancel','cancel-uninstall',choices);
       }
       if (native?.Message) element('p','note',native.Message,content);
@@ -217,9 +212,7 @@
         element('p','note',access.Message + ' This status is informational and may differ from custom Steam integrations.',content);
       if (add?.Message) element('p','note',add.Message,content);
       if (add?.Busy) element('p','note','The import is still finishing. You can check Downloads.',content);
-      element('p','note','Steam installs and removes game files. Importing a Lua or sending an install request does not verify the account license or a completed download.',content);
-      if (stmAvailable)
-        element('p','note','External integration is available for testing only; it is not part of the independent Steam installer.',content);
+      element('p','note','SLSsteam handles native install requests. Steam still controls download progress and validates account access.',content);
     } else {
       element('p','', 'Get the game manifest from a source and import it into LuaTools.',content);
       const controls = element('div','buttons',null,content);
@@ -427,7 +420,7 @@
       if (!job.Pending) button('Remove','remove-manifests',actions);
     } else element('p','note','No active manifest sync for this game.',content);
     if (native) {
-      row(content,'Native STM installation',native.Phase);
+      row(content,'Native Steam installation',native.Phase);
       element('p','note',native.Message,content);
       if (!native.Busy) button('Clear install status',
         'clear-native-status',content,'subtle');
@@ -465,10 +458,8 @@
     state.message = '';
   if (access && access.Phase !== 'checking' && state.message === 'Checking Steam account access…')
     state.message = '';
-  // A click acknowledgement is not persistent state. Remove it once the
-  // backend has accepted the operation, even when its status was deleted.
-  if (state.message === 'Preparing native Steam installation…' ||
-      state.message === 'STM is preparing the native Steam download. See Downloads for status.' ||
+  if (state.message === 'Preparing LuaTools installation…' ||
+      state.message === 'LuaTools is preparing the SLSsteam install. See Downloads for progress.' ||
       (!native && (state.message === 'Clearing old install status…' ||
         state.message === 'Previous native install status cleared.')))
     state.message = '';
@@ -502,8 +493,13 @@
           render(true);
         };
       } else {
-        if (game.SteamInstallState === 'NotStarted')
-          button('Install in Steam','install',quick,'primary');
+        if (game.SteamInstallState === 'NotStarted') {
+          if (nativeAvailable)
+            button(native?.Busy ? 'Preparing installation…' : 'Install with LuaTools',
+              'native-install',quick,'primary').disabled = Boolean(native?.Busy);
+          else
+            button('Steam install dialog','install',quick,'primary');
+        }
         const manageButton = button('Manage game','expand-manage',quick);
         actionHandlers['expand-manage'] = () => {
           state.expanded = true;
@@ -526,8 +522,6 @@
           render(true);
         };
       }
-      // The native job is asynchronous. Show the latest persisted result, not
-      // the one-time acknowledgement from the button click.
       const visibleStatus = native?.Message || state.message;
       const note = element('div','feedback',visibleStatus,card);
       note.hidden = !visibleStatus;
