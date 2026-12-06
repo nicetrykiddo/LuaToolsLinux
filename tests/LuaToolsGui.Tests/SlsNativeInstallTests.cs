@@ -236,7 +236,8 @@ public sealed class SlsNativeInstallTests
             string luaPath = Path.Combine(root, $"{GameId}.lua");
             string key = new string('a', 64);
             File.WriteAllText(luaPath,
-                $"addappid({GameId})\naddappid(42424556, 1, \"{key}\")\n");
+                $"addappid({GameId})\naddappid(42424556, 1, \"{key}\")\n" +
+                "setManifestid(42424556, \"998877\")\n");
             var lua = Assert.IsType<LuaContents>(LuaFileParser.Parse(luaPath, GameId));
             string steamapps = Path.Combine(root, "steamapps");
             Directory.CreateDirectory(steamapps);
@@ -245,11 +246,15 @@ public sealed class SlsNativeInstallTests
             {
                 SteamPathOverride = root
             }, new LinuxPlatformService());
-            var registration = new SlsGameRegistration.Prepared("", 1, 0, 0);
+            var registration = new SlsGameRegistration.Prepared(
+                "MRCIds:\n  998877: 123456789\n", 1, 0, 1);
             string result = NativeInstallDiagnostics.ForAttempt(
                 GameId, "Missing configuration", registration, lua, steam);
             Assert.Contains("Steam appmanifest: zero bytes", result);
             Assert.Contains("Registered depots: 1", result);
+            Assert.Contains("Pinned manifests with request codes: 1/1", result);
+            Assert.Contains("Cached pinned manifests: 0/1", result);
+            Assert.DoesNotContain("123456789", result);
             Assert.DoesNotContain(key, result);
         }
         finally { Directory.Delete(root, recursive: true); }
