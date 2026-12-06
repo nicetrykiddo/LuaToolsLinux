@@ -278,6 +278,25 @@ public sealed class SlsNativeInstallTests
     }
 
     [Fact]
+    public void LegacyStagedStatusIsDisplayedAsUnconfirmed()
+    {
+        long appId = GameId + 410;
+        string folder = Path.Combine(AppPaths.DataDir, "native-installs");
+        string path = Path.Combine(folder, $"{appId}.json");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var status = SlsNativeInstall.BuildStatus(appId, "staged",
+                "SLSsteam received the request, but Steam download progress is not confirmed. Check Steam Downloads.");
+            File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(status));
+            var read = Assert.IsType<SlsNativeInstall.Status>(SlsNativeInstall.Read(appId));
+            Assert.Equal("unconfirmed", read.Phase);
+            Assert.Equal("No Steam download detected.", read.Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void PipeCommandsRejectInvalidIdsAndCommandInjection()
     {
         Assert.Equal("install|1888660|0", SlsSteamPipe.InstallCommand(1888660));
