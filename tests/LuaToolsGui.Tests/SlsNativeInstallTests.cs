@@ -9,6 +9,30 @@ public sealed class SlsNativeInstallTests
     private const long GameId = 42424555;
 
     [Fact]
+    public void InvalidSlsYamlNeverGetsReplacedWithMoreMalformedData()
+    {
+        string root = Directory.CreateTempSubdirectory("luatools-invalid-sls-yaml-").FullName;
+        try
+        {
+            string file = Path.Combine(root, $"{GameId}.lua");
+            File.WriteAllText(file,
+                $"addappid({GameId})\naddappid(42424556, 1, \"{new string('a', 64)}\")\n");
+            var lua = Assert.IsType<LuaContents>(LuaFileParser.Parse(file, GameId));
+            string config = Path.Combine(root, "config.yaml");
+            const string malformed = "API: yes\nDisableFamilyShareLock: no\n  - 200900\n";
+            File.WriteAllText(config, malformed);
+            Assert.Throws<InvalidDataException>(() =>
+                SlsGameRegistration.RegisterFile(config, GameId, lua));
+            Assert.Equal(malformed, File.ReadAllText(config));
+            Assert.Throws<InvalidDataException>(() =>
+                SlsManifestPinSync.UpdateConfig(config, GameId,
+                    new Dictionary<long, ulong> { [42424556] = 998877UL }));
+            Assert.Equal(malformed, File.ReadAllText(config));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void RegistersKeysManifestsAndDlcWithoutDestroyingExistingConfiguration()
     {
         string root = Directory.CreateTempSubdirectory("luatools-registration-").FullName;

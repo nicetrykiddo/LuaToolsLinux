@@ -12,6 +12,7 @@ internal static class SlsGameRegistration
 
     internal static Prepared Prepare(string original, long appId, LuaContents lua)
     {
+        SlsYamlValidation.Validate(original);
         if (appId is <= 0 or > uint.MaxValue || lua.BaseAppId != appId)
             throw new InvalidDataException("The imported Lua does not match this Steam App ID.");
 
@@ -55,7 +56,9 @@ internal static class SlsGameRegistration
             SetMapping(lines, "AppTokens", tokenAppId.ToString(), token.ToString());
         }
 
-        return new Prepared(string.Join("\n", lines) + "\n", keyed.Length,
+        string updated = string.Join("\n", lines) + "\n";
+        SlsYamlValidation.Validate(updated);
+        return new Prepared(updated, keyed.Length,
             entries.Count(entry => !entry.HasKey && entry.Id != appId), manifests)
         {
             RequiresPluginRestart = !pluginsWereEnabled
@@ -66,6 +69,7 @@ internal static class SlsGameRegistration
     {
         if (appId is <= 0 or > uint.MaxValue)
             throw new ArgumentOutOfRangeException(nameof(appId));
+        SlsYamlValidation.Validate(original);
         var lines = original.Replace("\r\n", "\n").Split('\n').ToList();
         if (lines.Count > 0 && lines[^1] == "") lines.RemoveAt(lines.Count - 1);
         var bounds = FindSection(lines, "AdditionalApps");
@@ -77,7 +81,9 @@ internal static class SlsGameRegistration
                 line == "- \"" + appId + "\"")
                 lines.RemoveAt(i);
         }
-        return string.Join("\n", lines) + "\n";
+        string updated = string.Join("\n", lines) + "\n";
+        SlsYamlValidation.Validate(updated);
+        return updated;
     }
 
     internal static Prepared RegisterFile(string configPath, long appId, LuaContents lua)

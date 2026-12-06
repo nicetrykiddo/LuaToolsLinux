@@ -47,6 +47,7 @@ internal static class SlsManifestPinSync
     private static void UpdateConfigCore(string config, long appId, IReadOnlyDictionary<long, ulong> pins)
     {
         if (appId <= 0 || appId > uint.MaxValue) throw new ArgumentOutOfRangeException(nameof(appId));
+        SlsYamlValidation.Validate(File.ReadAllText(config));
         var lines = File.ReadAllLines(config).ToList();
         var matching = Enumerable.Range(0, lines.Count)
             .Where(index => lines[index].StartsWith("ManifestPins:", StringComparison.Ordinal)).ToArray();
@@ -88,6 +89,7 @@ internal static class SlsManifestPinSync
     {
         string config = ConfigPath;
         if (!File.Exists(config)) throw new IOException("slsteam-moon config.yaml is missing.");
+        SlsYamlValidation.Validate(File.ReadAllText(config));
         var lines = File.ReadAllLines(config).ToList();
         int index = lines.FindIndex(line => line.StartsWith("AutoUpdateApps:", StringComparison.Ordinal));
         string value = "AutoUpdateApps: " + (enabled ? "yes" : "no");
@@ -113,6 +115,7 @@ internal static class SlsManifestPinSync
     private static void WriteConfig(string config, IReadOnlyCollection<string> lines)
     {
         string target = string.Join(Environment.NewLine, lines) + Environment.NewLine;
+        SlsYamlValidation.Validate(target);
         if (File.ReadAllText(config) == target) return;
         string temp = config + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
