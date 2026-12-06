@@ -6,9 +6,8 @@ using LuaToolsGui.Services;
 namespace LuaToolsGui.ViewModels;
 
 /// <summary>
-/// First-run welcome overlay. Shown once (gated by <see cref="CacheService.OnboardingComplete"/>) over the
-/// whole app: offers Discord sign-in, "apply recommended settings" (BetterSteamTools + FastFetch) and
-/// "install the plugin", then applies the chosen actions on "Let's go!" and dismisses.
+/// First-run setup stays open until the user's selected operations succeed.
+/// The checks report local configuration, not Steam account or game-install readiness.
 /// </summary>
 public partial class OnboardingViewModel : ObservableObject
 {
@@ -57,14 +56,75 @@ public partial class OnboardingViewModel : ObservableObject
     private bool _isBusy;
     public bool NotBusy => !IsBusy;
 
+    [ObservableProperty] private string _dependencyReport = "";
+    [ObservableProperty] private string _setupMessage = "Review your dependencies and choose the setup options below.";
+    [ObservableProperty] private string _setupError = "";
+    [ObservableProperty] private string _finishLabel = "Set up LuaTools";
+    [ObservableProperty] private bool _setupReady;
+    private bool _recommendedDone;
+    private bool _pluginDone;
+    private bool _restartPending;
+    public Action? RequestSettings { get; set; }
+
+    public void OpenSetup(bool review = false)
+    {
+        if (IsBusy) return;
+        if (review)
+        {
+            ApplyRecommended = false;
+            InstallPlugin = false;
+            _recommendedDone = false;
+            _pluginDone = false;
+        }
+        SetupReady = false;
+        SetupError = "";
+        SetupMessage = "Review the local dependency checks and choose your setup options.";
+        FinishLabel = "Set up LuaTools";
+        RefreshChecks();
+        IsOpen = true;
+    }
+
+    [RelayCommand]
+    private void RefreshChecks()
+    {
+        var lines = new List<string> { ".NET runtime — running" };
+        try
+        {
+            lines.Add(_steam.IsValid ? "Native Steam — detected" : "Native Steam — missing or Steam path is incorrect");
+            if (OperatingSystem.IsLinux())
+            {
+                var sls = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share", "SLSsteam");
+                bool slsPresent = File.Exists(Path.Combine(sls, "path", "steam")) && File.Exists(Path.Combine(sls, "SLSsteam.so"));
+                lines.Add(slsPresent ? "SLSsteam — files detected (optional)" : "SLSsteam — not detected (optional)");
+                bool packaged = OverlayAutoStart.IsPackaged && File.Exists("/usr/lib/systemd/user/luatools-steam-session.path") && File.Exists("/usr/lib/systemd/user/luatools-steam-session.service");
+                lines.Add(packaged ? "Steam-session watcher — packaged" : "Steam-session watcher — missing (install the packaged build)");
+                lines.Add(File.Exists("/usr/bin/systemctl") ? "systemd — available" : "systemd — unavailable");
+                string helpers = Path.Combine(AppContext.BaseDirectory, "tools", "depotdownloader");
+                lines.Add(Directory.Exists(helpers) && Directory.EnumerateFiles(helpers).Any() ? "Depot helper — files detected" : "Depot helper — missing (optional for basic setup)");
+                lines.Add(File.Exists("/usr/bin/wine") ? "Wine — detected (optional)" : "Wine — not detected (optional)");
+            }
+            lines.Add(_installer.IsInstalledLocally() ? "Store integration — configured" : "Store integration — not configured (optional)");
+        }
+        catch (Exception ex) { lines.Add("Dependency check failed: " + ex.Message); }
+        DependencyReport = string.Join(Environment.NewLine, lines);
+    }
+
+    [RelayCommand]
+    private void OpenSettings()
+    {
+        if (IsBusy) return;
+        IsOpen = false;
+        RequestSettings?.Invoke();
+    }
+
     /// <summary>Sign-in error text (shown under the sign-in button); null when none.</summary>
     [ObservableProperty] private string? _statusLine;
 
     [RelayCommand]
-    private void SetApplyRecommended(bool value) => ApplyRecommended = value;
+    private void SetApplyRecommended(bool value) { if (!IsBusy && !SetupReady) ApplyRecommended = value; }
 
     [RelayCommand]
-    private void SetInstallPlugin(bool value) => InstallPlugin = value;
+    private void SetInstallPlugin(bool value) { if (!IsBusy && !SetupReady) InstallPlugin = value; }
 
     [RelayCommand]
     private async Task SignIn()
@@ -77,66 +137,106 @@ public partial class OnboardingViewModel : ObservableObject
         finally { IsSigningIn = false; }
     }
 
-    /// <summary>"Let's go!". Mark onboarding done, close the overlay immediately, then apply the chosen
-    /// actions in the background. Closing first means a long-running (Steam-restarting) install can never
-    /// leave the welcome dialog stuck.</summary>
     [RelayCommand]
-    private void Finish()
+    private async Task Finish()
     {
-        if (IsBusy) return;
-        bool applyRecommended = ApplyRecommended;
-        bool installPlugin = InstallPlugin;
-
-        _cache.OnboardingComplete = true; // seen, never show again
-        IsOpen = false;                    // dismiss now, before any slow work
-
-        if (applyRecommended || installPlugin)
-            _ = ApplyChoicesAsync(applyRecommended, installPlugin);
-    }
-
-    /// <summary>Applies the recommended-settings / plugin choices in the background (best-effort, with
-    /// toasts). Runs after the overlay is already closed.</summary>
-    private async Task ApplyChoicesAsync(bool applyRecommended, bool installPlugin)
-    {
+        if (IsBusy || IsSigningIn) return;
+        if (SetupReady)
+        {
+            IsOpen = false;
+            return;
+        }
         IsBusy = true;
-        _toast.Show(Resources.Strings.Onboarding_Title, Resources.Strings.Onboarding_Applying);
+        SetupError = "";
+        SetupMessage = "Checking requirements…";
+        FinishLabel = "Setting up…";
+        var errors = new List<string>();
         try
         {
-            // Close Steam ONCE up front so both installs run against a stopped Steam, then relaunch it once
-            // at the end. Avoids the double restart of letting each installer manage Steam separately.
-            // (The plugin installer only relaunches Steam if it was up when it ran; since we pre-stopped it,
-            // it won't, and our StartSteam below is the single relaunch.)
-            bool wasRunning = SteamService.IsSteamRunning();
-            if (wasRunning) await Task.Run(_steam.StopSteam);
+            RefreshChecks();
+            if (!_steam.IsValid)
+                throw new InvalidOperationException("Native Steam was not found. Install Steam through your package manager or select its location in Settings.");
+            bool applyRecommended = ApplyRecommended && !_recommendedDone;
+            bool installPlugin = InstallPlugin && !_pluginDone;
+            if (installPlugin && OperatingSystem.IsLinux() &&
+                (!OverlayAutoStart.IsPackaged || !File.Exists("/usr/lib/systemd/user/luatools-steam-session.path") ||
+                 !File.Exists("/usr/lib/systemd/user/luatools-steam-session.service")))
+                throw new InvalidOperationException("Steam-session startup files are missing. Install the current LuaTools package, reopen setup, or deselect Store integration.");
 
+            if ((applyRecommended || installPlugin) && SteamService.IsSteamRunning())
+            {
+                SetupMessage = "Closing Steam for setup…";
+                _restartPending = true;
+                await Task.Run(_steam.StopSteam);
+                if (SteamService.IsSteamRunning())
+                    throw new InvalidOperationException("Steam did not close. Exit Steam normally, then retry.");
+            }
+
+            // Keep the existing install operations and user's choices; do not reinstall
+            // a step that already succeeded during this setup session.
             if (applyRecommended)
             {
-                _settings.FastFetch = true;
-                var result = await _unlocker.InstallAsync(OperatingSystem.IsLinux()
-                    ? UnlockerMode.SlsSteam : UnlockerMode.Bst);
-                if (!result.Success)
-                    _toast.Show(Resources.Strings.Onboarding_Title, result.Error ?? "", error: true);
+                SetupMessage = "Applying selected settings…";
+                try
+                {
+                    _settings.FastFetch = true;
+                    var result = await _unlocker.InstallAsync(OperatingSystem.IsLinux()
+                        ? UnlockerMode.SlsSteam : UnlockerMode.Bst);
+                    _recommendedDone = result.Success;
+                    if (!result.Success) errors.Add("Selected settings: " + (result.Error ?? "Setup failed."));
+                }
+                catch (Exception ex) { errors.Add("Selected settings: " + ex.Message); }
             }
 
             if (installPlugin)
             {
-                var (ok, error) = await _installer.InstallAsync(null);
-                if (!ok)
-                    _toast.Show(Resources.Strings.Onboarding_Title, error ?? "", error: true);
+                SetupMessage = "Configuring Store integration…";
+                try
+                {
+                    var (ok, error) = await _installer.InstallAsync(null);
+                    _pluginDone = ok && (!OperatingSystem.IsLinux() ||
+                        await Task.Run(OverlayAutoStart.IsWatchActive));
+                    if (!_pluginDone) errors.Add("Store integration: " + (error ?? "Steam-session watcher is not active."));
+                }
+                catch (Exception ex) { errors.Add("Store integration: " + ex.Message); }
             }
-
-            if (wasRunning) await Task.Run(_steam.StartSteam);
         }
-        catch (Exception ex)
-        {
-            _toast.Show(Resources.Strings.Onboarding_Title, ex.Message, error: true);
-        }
+        catch (Exception ex) { errors.Add(ex.Message); }
         finally
         {
+            if (_restartPending)
+            {
+                SetupMessage = "Restoring Steam…";
+                try
+                {
+                    if (SteamService.IsSteamRunning() || await Task.Run(_steam.StartSteam))
+                        _restartPending = false;
+                    else errors.Add("Steam could not restart. Open Steam normally, then retry.");
+                }
+                catch (Exception ex) { errors.Add("Steam restart: " + ex.Message); }
+            }
+            RefreshChecks();
+            if (errors.Count == 0)
+            {
+                try
+                {
+                    _cache.OnboardingComplete = true;
+                    SetupReady = true;
+                    SetupMessage = "Ready — selected setup completed. Start Steam to check the Store integration.";
+                    FinishLabel = "Continue";
+                }
+                catch (Exception ex) { errors.Add("Could not save setup status: " + ex.Message); }
+            }
+            if (errors.Count != 0)
+            {
+                SetupReady = false;
+                SetupError = string.Join(Environment.NewLine, errors);
+                SetupMessage = "Setup needs attention. Fix the issue and retry; completed steps are preserved.";
+                FinishLabel = "Retry setup";
+            }
             IsBusy = false;
-            // Refresh the Home dashboard so the mode + plugin status tiles reflect what we just installed.
             if (RefreshHome is not null)
-                try { await RefreshHome(); } catch { /* best effort */ }
+                try { await RefreshHome(); } catch { /* status refresh is best effort */ }
         }
     }
 }
