@@ -111,7 +111,7 @@
                     <TextBlock Classes="sectionTitle" Margin="0,0,0,8" Text="Workspace status" />
                     <Grid ColumnDefinitions="*,Auto">
                         <Button Classes="statusRow" Command="{Binding OpenPluginCommand}">
-                            <Grid ColumnDefinitions="22,*,Auto" ColumnSpacing="8">
+                            <Grid ColumnDefinitions="30,*,Auto">
                                 <Ellipse Width="7" Height="7" Fill="{Binding PluginStatusColor}" VerticalAlignment="Center" />
                                 <TextBlock Grid.Column="1" Text="{x:Static res:Strings.Home_PluginStatus}" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Column="2" Classes="muted" Text="{Binding PluginStatusText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
@@ -121,19 +121,19 @@
                                 IsEnabled="{Binding NotInstallingPlugin}" IsVisible="{Binding ShowPluginInstall, Converter={StaticResource BoolToVis}}" />
                     </Grid>
                     <Button Classes="statusRow" Command="{Binding OpenSettingsCommand}">
-                        <Grid ColumnDefinitions="22,*" ColumnSpacing="8">
+                        <Grid ColumnDefinitions="30,*">
                             <Ellipse Width="7" Height="7" Fill="{Binding SteamStatusColor}" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Text="{Binding SteamStatus}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                         </Grid>
                     </Button>
                     <Button Classes="statusRow" Command="{Binding OpenSettingsCommand}">
-                        <Grid ColumnDefinitions="22,*" ColumnSpacing="8">
+                        <Grid ColumnDefinitions="30,*">
                             <Path Width="14" Height="14" Stretch="Uniform" Stroke="#A4A4A4" StrokeThickness="1.4" Data="M 10,2 A 4,4 0 1 0 10,10 A 4,4 0 1 0 10,2 M 2,19 C 2,10 18,10 18,19" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Text="{Binding AccountStatus}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                         </Grid>
                     </Button>
                     <Button Classes="statusRow" Command="{Binding OpenModeCommand}">
-                        <Grid ColumnDefinitions="22,*" ColumnSpacing="8">
+                        <Grid ColumnDefinitions="30,*">
                             <Path Width="14" Height="14" Stretch="Uniform" Stroke="#A4A4A4" StrokeThickness="1.4" Data="M 2,5 L 18,5 M 2,10 L 18,10 M 2,15 L 18,15 M 6,2 L 6,8 M 14,7 L 14,13 M 9,12 L 9,18" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Text="{Binding ModeStatus}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                         </Grid>
