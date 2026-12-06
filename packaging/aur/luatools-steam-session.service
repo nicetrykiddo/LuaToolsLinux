@@ -1,0 +1,7 @@
+[Unit]
+Description=LuaTools overlay during a native Steam session
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/luatools-linux --overlay-service --steam-session
+TimeoutStopSec=15
