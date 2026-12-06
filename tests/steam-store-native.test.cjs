@@ -190,6 +190,25 @@ test('imported Lua exposes Steam install without an unverified license gate', ()
   assert.ok(f.product.contains(f.purchase));
   assert.ok(f.product.contains(control));
 });
+test('file import keeps a spinner until the import callback finishes', () => {
+  const f=fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/');
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Add with LuaTools').click();
+  const input=children(root.shadow).find(node=>node.tagName==='input' && node.type==='file');
+  assert.ok(input);
+  input.files=[{name:'1888660.lua'}];
+  input.events.change[0]({isTrusted:true});
+  const button=findButton(root.shadow,'Importing…');
+  assert.ok(button);
+  assert.equal(button.disabled,true);
+  const action=f.evaluate();
+  assert.equal(action.action,'import-file');
+  f.context.luatoolsSelectedFile=null;
+  f.context.luatoolsShowImportStatus('Lua metadata imported.',null);
+  assert.ok(findButton(root.shadow,'Import a file'));
+});
+
 test('source buttons use checked server availability before queuing a download', () => {
   const f = fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/');
   const sources=[{AppId:1888660,Phase:'ready',Message:'Select a source.',Busy:false,
