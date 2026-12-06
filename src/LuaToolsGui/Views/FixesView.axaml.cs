@@ -22,7 +22,8 @@ public partial class FixesView : UserControl
 
     private void ScrollGridToTop()
     {
-        if (FixesView.FindDescendant<ScrollViewer>(GameScroller) is { } sv) sv.ScrollToHome();
+        GameScrollerViewport.CancelMotion();
+        GameScrollerViewport.ScrollToHome();
     }
 
     private static T? FindDescendant<T>(Visual root) where T : Visual
