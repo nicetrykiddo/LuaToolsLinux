@@ -115,7 +115,7 @@
     purchase.parentElement?.insertBefore(root, purchase);
     state = {root, shadow, card, tab:'add', expanded:false, previous:'',
       message:'', replacement:null, appId, sourceName:'', lastSource:'',
-      nativePending:null};
+      nativePending:null,filePending:false,filePendingSince:0};
     globalThis.luatoolsStoreNative = state;
   } else {
     if (root.nextSibling !== purchase && root.parentElement !== purchase.parentElement)
@@ -134,6 +134,10 @@
       state.nativePending = null;
       state.message = 'Install request timed out.';
     }
+  }
+  if (state.filePending && Date.now() - state.filePendingSince > 60000) {
+    state.filePending = false;
+    state.message = 'Import timed out.';
   }
   let installBusy = Boolean(state.nativePending || native?.Busy);
   const enqueue = (action, extra = {}) => {
@@ -321,16 +325,18 @@
     const input = element('input','sr-only',null,manual);
     input.type = 'file';
     input.accept = '.lua,.manifest,.zip';
-    const fileButton = element('button','btn subtle','Import a file',manual);
-    fileButton.type = 'button';
+    const fileButton = workingButton(state.filePending ? 'Importing…' : 'Import a file',
+      'select-file',manual,'subtle',Boolean(state.filePending));
     fileButton.addEventListener('click',event => {
       if (event.isTrusted) input.click();
     });
     input.addEventListener('change',event => {
       if (!event.isTrusted || !input.files?.length) return;
       globalThis.luatoolsSelectedFile = input.files[0];
-      state.message = 'Importing selected file…';
-      render();
+      state.filePending = true;
+      state.filePendingSince = Date.now();
+      state.message = '';
+      render(true);
     });
     if (state.replacement) {
       const confirmBox = element('div','confirm',null,content);
@@ -373,9 +379,9 @@
     const catalog = element('section','',null,content);
     element('h3','','Recent Steam builds',catalog);
     const commands = element('div','buttons',null,catalog);
-    button(history?.Loading ? 'Loading history…' :
+    workingButton(history?.Loading ? 'Loading…' :
       history ? 'Refresh recent history' : 'Find older builds',
-      'load-build-history',commands).disabled = Boolean(history?.Loading);
+      'load-build-history',commands,'',Boolean(history?.Loading));
     actionHandlers['load-build-history'] = () => enqueue('load-build-history');
     const complete = element('a','btn subtle','Full build history (SteamDB)',commands);
     complete.href = 'https://steamdb.info/app/' + appId + '/patchnotes/';
@@ -418,7 +424,8 @@
     }
     if (game.CanFetchManifests) {
       const actions = element('div','buttons',null,content);
-      button('Sync missing manifests','fetch-manifests',actions,'primary');
+      workingButton(job?.Pending ? 'Syncing…' : 'Sync missing manifests',
+        'fetch-manifests',actions,'primary',Boolean(job?.Pending));
     }
   }
 
@@ -472,7 +479,8 @@
     } else element('p','note','No active manifest sync for this game.',content);
     if (native) {
       row(content,'Native Steam installation',native.Phase);
-      element('p','note',native.Message,content);
+      if (native.Busy || state.nativePending) activity(content);
+      else element('p','note',native.Message,content);
       if (!native.Busy) button('Clear install status',
         'clear-native-status',content,'subtle');
     }
@@ -480,6 +488,7 @@
       row(content,'Store import',add.Phase + (add.Progress !== null && add.Progress !== undefined
         ? ' (' + Math.round(add.Progress) + '%)' : ''));
       if (add.Message) element('p','note',add.Message,content);
+      if (add.Busy && add.Progress == null) activity(content);
       if (add.Phase === 'downloading')
         button('Cancel manifest download','cancel-import-download',content);
     }
@@ -492,9 +501,9 @@
     element('p','',settings.HasSavedSession
       ? 'Signed in to lua.tools' : 'Not signed in',content);
     const actions = element('div','buttons',null,content);
-    button(settings.HasSavedSession ? 'Sign in again' :
-      settings.SignInPending ? 'Signing in…' : 'Sign in','sign-in',actions,'primary')
-      .disabled = Boolean(settings.SignInPending);
+    workingButton(settings.SignInPending ? 'Signing in…' :
+      settings.HasSavedSession ? 'Sign in again' : 'Sign in',
+      'sign-in',actions,'primary',Boolean(settings.SignInPending));
   }
 
   const renderers = {
@@ -619,6 +628,7 @@
   };
   globalThis.luatoolsShowImportStatus = (message,review) => {
     if (globalThis.luatoolsStoreNative?.root !== root) return;
+    state.filePending = false;
     state.message = message ?? '';
     state.replacement = review ?? null;
     if (review) {
