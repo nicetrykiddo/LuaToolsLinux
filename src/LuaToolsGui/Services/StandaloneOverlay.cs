@@ -426,6 +426,29 @@ internal static class StandaloneOverlay
         var ports = new List<int>();
         if (File.Exists(path) && int.TryParse(File.ReadLines(path).FirstOrDefault(), out int preferred) &&
             preferred is >= 1024 and <= 65535) ports.Add(preferred);
+        // Steam/third-party launchers may choose a nondefault Chromium port.
+        // Discover ONLY ports explicitly advertised by running steamwebhelper
+        // processes, rather than scanning arbitrary localhost listeners.
+        if (OperatingSystem.IsLinux())
+        {
+            Process[] helpers;
+            try { helpers = Process.GetProcessesByName("steamwebhelper"); }
+            catch { helpers = []; }
+            foreach (var helper in helpers)
+            {
+                using (helper)
+                {
+                    try
+                    {
+                        string command = File.ReadAllText($"/proc/{helper.Id}/cmdline");
+                        foreach (int discovered in ParseCdpPorts(command))
+                            if (!ports.Contains(discovered) && ports.Count < 24)
+                                ports.Add(discovered);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
+            }
+        }
         if (!ports.Contains(8080)) ports.Add(8080);
         foreach (int port in ports)
         {
@@ -439,6 +462,13 @@ internal static class StandaloneOverlay
         }
         return null;
     }
+
+    internal static int[] ParseCdpPorts(string commandLine) =>
+        commandLine.Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Where(arg => arg.StartsWith("--remote-debugging-port=", StringComparison.Ordinal))
+            .Select(arg => arg["--remote-debugging-port=".Length..])
+            .Select(arg => int.TryParse(arg, out int port) && port is >= 1024 and <= 65535 ? port : 0)
+            .Where(port => port != 0).Distinct().Take(8).ToArray();
 
     private static bool TryGetLocalSocket(string? address, int port, out Uri? uri) =>
         Uri.TryCreate(address, UriKind.Absolute, out uri) &&
@@ -750,6 +780,20 @@ internal static class StandaloneOverlay
     private static bool StartsWithStoreOrigin(this string? url) =>
         url?.StartsWith(StoreOrigin + "/", StringComparison.OrdinalIgnoreCase) == true;
 
+    internal static string ExplainCdpError(string method, JsonElement response)
+    {
+        if (!response.TryGetProperty("error", out var error) ||
+            error.ValueKind != JsonValueKind.Object)
+            return $"Steam browser rejected {method} without a reason.";
+        string reason = error.TryGetProperty("message", out var message) &&
+                        message.ValueKind == JsonValueKind.String
+            ? message.GetString() ?? "unknown error" : "unknown error";
+        reason = new string(reason.Where(c => !char.IsControl(c)).Take(240).ToArray());
+        string code = error.TryGetProperty("code", out var number) &&
+                      number.ValueKind == JsonValueKind.Number ? $" ({number.GetRawText()})" : "";
+        return $"Steam browser rejected {method}{code}: {reason}";
+    }
+
     private static async Task<JsonElement> SendAsync(ClientWebSocket socket, int id, string method,
         object parameters, CancellationToken ct)
     {
@@ -773,7 +817,7 @@ internal static class StandaloneOverlay
             var root = response.RootElement;
             if (!root.TryGetProperty("id", out var responseId) || responseId.GetInt32() != id) continue;
             if (!root.TryGetProperty("result", out var data))
-                throw new IOException($"Steam browser rejected {method}.");
+                throw new IOException(ExplainCdpError(method, root));
             return data.Clone();
         }
     }
