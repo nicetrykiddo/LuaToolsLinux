@@ -418,6 +418,7 @@ test('DLC metadata generation requires confirmation and sends the Store App ID',
   f.evaluate();
   const root=f.document.getElementById('luatools-store-controls');
   findButton(root.shadow,'Add with LuaTools').click();
+  assert.equal(f.evaluate().action,'lookup-sources');
   assert.equal(findButton(root.shadow,'Confirm DLC generation'),undefined);
   findButton(root.shadow,'Generate DLC metadata').click();
   assert.ok(findButton(root.shadow,'Confirm DLC generation'));
