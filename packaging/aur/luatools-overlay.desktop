@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=LuaTools Steam overlay
-Comment=Show LuaTools inside Steam
-Exec=luatools-linux --overlay-service
+Comment=Watch Steam startup without keeping LuaTools running
+Exec=luatools-linux --watch-steam
 TryExec=luatools-linux
 Terminal=false
 NoDisplay=true
