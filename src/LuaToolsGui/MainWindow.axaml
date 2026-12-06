@@ -19,6 +19,11 @@
         <Style Selector="Border.navRail">
             <Setter Property="Width" Value="218" />
         </Style>
+        <Style Selector="Window.motionOn Border.navRail">
+            <Setter Property="Transitions">
+                <Transitions><DoubleTransition Property="Width" Duration="0:0:0.20" Easing="CubicEaseOut" /></Transitions>
+            </Setter>
+        </Style>
         <Style Selector="Border.navRail.compact">
             <Setter Property="Width" Value="56" />
         </Style>
@@ -67,6 +72,11 @@
         <Style Selector="Button.navItem Path">
             <Setter Property="Stroke" Value="#B3B3B3" />
         </Style>
+        <Style Selector="Window.motionOn Button.navItem Path">
+            <Setter Property="Transitions">
+                <Transitions><BrushTransition Property="Stroke" Duration="0:0:0.16" /></Transitions>
+            </Setter>
+        </Style>
         <Style Selector="Button.navItem.selected Path">
             <Setter Property="Stroke" Value="#8EBDF0" />
         </Style>
@@ -85,7 +95,7 @@
         <Grid Grid.Row="1" ColumnDefinitions="Auto,*">
             <!-- Nav rail -->
             <Border Grid.Column="0" Classes="navRail" Classes.compact="{Binding IsChecked, ElementName=SidebarToggle}"
-                    Background="#171717" BorderBrush="#292929" BorderThickness="0,0,1,0" Padding="8,10">
+                    Background="#171717" BorderBrush="#292929" BorderThickness="0,0,1,0" Padding="8,10" ClipToBounds="True">
                 <Grid RowDefinitions="Auto,*,Auto">
                     <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,12">
                         <ToggleButton x:Name="SidebarToggle" Classes="railToggle" ToolTip.Tip="Toggle sidebar" AutomationProperties.Name="Toggle sidebar">
@@ -209,13 +219,13 @@
             </Border>
 
             <!-- Content host -->
-            <Border Grid.Column="1" Background="#181818">
+            <Border Grid.Column="1" Background="#181818" ClipToBounds="True">
                 <ContentControl x:Name="PageHost" />
             </Border>
         </Grid>
 
         <!-- Onboarding overlay -->
-        <views:OnboardingView x:Name="OnboardingOverlay" Grid.RowSpan="2" IsVisible="{Binding IsOpen}" />
+        <views:OnboardingView ctrls:DesktopMotion.Reveal="True" x:Name="OnboardingOverlay" Grid.RowSpan="2" IsVisible="{Binding IsOpen}" />
 
         <Border x:Name="ToastHost" Grid.RowSpan="2" IsVisible="False"
                 HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="20" Padding="14"
