@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch native Steam session startup for LuaTools
+
+[Path]
+PathChanged=%h/.steam/steam.pid
+Unit=luatools-steam-session.service
+
+[Install]
+WantedBy=default.target
