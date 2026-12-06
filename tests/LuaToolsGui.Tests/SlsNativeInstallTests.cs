@@ -170,7 +170,8 @@ public sealed class SlsNativeInstallTests
                 configOverride: config, readinessCheck: _ => Task.FromResult<string?>(null),
                 commandSender: _ => { }, stateReader: _ => null,
                 verificationWindow: TimeSpan.Zero);
-            Assert.Equal("staged", result.Phase);
+            Assert.Equal("unconfirmed", result.Phase);
+            Assert.Equal("No Steam download detected.", result.Message);
             Assert.DoesNotContain("started downloading", result.Message, StringComparison.OrdinalIgnoreCase);
         }
         finally
