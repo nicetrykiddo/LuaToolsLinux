@@ -207,6 +207,26 @@ public sealed class SlsNativeInstallTests
     }
 
     [Fact]
+    public async Task ReloadProbeIgnoresStaleMessagesAndSeesNewConfigReload()
+    {
+        string root = Directory.CreateTempSubdirectory("luatools-reload-log-").FullName;
+        try
+        {
+            string log = Path.Combine(root, "SLSsteam.log");
+            File.WriteAllText(log, "[Notify] Config reloaded!\n");
+            long start = Assert.IsType<long>(SlsConfigReloadProbe.Snapshot(log));
+            Assert.False(SlsConfigReloadProbe.HasReloadSince(start, log));
+            File.AppendAllText(log, "[Notify] Config reloaded!\n");
+            Assert.True(await SlsConfigReloadProbe.WaitAsync(start, CancellationToken.None,
+                log, TimeSpan.FromMilliseconds(100)));
+            long after = Assert.IsType<long>(SlsConfigReloadProbe.Snapshot(log));
+            Assert.False(await SlsConfigReloadProbe.WaitAsync(after, CancellationToken.None,
+                log, TimeSpan.FromMilliseconds(30)));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void SteamInstallFailureLogIgnoresStaleAndUnrelatedFailures()
     {
         string root = Directory.CreateTempSubdirectory("luatools-steam-fail-log-").FullName;
