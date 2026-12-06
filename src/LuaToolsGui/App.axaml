@@ -5,28 +5,61 @@
              RequestedThemeVariant="Dark">
     <Application.Styles>
         <FluentTheme />
+        <Style Selector="Window">
+            <Setter Property="Background" Value="#181818" />
+            <Setter Property="Foreground" Value="#E9E9E9" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style Selector="Button">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Padding" Value="12,7" />
+            <Setter Property="Background" Value="#292929" />
+            <Setter Property="BorderBrush" Value="#383838" />
+        </Style>
+        <Style Selector="Button.accent">
+            <Setter Property="Background" Value="#175D9B" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="BorderBrush" Value="#175D9B" />
+        </Style>
+        <Style Selector="TextBox">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Background" Value="#202020" />
+            <Setter Property="BorderBrush" Value="#383838" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Padding" Value="10,7" />
+        </Style>
+        <Style Selector="ComboBox">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Background" Value="#242424" />
+            <Setter Property="BorderBrush" Value="#383838" />
+        </Style>
+        <Style Selector="ToolTip">
+            <Setter Property="Background" Value="#292929" />
+            <Setter Property="Foreground" Value="#E9E9E9" />
+        </Style>
     </Application.Styles>
 
     <Application.Resources>
         <ResourceDictionary>
             <!-- Brushes mirroring the WPF-UI theme keys the (ported) views reference. -->
-            <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="#FFFFFF" />
-            <SolidColorBrush x:Key="TextFillColorSecondaryBrush" Color="#C9FFFFFF" />
-            <SolidColorBrush x:Key="TextFillColorTertiaryBrush" Color="#8AFFFFFF" />
-            <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#0DFFFFFF" />
-            <SolidColorBrush x:Key="CardBackgroundFillColorSecondaryBrush" Color="#08FFFFFF" />
-            <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="#14FFFFFF" />
-            <SolidColorBrush x:Key="CardStrokeColorDefaultSolidBrush" Color="#332D2D2D" />
-            <SolidColorBrush x:Key="ControlFillColorDefaultBrush" Color="#0AF2F2F2" />
-            <SolidColorBrush x:Key="ControlStrokeColorDefaultBrush" Color="#14FFFFFF" />
+            <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="#EDEDED" />
+            <SolidColorBrush x:Key="TextFillColorSecondaryBrush" Color="#BDBDBD" />
+            <SolidColorBrush x:Key="TextFillColorTertiaryBrush" Color="#929292" />
+            <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#222222" />
+            <SolidColorBrush x:Key="CardBackgroundFillColorSecondaryBrush" Color="#1D1D1D" />
+            <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="#343434" />
+            <SolidColorBrush x:Key="CardStrokeColorDefaultSolidBrush" Color="#333333" />
+            <SolidColorBrush x:Key="ControlFillColorDefaultBrush" Color="#242424" />
+            <SolidColorBrush x:Key="ControlStrokeColorDefaultBrush" Color="#343434" />
             <SolidColorBrush x:Key="SystemFillColorCautionBackgroundBrush" Color="#33111100" />
             <SolidColorBrush x:Key="SystemFillColorCautionBrush" Color="#FFCC8800" />
             <SolidColorBrush x:Key="SystemFillColorSuccessBrush" Color="#0DF7E17B" />
-            <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#4FC1FF" />
-            <SolidColorBrush x:Key="ControlFillColorSecondaryBrush" Color="#14FFFFFF" />
-            <SolidColorBrush x:Key="SubtleFillColorSecondaryBrush" Color="#0AFFFFFF" />
-            <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#FF000000" />
-            <SolidColorBrush x:Key="DividerStrokeColorDefaultBrush" Color="#0AFFFFFF" />
+            <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#4899DD" />
+            <SolidColorBrush x:Key="ControlFillColorSecondaryBrush" Color="#343434" />
+            <SolidColorBrush x:Key="SubtleFillColorSecondaryBrush" Color="#2A2A2A" />
+            <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="DividerStrokeColorDefaultBrush" Color="#2A2A2A" />
 
             <local:InverseBoolToVisibilityConverter x:Key="InverseBoolToVis" />
             <local:NullToCollapsedConverter x:Key="NullToCollapsed" />
