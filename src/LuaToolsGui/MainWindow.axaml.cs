@@ -182,6 +182,10 @@ public partial class MainWindow : Window
                     NavigateToFixes();
                     await _services.GetRequiredService<FixesViewModel>().OpenForAppIdAsync(appId.Value);
                     break;
+                case "add":
+                    NavigateToAdd();
+                    _services.GetRequiredService<DownloadViewModel>().SeedSearch(appId.Value);
+                    break;
                 case "builds":
                     await OpenBuildsAsync(appId.Value);
                     break;

@@ -655,7 +655,7 @@ internal static class StandaloneOverlay
         {
             "library" => NativeSteamOperations.Url(NativeSteamOperations.Operation.OpenLibrary, id),
             "fixes" => $"luatools://fix/{id}",
-            "desktop-add" => $"luatools://game/{id}",
+            "desktop-add" => $"luatools://add/{id}",
             "desktop-builds" => $"luatools://builds/{id}",
             "desktop-downloads" => $"luatools://downloads/{id}",
             "desktop-settings" => $"luatools://settings/{id}",

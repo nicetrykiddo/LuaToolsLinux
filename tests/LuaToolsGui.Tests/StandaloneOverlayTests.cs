@@ -8,6 +8,7 @@ namespace LuaToolsGui.Tests;
 public sealed class StandaloneOverlayTests
 {
     [Theory]
+    [InlineData("luatools://add/2406770", "add")]
     [InlineData("luatools://builds/2406770", "builds")]
     [InlineData("luatools://downloads/2406770", "downloads")]
     [InlineData("luatools://settings/2406770", "settings")]
@@ -28,7 +29,8 @@ public sealed class StandaloneOverlayTests
             false, [], [], "Installed", 0, 0);
         foreach (var (action, target) in new[]
         {
-            ("desktop-builds", "builds"), ("desktop-downloads", "downloads"),
+            ("desktop-add", "add"), ("desktop-builds", "builds"),
+            ("desktop-downloads", "downloads"),
             ("desktop-mode", "mode"), ("desktop-plugin", "plugin"),
             ("desktop-settings", "settings"), ("desktop-launch-options", "launch-options")
         })

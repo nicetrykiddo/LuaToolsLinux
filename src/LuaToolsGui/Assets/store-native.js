@@ -343,7 +343,10 @@
             (!state.selectedBuild && build.Active)) option.selected = true;
       }
       select.addEventListener('change',event => {
-        if (event.isTrusted) state.selectedBuild = select.value;
+        if (event.isTrusted) {
+          state.selectedBuild = select.value;
+          render(true);
+        }
       });
       const buttons = element('div','buttons',null,content);
       const apply = button('Use selected version','switch-build',buttons,'primary');
