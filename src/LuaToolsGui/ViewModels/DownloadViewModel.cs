@@ -723,7 +723,7 @@ public partial class DownloadViewModel : ObservableObject
                 InstallStatus += " " + string.Format(Resources.Strings.Add_FastFetch_Via, _fastFetchSource);
                 _fastFetchSource = null;
             }
-            if (result.Ok && OperatingSystem.IsLinux())
+            if (result.Ok && OperatingSystem.IsLinux() && _steam.HasSteamFlipper && !_steam.HasSlsSteam)
                 _ = CheckSteamIntegrationAsync(item.AppId);
         }
 
@@ -732,18 +732,10 @@ public partial class DownloadViewModel : ObservableObject
 
     private async Task CheckSteamIntegrationAsync(long appId)
     {
-        if (!_steam.HasSlsSteam && !_steam.HasSteamFlipper)
-        {
-            SetSteamIntegrationNote(appId, Resources.Strings.Add_Steam_NotInstalled, warning: true);
-            return;
-        }
-
         SteamFlipperHealth state = SteamFlipperHealth.ManifestPending;
         for (int attempt = 0; attempt < 12; attempt++)
         {
-            state = _steam.HasSlsSteam
-                ? await SlsSteamHealthProbe.CheckAsync(appId)
-                : await SteamFlipperHealthProbe.CheckAsync(appId);
+            state = await SteamFlipperHealthProbe.CheckAsync(appId);
             if (state != SteamFlipperHealth.ManifestPending) break;
             await Task.Delay(500);
         }

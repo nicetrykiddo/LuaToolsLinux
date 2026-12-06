@@ -25,7 +25,6 @@
   const add = (settings.StoreAdds ?? []).find(item => item.AppId === appId) ?? null;
   const job = (settings.ManifestJobs ?? []).find(item => item.AppId === appId) ?? null;
   const history = (settings.BuildHistory ?? []).find(item => item.AppId === appId) ?? null;
-  const access = (settings.SteamAccess ?? []).find(item => item.AppId === appId) ?? null;
   const native = (settings.NativeInstalls ?? []).find(item => item.AppId === appId) ?? null;
   const nativeAvailable = Boolean(settings.NativeAvailable);
 
@@ -188,11 +187,6 @@
     return track;
   }
   const actionHandlers = {
-    'check-steam-license':() => {
-      enqueue('check-steam-license');
-      state.message = 'Checking Steam account access…';
-      render(true);
-    },
     'lookup-sources':() => { enqueue('lookup-sources'); state.message = 'Checking sources…'; render(); },
     'open-downloads':() => enqueue('open-downloads'),
     'install':() => enqueue('install'),
@@ -253,8 +247,6 @@
           button('Steam install dialog','install',controls,'primary');
           element('p','note','Steam integration unavailable.',content);
         }
-        workingButton(access?.Phase === 'checking' ? 'Checking…' : 'Check Steam status',
-          'check-steam-license',controls,'subtle',access?.Phase === 'checking');
       }
       if (['Installed','Incomplete','Downloading','Staging'].includes(game.SteamInstallState))
         button('Uninstall game','request-uninstall',controls,'subtle');
@@ -279,10 +271,8 @@
       }
       if (native && !installBusy) button('Clear install status',
         'clear-native-status',controls,'subtle');
-      if (access?.Message) element('p','note',access.Message,content);
       if (add?.Message) element('p','note',add.Message,content);
       if (add?.Busy) activity(content);
-
     } else {
 
       const controls = element('div','buttons',null,content);
@@ -532,12 +522,10 @@
        state.message === 'Checking available sources…' ||
        state.message === 'Checking sources…'))
     state.message = '';
-  if (access && access.Phase !== 'checking' && state.message === 'Checking Steam account access…')
-    state.message = '';
   if (!native && (state.message === 'Clearing old install status…' ||
       state.message === 'Previous native install status cleared.'))
     state.message = '';
-  const snapshot = JSON.stringify({game,add,job,history,access,native,installBusy,nativeAvailable,settings:{
+  const snapshot = JSON.stringify({game,add,job,history,native,installBusy,nativeAvailable,settings:{
     HasSavedSession:settings.HasSavedSession,SignInPending:settings.SignInPending,
   }});
   function render(force = false) {

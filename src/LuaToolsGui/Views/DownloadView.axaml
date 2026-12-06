@@ -386,7 +386,7 @@
                             Margin="8,0,0,0"
                             Command="{Binding InstallInSteamCommand}"
                             Content="Steam install dialog"
-                            ToolTip.Tip="Use Steam's own install dialog; Steam checks account access and manages downloads."
+                            ToolTip.Tip="Use Steam's own install dialog to manage downloads."
                             IsVisible="{Binding CanInstallInSteam, Converter={StaticResource BoolToVis}}" />
                         <Button
                             Margin="8,0,0,0"

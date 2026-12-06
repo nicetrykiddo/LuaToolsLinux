@@ -417,7 +417,7 @@ This deletes the .lua files from Steam\config\stplug-in.</value></data>
   <data name="Add_Steam_ManifestPending" xml:space="preserve"><value>Steam has not loaded the new Lua yet. Restart Steam to apply it.</value></data>
   <data name="Add_Steam_InjectionFailed" xml:space="preserve"><value>Steam has not confirmed this game in the library. Check the Linux integration on Mode.</value></data>
   <data name="Add_Steam_RefreshUnavailable" xml:space="preserve"><value>SteamFlipper injected ownership, but this Steam build lacks its library refresh hook. The game may not appear in Steam until SteamFlipper supports this build.</value></data>
-  <data name="Add_Steam_Ready" xml:space="preserve"><value>The game appears in the local Steam library. Steam account access is still required to install.</value></data>
+  <data name="Add_Steam_Ready" xml:space="preserve"><value>The game appears in the local Steam library.</value></data>
   <data name="Add_FastFetch" xml:space="preserve"><value>Fast Fetch</value></data>
   <data name="Add_FastFetch_Hint" xml:space="preserve"><value>Auto-download from the first available source</value></data>
   <data name="Add_FastFetch_NoSource" xml:space="preserve"><value>No available sources found for this game</value></data>

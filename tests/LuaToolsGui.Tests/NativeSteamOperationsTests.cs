@@ -33,7 +33,7 @@ public class NativeSteamOperationsTests
         Assert.Equal("steam://open/downloads",
             NativeSteamOperations.Url(NativeSteamOperations.Operation.OpenDownloads));
         Assert.Contains("Steam", NativeSteamOperations.UninstallNote);
-        Assert.Contains("not verified", NativeSteamOperations.InstallNote);
+        Assert.Contains("Check Steam Downloads", NativeSteamOperations.InstallNote);
         Assert.False(NativeSteamOperations.MayUninstall(SteamLibraryService.InstallState.NotStarted));
         Assert.True(NativeSteamOperations.MayUninstall(SteamLibraryService.InstallState.Installed));
         Assert.True(NativeSteamOperations.MayUninstall(SteamLibraryService.InstallState.Downloading));

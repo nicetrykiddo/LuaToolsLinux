@@ -25,7 +25,7 @@ internal static class NativeSteamOperations
             SteamLibraryService.InstallState.Incomplete;
 
     internal const string InstallNote =
-        "Requested installation in Steam. Check Steam Downloads; LuaTools has not verified a download or account license.";
+        "Requested installation in Steam. Check Steam Downloads for progress.";
 
     internal const string UninstallNote =
         "Opened Steam's uninstall confirmation. Steam controls removal; LuaTools has not deleted game files.";
