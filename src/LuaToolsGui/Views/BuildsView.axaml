@@ -501,7 +501,7 @@
                                 <StackPanel Spacing="7" Margin="4,8,4,4">
                                     <TextBlock Text="{Binding HistoryMessage}"
                                                TextWrapping="Wrap" FontSize="11" Foreground="#a5a5a5" />
-                                    <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto">
+                                    <ctrls:SmoothScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto">
                                         <ItemsControl ItemsSource="{Binding HistoricalBuilds}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
@@ -519,7 +519,7 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
-                                    </ScrollViewer>
+                                    </ctrls:SmoothScrollViewer>
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <Button Content="Refresh" Command="{Binding LoadBuildHistoryCommand}"
                                                 IsEnabled="{Binding HistoryLoading, Converter={StaticResource InverseBoolToVis}}" />
@@ -599,7 +599,7 @@
                             TextWrapping="Wrap"
                             IsVisible="{Binding HasNoDepotMatches, Converter={StaticResource BoolToVis}}" />
 
-                    <ScrollViewer
+                    <ctrls:SmoothScrollViewer
                         Grid.Row="1"
                         Margin="0,8,0,0"
                         VerticalScrollBarVisibility="Auto"
@@ -720,7 +720,7 @@
                                 </StackPanel>
                             </StackPanel>
                         </StackPanel>
-                    </ScrollViewer>
+                    </ctrls:SmoothScrollViewer>
 
                     
                     <Grid
@@ -746,7 +746,7 @@
                                 Content="{x:Static res:Strings.Builds_Select_All}" />
                         </Grid>
 
-                        <ScrollViewer
+                        <ctrls:SmoothScrollViewer
                             Grid.Row="1"
                             Margin="0,10,0,0"
                             VerticalScrollBarVisibility="Auto">
@@ -827,7 +827,7 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                        </ScrollViewer>
+                        </ctrls:SmoothScrollViewer>
 
                         <StackPanel Grid.Row="2" Margin="0,10,0,0">
                             <StackPanel Orientation="Horizontal">
