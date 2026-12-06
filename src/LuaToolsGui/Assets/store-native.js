@@ -61,7 +61,7 @@
         animation:lt-slide 1.4s ease-in-out infinite}
       @keyframes lt-spin{to{transform:rotate(360deg)}}
       @keyframes lt-slide{from{transform:translateX(-110%)}to{transform:translateX(390%)}}
-      @media(prefers-reduced-motion:reduce){.spinner,.working::before{animation:none}
+      @media(prefers-reduced-motion:reduce){.spinner,.working::before,.feedback{animation:none}
         .btn{transition:none}}
       :where(button,select,input,summary):focus-visible{outline:2px solid #66c0f4;outline-offset:2px}
       .card{background:linear-gradient(100deg,#233b4c,#142331);
@@ -90,7 +90,10 @@
       .subtle{background:transparent;border-color:#476074}
       .note{color:#9eb9cd}
       .feedback{background:#1b3345;border-left:3px solid #66c0f4;padding:8px 10px;margin:10px 0;
-        white-space:pre-wrap;overflow-wrap:anywhere}
+        white-space:pre-wrap;overflow-wrap:anywhere;animation:lt-appear .2s ease-out}
+      .feedback.error{border-left-color:#d37676;color:#f1c8c8}
+      @keyframes lt-appear{from{opacity:.4;transform:translateY(3px)}
+        to{opacity:1;transform:translateY(0)}}
       .list{display:flex;flex-direction:column;gap:7px;margin:7px 0}
       .row{display:flex;justify-content:space-between;align-items:center;gap:12px;
         flex-wrap:wrap;border-bottom:1px solid #344c60;padding:7px 0}
@@ -572,6 +575,7 @@
       const note = element('div','feedback',visibleStatus,card);
       note.hidden = !visibleStatus;
       note.setAttribute('role','status');
+      if (native?.Phase === 'failed') note.className += ' error';
       return;
     }
     const close = element('div','buttons',null,card);
