@@ -23,6 +23,24 @@
         <Style Selector="Button.gameTile:pressed /template/ Border#TileSurface">
             <Setter Property="Background" Value="#20242A"/>
         </Style>
+            <Style Selector="Window.motionOn Button.gameTile">
+            <Setter Property="RenderTransform" Value="scale(1)" />
+            <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.15" />
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.19" Easing="CubicEaseOut" />
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Window.motionOn Button.gameTile:pointerover">
+            <Setter Property="RenderTransform" Value="translate(0px,-2px) scale(1.012)" />
+        </Style>
+        <Style Selector="Window.motionOn Button.gameTile:pressed">
+            <Setter Property="RenderTransform" Value="scale(0.975)" />
+        </Style>
     </UserControl.Styles>
     <UserControl.Resources>
         <!-- Page-size ComboBox item display: shows the localized label while the bound value stays the
@@ -261,7 +279,7 @@
         </Grid>
 
         <!-- Detail flyout -->
-        <Grid
+        <Grid ctrls:DesktopMotion.Reveal="True"
             Grid.Row="0"
             Grid.RowSpan="5"
             Margin="-8,-16,-16,-8"
@@ -426,7 +444,7 @@
                     </Grid>
 
                     <!-- Revert confirmation overlay (in-flyout card, same pattern as ModeView). -->
-                    <Grid
+                    <Grid ctrls:DesktopMotion.Reveal="True"
                         Background="#99000000"
                         IsVisible="{Binding IsConfirmingRevert, Converter={StaticResource BoolToVis}}">
                         <Border
