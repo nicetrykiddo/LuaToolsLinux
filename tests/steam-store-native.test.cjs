@@ -285,6 +285,33 @@ test('LuaTools native install appears in Store and submits one request per game'
   assert.equal(request.appId, 2406770);
 });
 
+test('install spinner starts immediately and stays until backend resolves', () => {
+  const game={AppId:2406770,Name:'Bodycam',LuaImported:true,SteamInstallState:'NotStarted',
+    Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
+  const f=fixture('https://store.steampowered.com/app/2406770/Bodycam/',
+    [game],[],[],[],true,[]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Install with LuaTools').click();
+  let working=findButton(root.shadow,'Installing…');
+  assert.ok(working);
+  assert.equal(working.disabled,true);
+  assert.ok(children(root.shadow).some(node=>node.className==='working'));
+  working.click();
+  assert.equal(f.evaluate()?.action,'native-install');
+  assert.equal(f.evaluate(),null);
+  const native={AppId:2406770,Phase:'running',Busy:true,
+    UpdatedUtc:new Date().toISOString(),Message:'Checking Steam session…'};
+  f.evaluate([game],[],[],[],true,[native]);
+  assert.ok(findButton(root.shadow,'Installing…'));
+  const settled={...native,Phase:'failed',Busy:false,Message:'Steam rejected the install: No subscription',
+    UpdatedUtc:new Date(Date.now()+1000).toISOString()};
+  f.evaluate([game],[],[],[],true,[settled]);
+  assert.ok(findButton(root.shadow,'Install with LuaTools'));
+  assert.ok(children(root.shadow).some(node=>node.textContent===settled.Message));
+  assert.equal(children(root.shadow).some(node=>node.className==='working'),false);
+});
+
 test('active native install disables duplicate native install requests and reports status in Downloads', () => {
   const game = { AppId:2406770, Name:'Bodycam', LuaImported:true,
     SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false };
@@ -294,7 +321,7 @@ test('active native install disables duplicate native install requests and repor
     [game], [], [], [], true, [native]);
   f.evaluate();
   const root = f.document.getElementById('luatools-store-controls');
-  const button = findButton(root.shadow, 'Preparing installation…');
+  const button = findButton(root.shadow, 'Installing…');
   assert.ok(button);
   assert.equal(button.disabled,true);
   findButton(root.shadow,'Manage game').click();
@@ -315,8 +342,8 @@ test('collapsed Store shows final native status instead of the stale click ackno
   findButton(root.shadow,'Install with LuaTools').click();
   f.evaluate();
   f.context.luatoolsShowStatus('LuaTools is preparing the SLSsteam install. See Downloads for progress.');
-  const native = { AppId:1888660, Phase:'staged',Busy:false,
-    Message:'Steam did not start the download; check native integration.' };
+  const native = { AppId:1888660, Phase:'unconfirmed',Busy:false,
+    UpdatedUtc:new Date().toISOString(),Message:'No Steam download detected.' };
   f.evaluate([game],[],[],[],true,[native]);
   const texts = children(root.shadow).map(node => node.textContent);
   assert.ok(texts.includes(native.Message));
@@ -334,11 +361,11 @@ test('native install in progress is visible and its action cannot be pressed twi
     [game],[],[],[],true,[native]);
   f.evaluate();
   const root = f.document.getElementById('luatools-store-controls');
-  const control = findButton(root.shadow,'Preparing installation…');
+  const control = findButton(root.shadow,'Installing…');
   assert.ok(control);
   assert.equal(control.disabled,true);
   assert.ok(findButton(root.shadow,'Installation progress'));
-  assert.ok(children(root.shadow).some(node=>node.textContent===native.Message));
+  assert.ok(children(root.shadow).some(node=>node.className==='working'));
 });
 
 test('old native failure can be dismissed in Store without deleting an imported Lua', () => {
