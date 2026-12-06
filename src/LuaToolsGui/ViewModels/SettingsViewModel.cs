@@ -102,7 +102,8 @@ public partial class SettingsViewModel : ObservableObject
         {
             OverlayAutoStart.SetEnabled(value);
             OverlayStartupError = null;
-            if (value) OverlayAutoStart.StartIfEnabled();
+            if (value && !OverlayAutoStart.ActivateWatch())
+                OverlayStartupError = "Could not activate the Steam-session watcher. Check the user systemd session.";
         }
         catch (Exception ex)
         {
