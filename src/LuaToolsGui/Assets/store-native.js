@@ -480,7 +480,7 @@
     if (native) {
       row(content,'Native Steam installation',native.Phase);
       if (native.Busy || state.nativePending) activity(content);
-      else element('p','note',native.Message,content);
+      if (native.Message) element('p','note',native.Message,content);
       if (!native.Busy) button('Clear install status',
         'clear-native-status',content,'subtle');
     }
