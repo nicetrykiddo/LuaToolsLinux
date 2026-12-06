@@ -156,6 +156,10 @@ public partial class SettingsViewModel : ObservableObject
 
     /// <summary>Set by App: restore the main window from the tray (used when Minimize-to-tray is turned off).</summary>
     public Action? RequestShowWindow { get; set; }
+    public Action? RequestOpenSetup { get; set; }
+
+    [RelayCommand]
+    private void OpenSetup() => RequestOpenSetup?.Invoke();
 
     // ── Language ────────────────────────────────────────────────────
     /// <summary>Available UI languages (native endonyms, matching Steam's list). "System default"
