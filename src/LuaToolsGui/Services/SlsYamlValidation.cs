@@ -1,28 +1,76 @@
+using System.Text.RegularExpressions;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 
 namespace LuaToolsGui.Services;
 
-/// <summary>Reject invalid SLSsteam YAML before touching the user's configuration.</summary>
+/// <summary>Reject malformed SLSsteam configuration before overwriting it.</summary>
 internal static class SlsYamlValidation
 {
+    private static readonly HashSet<string> BooleanSettings = new(StringComparer.Ordinal)
+    {
+        "API", "Plugins", "DisableFamilyShareLock", "UseWhitelist", "SafeMode",
+        "WarnHashMissmatch", "NotifyInit", "DisableCloud", "DisableUpdates",
+        "DumpClientInterfaces", "ExtendedLogging", "AutoUpdateApps"
+    };
+    private static readonly HashSet<string> ListSettings = new(StringComparer.Ordinal)
+    {
+        "AdditionalApps", "AdditionalDepots", "AppIds", "DepotBlacklist"
+    };
+    private static readonly HashSet<string> MapSettings = new(StringComparer.Ordinal)
+    {
+        "DecryptionKeys", "ManifestIds", "AppTokens", "MRCIds", "ManifestPins",
+        "CDKeys", "GameTitles", "FakeAppIds", "SubscriptionTimestamps",
+        "SteamIdOverride", "LaunchOptions"
+    };
+
     internal static void Validate(string text)
     {
+        // Empty source is supported when creating a fresh complete mapping.
+        if (string.IsNullOrWhiteSpace(text)) return;
+        var topLevel = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string line in text.Replace("\r\n", "\n").Split('\n'))
+        {
+            var match = Regex.Match(line, @"^([A-Za-z_][A-Za-z0-9_-]*):");
+            if (!match.Success) continue;
+            string name = match.Groups[1].Value;
+            if (!topLevel.Add(name))
+                throw new InvalidDataException("SLSsteam config repeats " +
+                    (ListSettings.Contains(name) || MapSettings.Contains(name)
+                        ? "section " : "setting ") + name + ".");
+        }
+
         try
         {
             var stream = new YamlStream();
             stream.Load(new StringReader(text));
             if (stream.Documents.Count != 1 ||
-                stream.Documents[0].RootNode is not YamlMappingNode)
+                stream.Documents[0].RootNode is not YamlMappingNode root)
                 throw new InvalidDataException("SLSsteam config.yaml must contain one YAML mapping.");
+
+            foreach (var pair in root.Children)
+            {
+                if (pair.Key is not YamlScalarNode key || key.Value is not string name)
+                    throw new InvalidDataException("SLSsteam config contains an invalid setting name.");
+                if (BooleanSettings.Contains(name) &&
+                    (pair.Value is not YamlScalarNode value ||
+                    !Regex.IsMatch(value.Value ?? "", @"^(?:yes|no|true|false|on|off|0|1)$",
+                        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)))
+                    throw new InvalidDataException("SLSsteam config setting " + name +
+                        " must be a boolean.");
+                if (ListSettings.Contains(name) && pair.Value is not YamlSequenceNode)
+                    throw new InvalidDataException("SLSsteam config section " + name +
+                        " must be a list.");
+                if (MapSettings.Contains(name) && pair.Value is not YamlMappingNode)
+                    throw new InvalidDataException("SLSsteam config section " + name +
+                        " must be a mapping.");
+            }
         }
         catch (YamlException ex)
         {
-            // Never include YAML source snippets in errors: the file can contain
-            // depot keys, tokens, and other account-specific values.
+            // Never echo content: the YAML may contain keys and authentication tokens.
             throw new InvalidDataException(
-                $"SLSsteam config.yaml contains invalid YAML near line {ex.Start.Line + 1}.",
-                ex);
+                $"SLSsteam config.yaml contains invalid YAML near line {ex.Start.Line + 1}.", ex);
         }
     }
 }
