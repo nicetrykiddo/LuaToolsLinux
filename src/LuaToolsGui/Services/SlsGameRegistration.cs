@@ -31,7 +31,7 @@ internal static class SlsGameRegistration
         {
             AddListItem(lines, "AdditionalDepots", entry.Id);
             SetMapping(lines, "DecryptionKeys", entry.Id.ToString(), entry.Key!);
-            string? gid = entry.ManifestId ?? entry.CommentedManifestId;
+            string? gid = entry.ManifestId;
             if (gid is not null)
             {
                 if (!ulong.TryParse(gid, out ulong parsed) || parsed == 0)
@@ -39,6 +39,13 @@ internal static class SlsGameRegistration
                 SetMapping(lines, "ManifestIds", entry.Id.ToString(), gid);
                 manifests++;
             }
+        }
+
+        foreach (var (tokenAppId, token) in lua.AppTokens)
+        {
+            if (tokenAppId is <= 0 or > uint.MaxValue || token == 0)
+                throw new InvalidDataException("The imported Lua contains an invalid app token.");
+            SetMapping(lines, "AppTokens", tokenAppId.ToString(), token.ToString());
         }
 
         return new Prepared(string.Join("\n", lines) + "\n", keyed.Length,
