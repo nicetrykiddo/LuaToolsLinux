@@ -143,16 +143,26 @@ internal static class SlsNativeInstall
                 return Finish(BuildStatus(appId, "failed", "The imported Lua could not be parsed."));
 
             string configPath = configOverride ?? SlsManifestPinSync.ConfigPath;
+            long? slsLogPosition = configOverride is null ? SlsConfigReloadProbe.Snapshot() : null;
             var prepared = SlsGameRegistration.RegisterFile(configPath, appId, lua);
             Save(BuildStatus(appId, "running",
                 $"Registered {prepared.DepotCount} depots and {prepared.DlcCount} DLC entries with SLSsteam…"));
 
+            if (prepared.ConfigChanged && configOverride is null)
+            {
+                Save(BuildStatus(appId, "running", "Syncing Steam integration…"));
+                if (slsLogPosition is long position)
+                {
+                    if (!await SlsConfigReloadProbe.WaitAsync(position, ct))
+                        return Finish(BuildStatus(appId, "failed",
+                            "SLSsteam did not confirm the configuration reload."));
+                }
+                else
+                    await Task.Delay(TimeSpan.FromMilliseconds(750), ct);
+            }
+
             string? steamRoot = steam.EffectivePath;
             long logPosition = SteamInstallFailureLog.Snapshot(steamRoot);
-            // CDP's GetIsSubscribedApp is not a reliable proxy for SLSsteam's
-            // native app registration. Let Steam handle the install request
-            // and report its actual result via content_log.txt.
-            await Task.Delay(TimeSpan.FromMilliseconds(750), ct);
             commandSender ??= command => SlsSteamPipe.Send(command, pipeOverride);
             commandSender(SlsSteamPipe.InstallCommand(appId));
 
