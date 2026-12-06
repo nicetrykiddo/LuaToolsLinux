@@ -77,7 +77,7 @@ public partial class SteamLibraryService(SteamService steam)
     /// for one thing can stop early.
     /// </remarks>
     public IEnumerable<InstalledGame> EnumerateInstalled() => EnumerateTracked()
-        .Where(game => game.FilesPresent)
+        .Where(game => game.State == InstallState.Installed)
         .Select(game => new InstalledGame(game.AppId, game.Name, game.InstallDir));
 
     internal IEnumerable<TrackedGame> EnumerateTracked()
@@ -120,18 +120,29 @@ public partial class SteamLibraryService(SteamService steam)
 
                     long downloaded = fields.GetValueOrDefault("BytesDownloaded");
                     long downloadTotal = fields.GetValueOrDefault("BytesToDownload");
-                    var state = InstallState.Incomplete;
+                    long staged = fields.GetValueOrDefault("BytesStaged");
+                    long stageTotal = fields.GetValueOrDefault("BytesToStage");
+                    long size = fields.GetValueOrDefault("SizeOnDisk");
+                    long flags = fields.GetValueOrDefault("StateFlags");
+                    var depots = ReadInstalledDepots(text);
+                    // Steam can retain a zero-byte appmanifest after an install
+                    // was removed/cancelled. It may even have StateFlags=4 and
+                    // a directory for another game. This is *not* a playable
+                    // install, and must not hide LuaTools' Install button.
+                    bool ghostInstall = flags == 4 && size == 0 &&
+                        downloaded == 0 && downloadTotal == 0 &&
+                        staged == 0 && stageTotal == 0 && depots.Count == 0;
+                    var state = ghostInstall ? InstallState.NotStarted : InstallState.Incomplete;
                     if (downloadTotal > downloaded)
                         state = InstallState.Downloading;
-                    else if (fields.GetValueOrDefault("BytesToStage") > fields.GetValueOrDefault("BytesStaged"))
+                    else if (stageTotal > staged)
                         state = InstallState.Staging;
                     // Steam sets StateFlags to 4 for a fully installed app with no pending operation.
-                    else if (filesPresent && fields.GetValueOrDefault("StateFlags") == 4 &&
-                             fields.GetValueOrDefault("SizeOnDisk") > 0)
+                    else if (filesPresent && flags == 4 && size > 0)
                         state = InstallState.Installed;
 
                     game = new TrackedGame(appId, nm.Success ? nm.Groups[1].Value : appId.ToString(),
-                        full, filesPresent, state, downloaded, downloadTotal, ReadInstalledDepots(text));
+                        full, filesPresent, state, downloaded, downloadTotal, depots);
                 }
                 catch { /* unreadable or malformed acf: skip this one, not the whole library */ }
 
