@@ -169,7 +169,8 @@ public sealed class StandaloneOverlayTests
             Assert.Equal(downloaded, game.BytesDownloaded);
             Assert.Equal(total, game.BytesToDownload);
             Assert.Equal(folderExists, game.SteamFilesPresent);
-            Assert.Equal(folderExists, library.EnumerateInstalled().Any());
+            Assert.Equal(folderExists && expected == "Installed",
+                library.EnumerateInstalled().Any());
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
