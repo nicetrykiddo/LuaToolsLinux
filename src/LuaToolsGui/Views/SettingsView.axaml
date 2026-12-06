@@ -30,7 +30,7 @@
         </Style>
     </UserControl.Styles>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <ctrls:SmoothScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel MaxWidth="720" Margin="28,28,28,24">
             <TextBlock
                 Classes="pageTitle"
@@ -588,5 +588,5 @@
                 </Grid>
             </Border>
         </StackPanel>
-    </ScrollViewer>
+    </ctrls:SmoothScrollViewer>
 </UserControl>
