@@ -227,6 +227,35 @@ public sealed class SlsNativeInstallTests
     }
 
     [Fact]
+    public void FailureDiagnosticsExposeStaleZeroByteAppmanifestWithoutDepotKey()
+    {
+        string root = Directory.CreateTempSubdirectory("luatools-native-diagnostics-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "steam.sh"), "");
+            string luaPath = Path.Combine(root, $"{GameId}.lua");
+            string key = new string('a', 64);
+            File.WriteAllText(luaPath,
+                $"addappid({GameId})\naddappid(42424556, 1, \"{key}\")\n");
+            var lua = Assert.IsType<LuaContents>(LuaFileParser.Parse(luaPath, GameId));
+            string steamapps = Path.Combine(root, "steamapps");
+            Directory.CreateDirectory(steamapps);
+            File.WriteAllText(Path.Combine(steamapps, $"appmanifest_{GameId}.acf"), "");
+            var steam = new SteamService(new SettingsService(root)
+            {
+                SteamPathOverride = root
+            }, new LinuxPlatformService());
+            var registration = new SlsGameRegistration.Prepared("", 1, 0, 0);
+            string result = NativeInstallDiagnostics.ForAttempt(
+                GameId, "Missing configuration", registration, lua, steam);
+            Assert.Contains("Steam appmanifest: zero bytes", result);
+            Assert.Contains("Registered depots: 1", result);
+            Assert.DoesNotContain(key, result);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void SteamInstallFailureLogIgnoresStaleAndUnrelatedFailures()
     {
         string root = Directory.CreateTempSubdirectory("luatools-steam-fail-log-").FullName;
