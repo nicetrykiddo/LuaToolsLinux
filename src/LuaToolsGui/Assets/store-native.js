@@ -137,7 +137,7 @@
     globalThis.luatoolsStoreActions ??= [];
     globalThis.luatoolsStoreActions.push({action, appId, ...extra});
   };
-  const staleAddFailure = game.LuaImported &&
+  const staleAddFailure = game.LuaImported && !add?.SteamInstallAttempt &&
     ['failed','cancelled'].includes(add?.Phase);
   if (state.luaImportedBefore === false && game.LuaImported) {
     state.message = '';
@@ -194,6 +194,7 @@
     'library':() => enqueue('library'),
     'fetch-manifests':() => enqueue('fetch-manifests'),
     'cancel-import-download':() => enqueue('cancel-import-download'),
+    'install-game':() => { enqueue('install-game'); state.message = 'Requesting Steam installation…'; render(true); },
     'generate-dlc':() => {
       enqueue('generate-dlc');
       state.confirmDlc = false;
@@ -235,6 +236,11 @@
       element('p','note','Lua imported. Manage versions, depots and fixes with LuaTools.',content);
       if (add?.Message && !staleAddFailure) element('p','note',add.Message,content);
       if (add?.Busy) activity(content);
+      if (game.SteamInstallState !== 'Installed') {
+        const installControls = element('div','buttons',null,content);
+        workingButton(add?.SteamInstallAttempt && add.Busy ? 'Starting Steam download…' :
+          'Install with LuaTools','install-game',installControls,'primary',Boolean(add?.Busy));
+      }
       const cleanupControls = element('div','buttons',null,content);
       workingButton(state.removing ? 'Removing…' : 'Remove from LuaTools',
         'ask-remove-luatools',cleanupControls,'subtle',state.removing);
@@ -633,8 +639,9 @@
     add:renderAdd, versions:renderVersions, depots:renderDepots,
     fixes:renderFixes, downloads:renderDownloads, account:renderSettings,
   };
-  if (add && ['ready','downloading','installing','completed','failed','cancelled'].includes(add.Phase) &&
+  if (add && ['ready','downloading','installing','registering','completed','failed','cancelled'].includes(add.Phase) &&
       (state.message === 'Requesting manifest bundle…' ||
+       state.message === 'Requesting Steam installation…' ||
        state.message === 'Checking available sources…' ||
        state.message === 'Checking sources…'))
     state.message = '';

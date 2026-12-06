@@ -309,6 +309,15 @@ internal static class StandaloneOverlay
                                         "Import request was not accepted. Refresh the source list and try again.", stop.Token);
                                 continue;
                             }
+                            if (action is { Action: "install-game" } install)
+                            {
+                                if (!games.Any(game => game.AppId == install.AppId && game.LuaImported))
+                                    await connection.ShowStatusAsync("Import a Lua file first.", stop.Token);
+                                else if (!storeAdds.StartInstall(install.AppId))
+                                    await connection.ShowStatusAsync(
+                                        "An import or install request is already running for this game.", stop.Token);
+                                continue;
+                            }
                             if (action is { Action: "generate-dlc" } generate)
                             {
                                 if (!storeAdds.GenerateDlc(generate.AppId))

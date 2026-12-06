@@ -175,7 +175,7 @@ test('trusted click sends source lookup for this app, not another app', () => {
   assert.equal(next.action, 'lookup-sources');
   assert.equal(next.appId, 1888660);
 });
-test('imported Lua shows metadata tools without a game install action', () => {
+test('imported Lua offers a Steam install retry for a game not installed', () => {
   const game={
     AppId:2406770,Name:'Bodycam',LuaImported:true,SteamInstallState:'NotStarted',
     Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false,
@@ -188,6 +188,13 @@ test('imported Lua shows metadata tools without a game install action', () => {
   assert.equal(findButton(control.shadow,'Steam install dialog'),undefined);
   findButton(control.shadow,'Manage game').click();
   assert.ok(children(control.shadow).some(node=>node.textContent.includes('Lua imported')));
+  const addTab=children(control.shadow).find(node=>
+    node.attrs.role==='tab' && node.textContent==='Add game');
+  addTab.click();
+  findButton(control.shadow,'Install with LuaTools').click();
+  const install=f.evaluate();
+  assert.equal(install.action,'install-game');
+  assert.equal(install.appId,2406770);
   assert.equal(findButton(control.shadow,'Uninstall game'),undefined);
   assert.ok(f.product.contains(f.purchase));
 });
@@ -272,7 +279,7 @@ test('source response clears stale request message and preserves failed status',
   assert.ok(children(root.shadow).some(node => node.textContent==='Network error'));
 });
 
-test('downloads panel is only about manifest operations', () => {
+test('downloads panel retains manifest operations and Steam install retry stays on Add', () => {
   const game={AppId:105600,Name:'Terraria',LuaImported:true,
     SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
   const f=fixture('https://store.steampowered.com/app/105600/Terraria/',[game]);
@@ -286,6 +293,23 @@ test('downloads panel is only about manifest operations', () => {
     node.textContent==='No active manifest sync for this game.'));
   assert.equal(findButton(root.shadow,'Clear install status'),undefined);
   assert.equal(findButton(root.shadow,'Install with LuaTools'),undefined);
+});
+
+test('Steam install failure remains visible after Lua import', () => {
+  const game={AppId:105600,Name:'Terraria',LuaImported:true,
+    SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
+  const add={AppId:105600,Phase:'failed',Busy:false,SteamInstallAttempt:true,
+    Message:'Lua registered, but Steam showed no download progress.',Sources:[]};
+  const f=fixture('https://store.steampowered.com/app/105600/Terraria/',[game],[add]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'More LuaTools options').click();
+  const tab=children(root.shadow).find(node=>
+    node.attrs.role==='tab' && node.textContent==='Add game');
+  tab.click();
+  assert.ok(children(root.shadow).some(node=>
+    node.textContent==='Lua registered, but Steam showed no download progress.'));
+  assert.ok(findButton(root.shadow,'Install with LuaTools'));
 });
 
 test('old native installation failures never return to the Store panel', () => {

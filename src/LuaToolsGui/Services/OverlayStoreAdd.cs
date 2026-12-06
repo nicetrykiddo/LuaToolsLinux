@@ -14,9 +14,9 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
 {
     internal sealed record Source(string Name, string Label, bool CanDownload, string? Hint = null);
     internal sealed record View(long AppId, string Phase, string? Message, Source[] Sources,
-        double? Progress = null)
+        double? Progress = null, bool SteamInstallAttempt = false)
     {
-        public bool Busy => Phase is "checking" or "downloading" or "installing";
+        public bool Busy => Phase is "checking" or "downloading" or "installing" or "registering";
     }
 
     private sealed class Entry(View initial)
@@ -140,12 +140,15 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                         ? "Some manifest files could not be installed." : null);
                     if (error is null && !result.LuaInstalled)
                         error = "No game Lua was installed. The bundle may only contain depot manifests.";
-                    Volatile.Write(ref entry.Current, new View(appId,
-                        error is null ? "completed" : "failed",
-                        error ?? "Lua metadata imported.",
-                        prior.Sources, error is null ? 100 : null));
+                    if (error is not null)
+                    {
+                        Volatile.Write(ref entry.Current, new View(appId, "failed", error,
+                            prior.Sources));
+                    }
                 }
                 finally { _installGate.Release(); }
+                if (Volatile.Read(ref entry.Current).Phase != "failed")
+                    await InstallInSteamAsync(appId, entry, prior.Sources, cancellation.Token);
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {
@@ -164,6 +167,115 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
             }
         });
         return true;
+    }
+
+    internal bool StartInstall(long appId)
+    {
+        if (!ValidAppId(appId) || stop.IsCancellationRequested) return false;
+        var entry = _entries.GetOrAdd(appId, id => new Entry(new View(id, "idle", null, [])));
+        var prior = Volatile.Read(ref entry.Current);
+        if (prior.Busy) return false;
+        var cancellation = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        entry.Cancellation?.Dispose();
+        entry.Cancellation = cancellation;
+        Volatile.Write(ref entry.Current, new View(appId, "registering",
+            "Registering game with Steam…", prior.Sources, SteamInstallAttempt: true));
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await using var held = await SharedDownloadLock.AcquireAppAsync(appId, cancellation.Token);
+                await InstallInSteamAsync(appId, entry, prior.Sources, cancellation.Token);
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                Volatile.Write(ref entry.Current, new View(appId, "cancelled",
+                    "Steam install request cancelled.", prior.Sources, SteamInstallAttempt: true));
+            }
+            catch (Exception ex)
+            {
+                Volatile.Write(ref entry.Current, new View(appId, "failed",
+                    "Steam install request failed: " + ex.Message, prior.Sources, SteamInstallAttempt: true));
+            }
+        }, cancellation.Token);
+        return true;
+    }
+
+    private async Task InstallInSteamAsync(long appId, Entry entry, Source[] sources,
+        CancellationToken ct)
+    {
+        Volatile.Write(ref entry.Current, new View(appId, "registering",
+            "Registering imported Lua with Steam…", sources, SteamInstallAttempt: true));
+        if (!steam.HasSlsSteam)
+        {
+            Volatile.Write(ref entry.Current, new View(appId, "failed",
+                "Lua imported, but SLSsteam is not configured. Set it up in Mode, then retry Install with LuaTools.", sources, SteamInstallAttempt: true));
+            return;
+        }
+        string? preflight = await SteamSessionPreflight.EnsureSlsAsync(steam, ct);
+        if (preflight is not null)
+        {
+            Volatile.Write(ref entry.Current, new View(appId, "failed",
+                "Lua imported. " + preflight, sources, SteamInstallAttempt: true));
+            return;
+        }
+        try
+        {
+            string? luaPath = new LuaInstaller(steam, settings, new CacheService(),
+                new LuaVault(steam)).ReadInstalledLua(appId);
+            var lua = luaPath is null ? null : LuaFileParser.Parse(luaPath, appId);
+            if (lua is null)
+            {
+                Volatile.Write(ref entry.Current, new View(appId, "failed",
+                    "No valid imported Lua was found for this game.", sources, SteamInstallAttempt: true));
+                return;
+            }
+            long? reloadAt = SlsConfigReloadProbe.Snapshot();
+            var registration = SlsGameRegistration.RegisterFile(SlsManifestPinSync.ConfigPath,
+                appId, lua);
+            if (registration.RequiresPluginRestart)
+            {
+                Volatile.Write(ref entry.Current, new View(appId, "failed",
+                    "Lua registered. Restart Steam through SLSsteam, then retry Install with LuaTools.", sources, SteamInstallAttempt: true));
+                return;
+            }
+            SlsSteamPipe.Send("reloadlua");
+            if (reloadAt is { } position)
+                await SlsConfigReloadProbe.WaitAsync(position, ct);
+            else
+                await Task.Delay(500, ct);
+            var library = new SteamLibraryService(steam);
+            long before = library.EnumerateTracked().FirstOrDefault(g => g.AppId == appId)?.BytesDownloaded ?? 0;
+            Volatile.Write(ref entry.Current, new View(appId, "registering",
+                "Requesting Steam download…", sources, SteamInstallAttempt: true));
+            SlsSteamPipe.Send($"install|{appId}|0");
+            for (int attempt = 0; attempt < 40; attempt++)
+            {
+                await Task.Delay(500, ct);
+                var game = library.EnumerateTracked().FirstOrDefault(g => g.AppId == appId);
+                if (game is { State: SteamLibraryService.InstallState.Downloading or
+                    SteamLibraryService.InstallState.Staging } || game?.BytesDownloaded > before)
+                {
+                    Volatile.Write(ref entry.Current, new View(appId, "completed",
+                        "Steam download started. Track it in Steam Downloads.", sources, 100, true));
+                    return;
+                }
+                if (game is { State: SteamLibraryService.InstallState.Installed })
+                {
+                    Volatile.Write(ref entry.Current, new View(appId, "completed",
+                        "Steam reports this game is already installed.", sources, 100, true));
+                    return;
+                }
+            }
+            Volatile.Write(ref entry.Current, new View(appId, "failed",
+                "Lua registered and install requested, but Steam showed no download progress. Check Steam Downloads and account access.", sources, SteamInstallAttempt: true));
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or
+            UnauthorizedAccessException or ArgumentException)
+        {
+            Volatile.Write(ref entry.Current, new View(appId, "failed",
+                "Lua imported, but Steam installation could not start: " + ex.Message, sources, SteamInstallAttempt: true));
+        }
     }
 
     internal bool GenerateDlc(long appId)
