@@ -117,7 +117,8 @@
     state = {root, shadow, card, tab:'add', expanded:false, previous:'',
       message:'', replacement:null, appId, sourceName:'', lastSource:'',
       filePending:false,filePendingSince:0,luaImportedBefore:game.LuaImported,
-      removing:false,confirmRemove:false};
+      removing:false,confirmRemove:false,selectedBuild:'',
+      renameBuild:false,deleteBuildHash:null,statusAt:0};
     globalThis.luatoolsStoreNative = state;
   } else {
     if (root.nextSibling !== purchase && root.parentElement !== purchase.parentElement)
@@ -126,6 +127,10 @@
   if (state.filePending && Date.now() - state.filePendingSince > 60000) {
     state.filePending = false;
     state.message = 'Import timed out.';
+  }
+  if (state.message && state.statusAt && Date.now() - state.statusAt > 20000) {
+    state.message = '';
+    state.statusAt = 0;
   }
   const enqueue = (action, extra = {}) => {
     globalThis.luatoolsStoreActions ??= [];
@@ -192,6 +197,13 @@
     'resume-manifests':() => enqueue('resume-manifests'),
     'cancel-manifests':() => enqueue('cancel-manifests'),
     'remove-manifests':() => enqueue('remove-manifests'),
+    'desktop-builds':() => enqueue('desktop-builds'),
+    'desktop-downloads':() => enqueue('desktop-downloads'),
+    'desktop-add':() => enqueue('desktop-add'),
+    'desktop-mode':() => enqueue('desktop-mode'),
+    'desktop-plugin':() => enqueue('desktop-plugin'),
+    'desktop-settings':() => enqueue('desktop-settings'),
+    'desktop-launch-options':() => enqueue('desktop-launch-options'),
     'remove-luatools':() => {
       if (state.removing || !game.LuaImported) return;
       state.removing = true;
@@ -342,6 +354,69 @@
         enqueue('switch-build',{buildHash:hash});
         state.message = 'Applying saved build…';
       });
+      const chosen = builds.find(v => v.Hash === (state.selectedBuild || select.value)) ||
+        builds.find(v => v.Active) || builds[0];
+      const manage = element('div','buttons',null,content);
+      button('Rename selected','start-rename',manage);
+      actionHandlers['start-rename'] = () => {
+        state.selectedBuild = select.value || chosen.Hash;
+        state.renameBuild = true;
+        state.deleteBuildHash = null;
+        render(true);
+      };
+      const remove = button('Delete saved version','start-delete-build',manage,'subtle');
+      remove.disabled = Boolean(chosen.Active);
+      actionHandlers['start-delete-build'] = () => {
+        if (chosen.Active) return;
+        state.selectedBuild = select.value || chosen.Hash;
+        state.deleteBuildHash = state.selectedBuild;
+        state.renameBuild = false;
+        render(true);
+      };
+      if (state.renameBuild) {
+        const editor = element('div','confirm',null,content);
+        element('h3','','Rename saved version',editor);
+        const input = element('input','field',null,editor);
+        input.type = 'text';
+        input.maxLength = 80;
+        input.value = chosen.Label || '';
+        const actions = element('div','buttons',null,editor);
+        button('Save name','confirm-rename',actions,'primary');
+        button('Cancel','cancel-rename',actions);
+        actionHandlers['confirm-rename'] = () => {
+          if (!input.value.trim()) return;
+          enqueue('rename-build',{buildHash:state.selectedBuild,label:input.value.trim()});
+          state.renameBuild = false;
+          state.message = 'Saving build name…';
+          render(true);
+        };
+        actionHandlers['cancel-rename'] = () => { state.renameBuild = false; render(true); };
+      }
+      if (state.deleteBuildHash) {
+        const confirmation = element('div','confirm',null,content);
+        element('p','','Delete this inactive saved version? The active Lua is kept.',confirmation);
+        const actions = element('div','buttons',null,confirmation);
+        button('Confirm delete','confirm-delete-build',actions,'primary');
+        button('Cancel','cancel-delete-build',actions);
+        actionHandlers['confirm-delete-build'] = () => {
+          enqueue('delete-build',{buildHash:state.deleteBuildHash,label:''});
+          state.deleteBuildHash = null;
+          state.message = 'Deleting saved version…';
+          render(true);
+        };
+        actionHandlers['cancel-delete-build'] = () => { state.deleteBuildHash = null; render(true); };
+      }
+    }
+    if (game.LuaImported) {
+      const actions = element('div','buttons',null,content);
+      button('Save current as preset','save-preset',actions);
+      button('Edit Lua in desktop','desktop-builds',actions,'subtle');
+      button('Edit launch options','desktop-launch-options',actions,'subtle');
+      actionHandlers['save-preset'] = () => {
+        enqueue('save-preset',{label:''});
+        state.message = 'Saving preset…';
+        render(true);
+      };
     }
     const catalog = element('section','',null,content);
     element('h3','','Recent Steam builds',catalog);
@@ -387,7 +462,36 @@
           element('small','', 'Cache: ' + depot.CacheState,line);
         else if (depot.LuaState === 'Unpinned')
           element('small','', 'Auto-update',line);
+        if (game.LuaImported && depot.DepotId !== appId) {
+          const actions = element('div','buttons',null,line);
+          if (['Declared','Disabled'].includes(depot.LuaState)) {
+            const enabled = depot.LuaState !== 'Disabled';
+            button(enabled ? 'Disable depot' : 'Enable depot',
+              'depot-enable:' + depot.DepotId,actions,'subtle');
+            actionHandlers['depot-enable:' + depot.DepotId] = () => {
+              enqueue('edit-depot',{depotId:depot.DepotId,
+                operation:enabled ? 'disable' : 'enable'});
+              state.message = 'Saving depot change…';
+              render(true);
+            };
+          }
+          if (['Pinned','Unpinned'].includes(depot.LuaState)) {
+            button(depot.LuaState === 'Pinned' ? 'Unpin manifest' : 'Pin manifest',
+              'depot-pin:' + depot.DepotId,actions,'subtle');
+            actionHandlers['depot-pin:' + depot.DepotId] = () => {
+              enqueue('edit-depot',{depotId:depot.DepotId,
+                operation:depot.LuaState === 'Pinned' ? 'unpin' : 'pin'});
+              state.message = 'Saving manifest pin…';
+              render(true);
+            };
+          }
+        }
       }
+    }
+    if (game.LuaImported) {
+      const actions = element('div','buttons',null,content);
+      button('Select depot downloads in desktop','desktop-builds',actions,'subtle');
+      button('Generate DLC in desktop','desktop-add',actions,'subtle');
     }
     if (game.CanFetchManifests) {
       const actions = element('div','buttons',null,content);
@@ -454,6 +558,7 @@
     }
     const actions = element('div','buttons',null,content);
     button('Open Steam Downloads','open-downloads',actions);
+    button('Full download manager','desktop-downloads',actions,'subtle');
 
   }
 
@@ -464,6 +569,33 @@
     workingButton(settings.SignInPending ? 'Signing in…' :
       settings.HasSavedSession ? 'Sign in again' : 'Sign in',
       'sign-in',actions,'primary',Boolean(settings.SignInPending));
+    function toggle(label,setting,value) {
+      const line = element('div','row',null,content);
+      element('span','row-title',label,line);
+      button(value ? 'On' : 'Off','toggle:' + setting,line,'subtle');
+      actionHandlers['toggle:' + setting] = () =>
+        enqueue('set-overlay-setting',{setting,value:String(!value)});
+    }
+    toggle('Automatically update apps','auto-update',settings.AutoUpdateApps !== false);
+    toggle('Fast source fetching','fast-fetch',Boolean(settings.FastFetch));
+    toggle('Donate spare depot keys','donate-keys',settings.DonateKeys !== false);
+    const dns = element('div','row',null,content);
+    element('span','row-title','DNS resolution',dns);
+    const dnsSelect = element('select','field',null,dns);
+    for (const mode of ['Auto','Always','Never']) {
+      const option = element('option','',mode,dnsSelect);
+      option.value = mode;
+      if (settings.DnsMode === mode) option.selected = true;
+    }
+    dnsSelect.value = settings.DnsMode || 'Auto';
+    dnsSelect.addEventListener('change',event => {
+      if (event.isTrusted && ['Auto','Always','Never'].includes(dnsSelect.value))
+        enqueue('set-overlay-setting',{setting:'dns',value:dnsSelect.value});
+    });
+    const advanced = element('div','buttons',null,content);
+    button('Mode / runtime','desktop-mode',advanced,'subtle');
+    button('Plugin management','desktop-plugin',advanced,'subtle');
+    button('All settings','desktop-settings',advanced,'subtle');
   }
 
   const renderers = {
@@ -477,6 +609,8 @@
     state.message = '';
   const snapshot = JSON.stringify({game,add,job,history,settings:{
     HasSavedSession:settings.HasSavedSession,SignInPending:settings.SignInPending,
+    AutoUpdateApps:settings.AutoUpdateApps,DnsMode:settings.DnsMode,
+    FastFetch:settings.FastFetch,DonateKeys:settings.DonateKeys
   }});
   function render(force = false) {
     const key = state.tab + ':' + state.expanded + ':' + snapshot + ':' + state.message + ':' +
@@ -565,6 +699,7 @@
   globalThis.luatoolsShowStatus = message => {
     if (globalThis.luatoolsStoreNative?.root !== root) return;
     state.message = message ?? '';
+    state.statusAt = Date.now();
     if (state.removing && !state.message.startsWith('Removing LuaTools data'))
       state.removing = false;
     const status = state.card.querySelector('.feedback');
@@ -574,6 +709,7 @@
     if (globalThis.luatoolsStoreNative?.root !== root) return;
     state.filePending = false;
     state.message = message ?? '';
+    state.statusAt = Date.now();
     state.replacement = review ?? null;
     if (review) {
       state.tab = 'add';

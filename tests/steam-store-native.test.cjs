@@ -111,10 +111,13 @@ function fixture(url, games = [], storeAdds = [], history = [], oldNative = []) 
     document,
     confirm: () => true,
   });
-  function evaluate(updatedGames = games, updatedAdds = storeAdds, updatedHistory = history) {
+  function evaluate(updatedGames = games, updatedAdds = storeAdds, updatedHistory = history,
+    updatedSettings = {}) {
     const js = source.replace('__LUATOOLS_GAMES_JSON__', JSON.stringify(updatedGames))
       .replace('__LUATOOLS_SETTINGS_JSON__', JSON.stringify({
         HasSavedSession: false, SignInPending: false, StoreAdds: updatedAdds,
+        AutoUpdateApps: true, FastFetch: false, DonateKeys: true, DnsMode: 'Auto',
+        ...updatedSettings,
         ManifestJobs: [], BuildHistory: updatedHistory,
         NativeAvailable: true, NativeInstalls: oldNative,
       }));
@@ -357,4 +360,55 @@ test('Store removal requires confirmation and preserves Steam purchase controls'
   assert.equal(request.appId,105600);
   assert.ok(f.product.contains(f.purchase));
   assert.equal(findButton(root.shadow,'Confirm removal'),undefined);
+});
+
+test('overlay saves a current Lua as a preset and opens the desktop editor', () => {
+  const game={AppId:105600,Name:'Terraria',LuaImported:true,
+    SteamInstallState:'Installed',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
+  const f=fixture('https://store.steampowered.com/app/105600/Terraria/',[game]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Manage game').click();
+  findButton(root.shadow,'Save current as preset').click();
+  assert.equal(f.evaluate().action,'save-preset');
+  findButton(root.shadow,'Edit Lua in desktop').click();
+  assert.equal(f.evaluate().action,'desktop-builds');
+});
+
+test('depot controls send only selected App ID and depot ID', () => {
+  const game={AppId:105600,Name:'Terraria',LuaImported:true,
+    SteamInstallState:'Installed',Fixes:[],SavedBuilds:[],CanFetchManifests:false,
+    Depots:[{DepotId:105601,LuaState:'Unpinned',LuaManifest:'999'},
+      {DepotId:105602,LuaState:'Disabled'}]};
+  const f=fixture('https://store.steampowered.com/app/105600/Terraria/',[game]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'More LuaTools options').click();
+  findButton(root.shadow,'Pin manifest').click();
+  let command=f.evaluate();
+  assert.equal(command.action,'edit-depot');
+  assert.equal(command.appId,105600);
+  assert.equal(command.depotId,105601);
+  assert.equal(command.operation,'pin');
+  findButton(root.shadow,'Enable depot').click();
+  command=f.evaluate();
+  assert.equal(command.action,'edit-depot');
+  assert.equal(command.depotId,105602);
+  assert.equal(command.operation,'enable');
+});
+
+test('advanced overlay settings are exposed without displaying secrets', () => {
+  const f=fixture('https://store.steampowered.com/app/105600/Terraria/');
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'More LuaTools options').click();
+  const tab=children(root.shadow).find(n=>n.attrs.role==='tab' && n.textContent==='Account');
+  tab.click();
+  findButton(root.shadow,'Off').click();
+  const command=f.evaluate();
+  assert.equal(command.action,'set-overlay-setting');
+  assert.equal(command.setting,'fast-fetch');
+  assert.equal(command.value,'true');
+  assert.ok(findButton(root.shadow,'Plugin management'));
+  assert.ok(findButton(root.shadow,'All settings'));
 });
