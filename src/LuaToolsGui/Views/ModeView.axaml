@@ -13,7 +13,7 @@
             <!-- Fixed bottom dock (separator + CloudRedirect add-on + progress) -->
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+        <ctrls:SmoothScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
             <StackPanel MaxWidth="760" Margin="28,28,28,20">
 
                 <!-- Header -->
@@ -195,7 +195,7 @@
                 </ItemsControl>
 
             </StackPanel>
-        </ScrollViewer>
+        </ctrls:SmoothScrollViewer>
 
         <!-- Fixed bottom dock: separator + CloudRedirect add-on + shared progress. -->
         <StackPanel Grid.Row="1" MaxWidth="760" Margin="8,0,16,16">
