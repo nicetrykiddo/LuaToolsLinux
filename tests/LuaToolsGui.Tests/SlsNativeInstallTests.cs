@@ -22,7 +22,7 @@ public sealed class SlsNativeInstallTests
             const string existing = "API: no\nPlugins: no\nCustomSetting: keep\nAdditionalApps:\n  - 123\n";
             var changed = SlsGameRegistration.Prepare(existing, GameId, lua);
             Assert.Contains("API: yes", changed.Text);
-            Assert.Contains("Plugins: no", changed.Text);
+            Assert.Contains("Plugins: yes", changed.Text);
             Assert.Contains("CustomSetting: keep", changed.Text);
             Assert.Contains("  - 123", changed.Text);
             Assert.Contains($"  - {GameId}", changed.Text);
@@ -63,7 +63,7 @@ public sealed class SlsNativeInstallTests
             Assert.False(lua.HasActivePins);
             var prepared = SlsGameRegistration.Prepare("API: yes\nPlugins: no\n", GameId, lua);
             Assert.Contains($"  {GameId}: \"1234567890123456789\"", prepared.Text);
-            Assert.Contains("Plugins: no", prepared.Text);
+            Assert.Contains("Plugins: yes", prepared.Text);
             Assert.DoesNotContain("ManifestIds:", prepared.Text);
             Assert.Equal(0, prepared.ManifestCount);
         }
@@ -160,7 +160,7 @@ public sealed class SlsNativeInstallTests
                 verificationWindow: TimeSpan.Zero);
             Assert.Equal("started", result.Phase);
             Assert.Equal(new[] { $"install|{GameId}|0" }, sent);
-            Assert.Contains("Plugins: no", File.ReadAllText(config));
+            Assert.Contains("Plugins: yes", File.ReadAllText(config));
             Assert.Contains("AdditionalApps:", File.ReadAllText(config));
             Assert.Equal("started", SlsNativeInstall.Read(GameId)?.Phase);
             Assert.Contains(SlsNativeInstall.Snapshot(), x => x.AppId == GameId);
