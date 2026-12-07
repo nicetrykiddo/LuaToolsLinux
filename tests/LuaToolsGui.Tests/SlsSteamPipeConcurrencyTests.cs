@@ -19,7 +19,7 @@ public sealed class SlsSteamPipeConcurrencyTests
             string final = File.ReadAllText(pipe);
             Assert.EndsWith("\n", final);
             Assert.Contains(final.TrimEnd(), commands);
-            Assert.DoesNotContain("\0", final);
+            Assert.DoesNotContain('\0', final);
         }
         finally { Directory.Delete(dir, recursive: true); }
     }
