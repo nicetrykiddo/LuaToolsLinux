@@ -49,7 +49,9 @@ jobs:
           set -e
           pacman -Sy --noconfirm base-devel git shadow
           useradd -m -s /bin/bash aur-builder
-          su - aur-builder -s /bin/bash -c "cd '$GITHUB_WORKSPACE/packaging/aur' && makepkg --printsrcinfo" > packaging/aur/.SRCINFO
+          cp -r packaging/aur /tmp/luatools-aur-ci
+          chown -R aur-builder:aur-builder /tmp/luatools-aur-ci
+          su - aur-builder -s /bin/bash -c "cd /tmp/luatools-aur-ci && makepkg --printsrcinfo" > packaging/aur/.SRCINFO
           test -s packaging/aur/.SRCINFO
       - uses: actions/upload-artifact@v4
         if: matrix.name == 'Arch'
