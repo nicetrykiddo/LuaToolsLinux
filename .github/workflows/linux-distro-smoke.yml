@@ -42,6 +42,21 @@ jobs:
       - name: Exercise rootless portable install and uninstall
         shell: bash
         run: bash scripts/test-portable-installer.sh
+      - name: Generate AUR submission metadata (Arch only)
+        if: matrix.name == 'Arch'
+        shell: bash
+        run: |
+          set -e
+          pacman -Sy --noconfirm base-devel git shadow
+          useradd -m -s /bin/bash aur-builder
+          su - aur-builder -s /bin/bash -c "cd '$GITHUB_WORKSPACE/packaging/aur' && makepkg --printsrcinfo" > packaging/aur/.SRCINFO
+          test -s packaging/aur/.SRCINFO
+      - uses: actions/upload-artifact@v4
+        if: matrix.name == 'Arch'
+        with:
+          name: aur-srcinfo
+          path: packaging/aur/.SRCINFO
+          include-hidden-files: true
       - name: Check scripts and Arch packaging syntax
         shell: bash
         run: |
