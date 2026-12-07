@@ -10,12 +10,15 @@ namespace LuaToolsGui.Views;
 public partial class SettingsView : UserControl
 {
     private readonly SettingsViewModel _vm;
+    private readonly SettingsService _settings;
 
-    public SettingsView(SettingsViewModel viewModel)
+    public SettingsView(SettingsViewModel viewModel, SettingsService settings)
     {
         InitializeComponent();
         DataContext = viewModel;
         _vm = viewModel;
+        _settings = settings;
+        ReleaseChannelPicker.SelectedIndex = settings.UpdateChannel == "Beta" ? 1 : 0;
         Loaded += (_, _) => _vm.OnViewLoaded();
     }
 
@@ -33,6 +36,13 @@ public partial class SettingsView : UserControl
         if (dialog.OpenSetupRequested) _vm.OpenSetupCommand.Execute(null);
     }
 
+    private void ReleaseChannel_Changed(object? sender,
+        Avalonia.Controls.SelectionChangedEventArgs e)
+    {
+        if (_settings is null) return;
+        _settings.UpdateChannel = ReleaseChannelPicker.SelectedIndex == 1 ? "Beta" : "Stable";
+    }
+
     private async void ReleaseCheck_Click(object? sender, RoutedEventArgs e)
     {
         ReleaseCheckButton.IsEnabled = false;
@@ -40,7 +50,7 @@ public partial class SettingsView : UserControl
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            ReleaseCheckStatus.Text = await ReleaseCheck.CheckAsync(timeout.Token);
+            ReleaseCheckStatus.Text = await ReleaseCheck.CheckAsync(timeout.Token, _settings.UpdateChannel);
         }
         catch (Exception ex) { ReleaseCheckStatus.Text = "Update check failed: " + ex.Message; }
         finally { ReleaseCheckButton.IsEnabled = true; }

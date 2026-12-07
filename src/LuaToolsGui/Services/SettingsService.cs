@@ -57,6 +57,9 @@ public class AppSettings
     // it is matched in code; the Settings page localizes the display only. Null = never set → "Auto".
     // See AppHttp for what each mode does.
     public string? DnsMode { get; set; }
+
+    // Application release channel (distinct from game's manifest auto-update policy).
+    public string? UpdateChannel { get; set; }
 }
 
 public class SettingsService
@@ -177,6 +180,12 @@ public class SettingsService
             return mode is "Always" or "Never" ? mode : "Auto";
         }
         set => Update(settings => settings.DnsMode = value);
+    }
+
+    public string UpdateChannel
+    {
+        get => ReadSharedPreferences().UpdateChannel == "Beta" ? "Beta" : "Stable";
+        set => Update(settings => settings.UpdateChannel = value == "Beta" ? "Beta" : "Stable");
     }
 
     private AppSettings ReadSharedPreferences()

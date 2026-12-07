@@ -73,6 +73,14 @@
                             </StackPanel>
                             <Button x:Name="ReleaseCheckButton" Grid.Column="1" VerticalAlignment="Center" Content="Check for updates" Click="ReleaseCheck_Click"/>
                         </Grid>
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock VerticalAlignment="Center" Text="Release channel" Classes="muted"/>
+                            <ComboBox x:Name="ReleaseChannelPicker" Grid.Column="1" Width="125"
+                                      SelectionChanged="ReleaseChannel_Changed">
+                                <ComboBoxItem Content="Stable"/>
+                                <ComboBoxItem Content="Beta"/>
+                            </ComboBox>
+                        </Grid>
                         <TextBlock x:Name="ReleaseCheckStatus" Classes="muted" TextWrapping="Wrap"/>
                         <Button HorizontalAlignment="Left" Content="Open releases" Click="Releases_Click"/>
                     </StackPanel>
