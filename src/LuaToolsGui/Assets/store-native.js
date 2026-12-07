@@ -175,6 +175,7 @@
       if (pending(key) || globalThis.luatoolsStoreActions.some(item =>
           item.appId === appId && requestKey(item.action, item) === key)) return false;
       state.pendingActions[key] = {at:Date.now(),signature:signature(action)};
+      state.statusAt = Date.now();
     }
     globalThis.luatoolsStoreActions.push({action, appId, ...extra});
     return true;
@@ -281,7 +282,8 @@
   function renderAdd(content) {
     if (game.LuaImported) {
       element('p','note','Lua imported. Manage versions, depots and fixes with LuaTools.',content);
-      if (add?.Message && !staleAddFailure) element('p','note',add.Message,content);
+      if (add?.Message && !staleAddFailure && !pending('install-game'))
+        element('p','note',add.Message,content);
       if (add?.Busy) activity(content);
       if (game.SteamInstallState !== 'Installed') {
         const installControls = element('div','buttons',null,content);
