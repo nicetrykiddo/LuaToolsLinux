@@ -106,7 +106,21 @@ public partial class MainWindow : Window
                     throw new InvalidOperationException("Manage scroll viewport missing");
                 await Task.Delay(100);
             }
-            Console.WriteLine("Full GUI smoke passed: " + pages.Length + " pages");
+            // Instantiate and lay out the parity editor inside Xvfb, without editing Steam files.
+            var toolsDialog = new GameToolsDialog(
+                _services.GetRequiredService<Services.GameData.GameStatsService>(),
+                _services.GetRequiredService<Services.GameData.PlaytimeService>(),
+                480, "Smoke test game");
+            toolsDialog.Show();
+            toolsDialog.UpdateLayout();
+            if (toolsDialog.FindControl<ListBox>("AchievementList") is null ||
+                toolsDialog.FindControl<ListBox>("StatList") is null ||
+                toolsDialog.FindControl<TextBox>("PlaytimeMinutes") is null ||
+                toolsDialog.FindControl<Button>("SaveStats") is null)
+                throw new InvalidOperationException("Game tools dialog controls did not initialize.");
+            toolsDialog.Close();
+
+            Console.WriteLine("Full GUI smoke passed: " + pages.Length + " pages plus game-data dialog");
             Environment.Exit(0);
         }
         catch (Exception ex)
