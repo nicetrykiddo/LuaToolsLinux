@@ -6,7 +6,7 @@ usage() {
   exit 2
 }
 [[ $# -eq 1 ]] || usage
-[[ $EUID -ne 0 ]] || { echo "Use your normal account; do not run this installer as root." >&2; exit 1; }
+[[ $EUID -ne 0 || ${LUATOOLS_CI_TEST_ROOT:-0} == 1 ]] || { echo "Use your normal account; do not run this installer as root." >&2; exit 1; }
 
 data_root="${XDG_DATA_HOME:-$HOME/.local/share}"
 config_root="${XDG_CONFIG_HOME:-$HOME/.config}"
