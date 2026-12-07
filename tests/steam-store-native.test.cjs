@@ -566,3 +566,16 @@ test('in-Steam fix catalog loads per game and renders titles without risky insta
   assert.ok(children(root.shadow).some(node=>node.textContent==='Optional patch'));
   assert.equal(findButton(root.shadow,'Download fix'),undefined);
 });
+
+test('Workshop and save-backup links are safe explicit game actions',()=>{
+  const game={AppId:105600,Name:'Terraria',LuaImported:true,
+    SteamInstallState:'Installed',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
+  const f=fixture('https://store.steampowered.com/app/105600/Terraria/',[game]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Manage game').click();
+  findButton(root.shadow,'Browse Steam Workshop').click();
+  assert.equal(f.evaluate().action,'workshop');
+  findButton(root.shadow,'Save backup tools (desktop)').click();
+  assert.equal(f.evaluate().action,'desktop-settings');
+});

@@ -686,10 +686,11 @@ internal static class StandaloneOverlay
         var game = games.FirstOrDefault(game => game.AppId == id);
         // Global desktop navigation does not require a locally tracked game.
         if (game is null && action is not ("desktop-downloads" or "desktop-settings" or
-            "desktop-mode" or "desktop-plugin")) return false;
+            "desktop-mode" or "desktop-plugin" or "workshop")) return false;
         uri = action switch
         {
             "library" => NativeSteamOperations.Url(NativeSteamOperations.Operation.OpenLibrary, id),
+            "workshop" => $"https://steamcommunity.com/app/{id}/workshop/",
             "fixes" => $"luatools://fix/{id}",
             "desktop-add" => $"luatools://add/{id}",
             "desktop-builds" => $"luatools://builds/{id}",

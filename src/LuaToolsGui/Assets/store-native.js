@@ -145,7 +145,7 @@
     'save-preset','switch-build','rename-build','delete-build','edit-depot',
     'revert-fix','pause-manifests','resume-manifests','cancel-manifests',
     'remove-manifests','set-overlay-setting','cancel-import-download',
-    'open-downloads','library','play','fixes','desktop-builds','desktop-downloads',
+    'open-downloads','library','workshop','play','fixes','desktop-builds','desktop-downloads',
     'desktop-add','desktop-mode','desktop-plugin','desktop-settings',
     'desktop-launch-options']);
   const longActions = new Set(['install-game','lookup-sources','lookup-fixes','download-from-source',
@@ -266,6 +266,7 @@
     'open-downloads':() => enqueue('open-downloads'),
     'play':() => enqueue('play'),
     'library':() => enqueue('library'),
+    'workshop':() => enqueue('workshop'),
     'fetch-manifests':() => enqueue('fetch-manifests'),
     'cancel-import-download':() => enqueue('cancel-import-download'),
     'install-game':() => { enqueue('install-game'); state.message = 'Requesting Steam installation…'; render(true); },
@@ -528,6 +529,10 @@
         render(true);
       };
     }
+    const steamActions = element('div','buttons',null,content);
+    button('Open in Steam Library','library',steamActions,'subtle');
+    button('Browse Steam Workshop','workshop',steamActions,'subtle');
+    button('Save backup tools (desktop)','desktop-settings',steamActions,'subtle');
     const catalog = element('section','',null,content);
     element('h3','','Recent Steam builds',catalog);
     const commands = element('div','buttons',null,catalog);

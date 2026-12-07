@@ -185,6 +185,7 @@ public sealed class StandaloneOverlayTests
 
     [Theory]
     [InlineData("library", 2406770, "Installed", "steam://nav/games/details/2406770")]
+    [InlineData("workshop", 2406770, "Installed", "https://steamcommunity.com/app/2406770/workshop/")]
     [InlineData("fixes", 2406770, "Installed", "luatools://fix/2406770")]
     [InlineData("play", 2406770, "Installed", "steam://rungameid/2406770")]
     [InlineData("install", 2406770, "NotStarted", null)]
