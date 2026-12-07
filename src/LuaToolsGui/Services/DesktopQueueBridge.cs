@@ -5,12 +5,22 @@ namespace LuaToolsGui.Services;
 /// <summary>Private per-user IPC for controlling a desktop-owned download from Steam.</summary>
 internal static class DesktopQueueBridge
 {
-    internal sealed record Command(string Operation, string ItemId, long CreatedAtMs = 0);
+    internal sealed record Command(string Operation, string ItemId, long CreatedAtMs = 0,
+        long AppId = 0, string? FixId = null, string? Slot = null,
+        string? GameName = null, string? FixTitle = null, string? FileName = null);
     internal static string DirectoryPath => Path.Combine(AppPaths.DataDir, "queue-commands");
 
     internal static bool Valid(Command command) =>
-        command.Operation is "cancel" or "pause" or "resume" or "retry" or "remove" &&
-        command.ItemId is { Length: 32 } id && id.All(Uri.IsHexDigit);
+        (command.Operation is "cancel" or "pause" or "resume" or "retry" or "remove" &&
+         command.ItemId is { Length: 32 } id && id.All(Uri.IsHexDigit))
+        || (command.Operation == "queue-fix" &&
+            command.AppId is > 0 and <= uint.MaxValue &&
+            command.FixId is { Length: > 0 and <= 128 } &&
+            command.Slot is "manifest" or "fix" &&
+            command.GameName is { Length: > 0 and <= 200 } &&
+            command.FixTitle is { Length: > 0 and <= 200 } &&
+            command.FileName is { Length: > 0 and <= 200 } &&
+            Path.GetFileName(command.FileName) == command.FileName);
 
     internal static bool Send(Command command, string? directory = null)
     {

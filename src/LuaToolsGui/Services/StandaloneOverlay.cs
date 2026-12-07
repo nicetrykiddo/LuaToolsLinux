@@ -317,6 +317,40 @@ internal static class StandaloneOverlay
                                 storeAdds.CheckSources(lookup.AppId);
                                 continue;
                             }
+                            if (action is { Action: "desktop-queue-fix", FixId: { } fixId,
+                                Operation: { } slot } requestFix)
+                            {
+                                var available = fixCatalog.Snapshot().FirstOrDefault(
+                                    item => item.AppId == requestFix.AppId && item.Phase == "ready");
+                                var listed = available?.Fixes.FirstOrDefault(item => item.Id == fixId &&
+                                    (slot == "fix" ? item.HasFix : slot == "manifest" && item.HasManifest));
+                                if (listed is null)
+                                {
+                                    await connection.ShowStatusAsync("Refresh the fix listing first.", stop.Token);
+                                    continue;
+                                }
+                                if (!DesktopQueueSnapshot.IsAlive())
+                                {
+                                    await OpenGameActionAsync($"luatools://fix/{requestFix.AppId}", stop.Token);
+                                    await connection.ShowStatusAsync(
+                                        "Desktop Fixes opened. Select the listed item there.", stop.Token);
+                                    continue;
+                                }
+                                string filename = (slot == "fix" ? listed.FixFilename :
+                                    listed.ManifestFilename) ?? $"{fixId}-{slot}.zip";
+                                if (Path.GetFileName(filename) != filename) filename = "fix-download.zip";
+                                string name = games.FirstOrDefault(item => item.AppId == requestFix.AppId)?.Name
+                                    ?? requestFix.AppId.ToString();
+                                bool queued = DesktopQueueBridge.Send(new DesktopQueueBridge.Command(
+                                    "queue-fix", "", AppId: requestFix.AppId, FixId: fixId, Slot: slot,
+                                    GameName: name[..Math.Min(200, name.Length)],
+                                    FixTitle: listed.Title[..Math.Min(200, listed.Title.Length)],
+                                    FileName: filename[..Math.Min(200, filename.Length)]));
+                                await connection.ShowStatusAsync(queued
+                                    ? "Fix queued in the desktop download manager."
+                                    : "Could not queue fix download.", stop.Token);
+                                continue;
+                            }
                             if (action is { Action: "lookup-fixes" } fixLookup)
                             {
                                 fixCatalog.Check(fixLookup.AppId);
@@ -815,6 +849,18 @@ internal static class StandaloneOverlay
                 }
                 return null;
             }
+            if (action.GetString() == "desktop-queue-fix" &&
+                value.TryGetProperty("fixId", out var selectedFix) &&
+                selectedFix.ValueKind == JsonValueKind.String &&
+                selectedFix.GetString() is { Length: > 0 and <= 128 } selectedFixId &&
+                value.TryGetProperty("slot", out var selectedSlot) &&
+                selectedSlot.ValueKind == JsonValueKind.String &&
+                selectedSlot.GetString() is "manifest" or "fix" &&
+                value.TryGetProperty("appId", out var selectedApp) &&
+                selectedApp.TryGetInt64(out long selectedAppId) &&
+                selectedAppId is > 0 and <= uint.MaxValue)
+                return new OverlayRequest("desktop-queue-fix", selectedAppId,
+                    FixId: selectedFixId, Operation: selectedSlot.GetString());
             if (action.GetString() == "desktop-queue-control" &&
                 value.TryGetProperty("itemId", out var queueItem) &&
                 queueItem.ValueKind == JsonValueKind.String &&

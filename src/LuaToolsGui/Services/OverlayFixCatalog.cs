@@ -9,7 +9,7 @@ namespace LuaToolsGui.Services;
 internal sealed class OverlayFixCatalog(CancellationToken stopping)
 {
     internal sealed record Fix(string Id, string Title, string? Description, bool HasManifest,
-        bool HasFix, string? CreatedAt);
+        bool HasFix, string? CreatedAt, string? ManifestFilename, string? FixFilename);
     internal sealed record View(long AppId, string Phase, string? Message, Fix[] Fixes);
     private sealed class Entry(long appId)
     {
@@ -47,7 +47,8 @@ internal sealed class OverlayFixCatalog(CancellationToken stopping)
                     var fixes = data?.Fixes?.Take(30)
                         .Select(fix => new Fix(fix.Id, fix.Title.Length > 200 ? fix.Title[..200] : fix.Title,
                             fix.Description?.Length > 800 ? fix.Description[..800] : fix.Description,
-                            fix.HasManifest, fix.HasFix, fix.CreatedAt)).ToArray() ?? [];
+                            fix.HasManifest, fix.HasFix, fix.CreatedAt,
+                            fix.ManifestFilename, fix.FixFilename)).ToArray() ?? [];
                     Volatile.Write(ref entry.Current, new View(appId, "ready", null, fixes));
                 }
                 catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }

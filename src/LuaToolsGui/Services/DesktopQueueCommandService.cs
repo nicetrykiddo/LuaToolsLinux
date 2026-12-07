@@ -7,7 +7,7 @@ namespace LuaToolsGui.Services;
 
 /// <summary>Desktop keeps authority over scheduling; Steam sends only validated local requests.</summary>
 internal sealed class DesktopQueueCommandService(DownloadQueue queue,
-    ILogger<DesktopQueueCommandService> logger) : IHostedService
+    ManifestJobFactory jobs, ILogger<DesktopQueueCommandService> logger) : IHostedService
 {
     private readonly CancellationTokenSource _stop = new();
     private Task? _task;
@@ -30,6 +30,12 @@ internal sealed class DesktopQueueCommandService(DownloadQueue queue,
                     {
                         foreach (var request in requests)
                         {
+                            if (request.Operation == "queue-fix")
+                            {
+                                queue.Enqueue(jobs.CreateDenuvoJob(request.FixId!, request.Slot!,
+                                    request.FileName!, request.AppId, request.GameName!, request.FixTitle!));
+                                continue;
+                            }
                             var item = queue.Items.FirstOrDefault(i => i.Id == request.ItemId);
                             if (item is null) continue;
                             switch (request.Operation)
