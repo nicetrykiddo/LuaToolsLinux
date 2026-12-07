@@ -678,15 +678,15 @@
           };
         };
         if (fix.HasManifest) chooseFix('Download manifest','manifest');
-        if (fix.HasFix) chooseFix('Apply fix','fix');
+        if (fix.HasFix) chooseFix('Download fix','fix');
       }
     }
     if (state.pendingOnlineFix) {
       const confirm = element('div','confirm',null,content);
       element('h3','','Confirm download',confirm);
       element('p','',state.pendingOnlineFix.title + ' · ' +
-        (state.pendingOnlineFix.slot === 'fix' ? 'Apply game patch' :
-         'Import fix manifest'),confirm);
+        (state.pendingOnlineFix.slot === 'fix' ? 'Download patch for desktop application' :
+         'Download fix manifest'),confirm);
       const choices = element('div','buttons',null,confirm);
       button('Confirm download','confirm-online-fix',choices,'primary');
       button('Cancel','cancel-online-fix',choices);

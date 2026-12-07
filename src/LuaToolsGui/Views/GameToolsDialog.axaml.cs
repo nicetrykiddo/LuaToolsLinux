@@ -45,6 +45,7 @@ public partial class GameToolsDialog : Window
     private readonly long _appId;
     private readonly List<AchievementEditorRow> _achievementRows = [];
     private readonly List<StatEditorRow> _statRows = [];
+    private bool _playtimeWritable;
 
     public GameToolsDialog(GameStatsService stats, PlaytimeService playtime, long appId, string name)
     {
@@ -65,15 +66,17 @@ public partial class GameToolsDialog : Window
         _achievementRows.Clear();
         _statRows.Clear();
         SaveStats.IsEnabled = false;
-        SavePlaytime.IsEnabled = editable;
-        PlaytimeMinutes.IsEnabled = editable;
+        _playtimeWritable = false;
+        SavePlaytime.IsEnabled = false;
+        PlaytimeMinutes.IsEnabled = false;
         try
         {
             var snapshot = _stats.Load(_appId);
             bool accountReady = snapshot.AccountId is not null;
             bool statsEditable = editable && accountReady && !snapshot.CloudRedirectManaged;
-            SavePlaytime.IsEnabled = editable && accountReady;
-            PlaytimeMinutes.IsEnabled = editable && accountReady;
+            _playtimeWritable = statsEditable;
+            SavePlaytime.IsEnabled = statsEditable;
+            PlaytimeMinutes.IsEnabled = statsEditable;
             foreach (var row in snapshot.Achievements)
                 _achievementRows.Add(new AchievementEditorRow(row, statsEditable));
             foreach (var row in snapshot.Stats)
@@ -181,6 +184,6 @@ public partial class GameToolsDialog : Window
             Status.Text = error ?? "Playtime saved with a backup. Restart Steam to read it.";
         }
         catch (Exception ex) { Status.Text = "Playtime save failed: " + ex.Message; }
-        finally { SavePlaytime.IsEnabled = !SteamService.IsSteamRunning(); }
+        finally { SavePlaytime.IsEnabled = _playtimeWritable && !SteamService.IsSteamRunning(); }
     }
 }

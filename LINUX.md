@@ -164,3 +164,7 @@ from memory when running. The original local files are backed up once as
 rejected. If a game has no cached schema, achievement/stat editing is
 unavailable. Steam may resynchronize these values on next login. This is
 not a port of Windows' live SAM SteamClient helper, which is Windows-only.
+
+CloudRedirect-managed games are deliberately read-only for achievements, stats and
+playtime in this Linux parity editor. Its sync format and multi-file transaction
+cannot be safely verified through the Windows-only live helper.
