@@ -337,7 +337,7 @@ internal static class StandaloneOverlay
                                     continue;
                                 }
                                 string filename = (slot == "fix" ? listed.FixFilename :
-                                    listed.ManifestFilename) ?? $"{fixId}-{slot}.zip";
+                                    listed.ManifestFilename) ?? $"{selectedFixId}-{slot}.zip";
                                 if (Path.GetFileName(filename) != filename) filename = "fix-download.zip";
                                 string name = games.FirstOrDefault(item => item.AppId == requestFix.AppId)?.Name
                                     ?? requestFix.AppId.ToString();
