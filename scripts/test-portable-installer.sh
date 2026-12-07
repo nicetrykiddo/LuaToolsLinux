@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# Distro containers launch their steps as root; exercise the real unprivileged path.
+# Minimal Fedora/Arch CI containers lack a usable non-root login. Confirm
+# the production root guard, then use the isolated test-only bypass for fixture paths.
 if [[ $EUID -eq 0 ]]; then
-  exec su -s /bin/bash nobody -c "cd '$PWD' && bash scripts/test-portable-installer.sh"
+  if bash scripts/install-portable.sh --uninstall >/dev/null 2>&1; then
+    echo "Refused-to-run-as-root check failed" >&2; exit 1
+  fi
+  export LUATOOLS_CI_TEST_ROOT=1
 fi
 root="$(mktemp -d)"
 trap 'rm -rf "$root"' EXIT
