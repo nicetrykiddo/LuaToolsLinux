@@ -41,15 +41,31 @@
   }
   if (root.parentElement !== details) details.insertBefore(root,anchor.nextSibling);
   const sig = JSON.stringify([game.LuaImported,game.SteamInstallState,game.Name]);
-  if (state.appId !== appId || (state.lastState && state.lastState !== sig)) {
+  if (state.appId !== appId) {
     state.busy = null;
     state.appId = appId;
+    state.lastRender = null;
+    globalThis.luatoolsLibraryStatus = null;
+  } else if (state.lastState && state.lastState !== sig) {
+    state.busy = null;
   }
   state.lastState = sig;
   if (Date.now() - state.busyAt > (state.busy === 'install-game' ? 25000 : 5000))
     state.busy = null;
   const next = globalThis.luatoolsStoreActions?.shift() ?? null;
   const shadow = root.shadowRoot;
+  const statusText = globalThis.luatoolsLibraryStatus ??
+    (game.SteamInstallState === 'Installed' ? 'Installed in Steam' :
+     game.LuaImported ? 'Lua imported' : 'Not imported');
+  if (state.lastStatus !== statusText && state.lastStatus != null && state.busy)
+    state.busy = null;
+  state.lastStatus = statusText;
+  const renderKey = JSON.stringify([appId,sig,state.busy,statusText]);
+  // CDP polls repeatedly; tearing down Steam buttons on every poll loses keyboard
+  // and controller focus and can swallow a real click before it reaches our handler.
+  if (state.lastRender === renderKey && shadow.children.length > 0) return next;
+  const focusedText = shadow.activeElement?.textContent ?? null;
+  state.lastRender = renderKey;
   shadow.replaceChildren();
   const style = document.createElement('style');
   style.textContent = `
@@ -118,9 +134,15 @@
   const status = document.createElement('div');
   status.className = 'status';
   status.setAttribute('role','status');
-  status.textContent = globalThis.luatoolsLibraryStatus ??
-    (game.SteamInstallState === 'Installed' ? 'Installed in Steam' :
-     game.LuaImported ? 'Lua imported' : 'Not imported');
+  status.textContent = statusText;
   panel.append(status);
+  if (focusedText) {
+    for (const control of bar.querySelectorAll('button')) {
+      if (control.textContent === focusedText) {
+        control.focus?.({preventScroll:true});
+        break;
+      }
+    }
+  }
   return next;
 })()

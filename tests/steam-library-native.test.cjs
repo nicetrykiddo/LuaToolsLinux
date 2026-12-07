@@ -70,3 +70,18 @@ test('Library injection rejects untracked, external and non-details pages',()=>{
   const untracked=run('https://steamloopback.host/routes/library/home',g);
   assert.equal(untracked.evaluate([]),null);
 });
+test('repeated Library snapshots preserve button nodes so clicks and focus survive',()=>{
+  const game={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'NotStarted'};
+  const f=run('https://steamloopback.host/routes/library/home',game);
+  f.evaluate();
+  const root=f.details.children.find(n=>n.id==='luatools-library-controls');
+  const oldBar=root.shadowRoot.children[1].children[0];
+  assert.ok(oldBar);
+  f.evaluate();
+  assert.equal(root.shadowRoot.children[1].children[0],oldBar);
+  const install=oldBar.children.find(n=>n.tagName==='button'&&n.textContent==='Install with LuaTools');
+  assert.ok(install);
+  install.click();
+  assert.equal(f.evaluate().action,'install-game');
+  assert.equal(f.evaluate(),null);
+});
