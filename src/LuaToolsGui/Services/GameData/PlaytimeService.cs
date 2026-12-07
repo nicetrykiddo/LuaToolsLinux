@@ -51,6 +51,8 @@ public class PlaytimeService
     /// <summary>Set minutes played. Steam must be closed. Returns an error message, or null on success.</summary>
     public string? SetMinutes(long appId, int minutes)
     {
+        if (appId is <= 0 or > uint.MaxValue || minutes < 0)
+            return "Invalid App ID or playtime.";
         if (_isSteamRunning()) return "Steam is running; it would overwrite the file on exit.";
         if (ConfigPath is not { } path || !File.Exists(path)) return "Steam's localconfig.vdf wasn't found.";
 

@@ -299,6 +299,8 @@ public class GameStatsService
     /// </summary>
     public StatsSaveResult SaveToFile(long appId, GameStatsEdit edit)
     {
+        if (appId is <= 0 or > uint.MaxValue)
+            return new(StatsSaveOutcome.Failed, "Invalid Steam App ID.");
         if (_isSteamRunning())
             return new(StatsSaveOutcome.Failed, "Steam is running; it would overwrite the file on exit.");
         if (Account is not { } acct || UserPath(appId, acct) is not { } path)
@@ -308,6 +310,26 @@ public class GameStatsService
 
         var achByName = schema.Achievements.ToDictionary(a => a.ApiName, StringComparer.Ordinal);
         var statByName = schema.Stats.ToDictionary(s => s.ApiName, StringComparer.Ordinal);
+
+        // Reject the entire edit before opening a writable file; never silently ignore invalid fields.
+        foreach (var (name, _) in edit.Achievements)
+            if (!achByName.TryGetValue(name, out var achievement) || achievement.Protected)
+                return new(StatsSaveOutcome.Failed, "Achievement is unknown or read-only: " + name);
+        var existing = Load(appId);
+        foreach (var (name, value) in edit.Stats)
+        {
+            if (!statByName.TryGetValue(name, out var stat) || stat.Protected ||
+                !double.IsFinite(value) ||
+                (stat.IsFloat ? Math.Abs(value) > float.MaxValue :
+                    value != Math.Truncate(value) || value < int.MinValue || value > int.MaxValue))
+                return new(StatsSaveOutcome.Failed, "Stat is invalid or read-only: " + name);
+            if (stat.IncrementOnly &&
+                existing.Stats.FirstOrDefault(s => s.ApiName == name) is { } current &&
+                value < current.Value)
+                return new(StatsSaveOutcome.Failed, "Increment-only stat cannot decrease: " + name);
+        }
+        if (edit.Achievements.Count == 0 && edit.Stats.Count == 0)
+            return new(StatsSaveOutcome.Failed, "No changes to save.");
         string? crPath = CloudRedirectPath(appId, acct) is { } c && File.Exists(c) ? c : null;
 
         try
