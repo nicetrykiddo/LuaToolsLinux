@@ -342,7 +342,8 @@
 
       const controls = element('div','buttons',null,content);
       workingButton(add?.Busy ? 'Working…' : 'Find available sources',
-        'lookup-sources',controls,'primary',Boolean(add?.Busy) || pending('lookup-sources') || pending('download-from-source'));
+        'lookup-sources',controls,'primary',Boolean(add?.Busy) || pending('lookup-sources') ||
+          pending('download-from-source') || pending('generate-dlc'));
       if (add?.Sources?.length) {
         const sourceList = element('div','list',null,content);
         for (const source of add.Sources) {
@@ -353,7 +354,8 @@
             element('small','', ' · ' + source.Hint,provider);
           const pick = button(source.CanDownload ? 'Add to LuaTools' : 'Unavailable',
             'source:' + source.Name,sourceRow);
-          pick.disabled = add.Busy || pending('download-from-source') || !source.CanDownload;
+          pick.disabled = add.Busy || pending('download-from-source') ||
+            pending('generate-dlc') || !source.CanDownload;
           actionHandlers['source:' + source.Name] = () => {
             state.pendingSource = source;
             render(true);
@@ -385,6 +387,7 @@
       if (add?.Phase === 'downloading')
         button('Cancel download','cancel-import-download',controls);
       if (add?.Message && !staleAddFailure) element('p','note',add.Message,content);
+      if (pending('generate-dlc')) activity(content);
       const dlcActions = element('div','buttons',null,content);
       button('Generate DLC metadata','start-dlc',dlcActions,'subtle');
       actionHandlers['start-dlc'] = () => { state.confirmDlc = true; render(true); };
