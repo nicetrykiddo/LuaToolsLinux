@@ -255,27 +255,29 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
             long before = library.EnumerateTracked().FirstOrDefault(g => g.AppId == appId)?.BytesDownloaded ?? 0;
             Volatile.Write(ref entry.Current, new View(appId, "registering",
                 "Requesting Steam download…", sources, SteamInstallAttempt: true));
-            SlsSteamPipe.Send($"install|{appId}|0");
-            for (int attempt = 0; attempt < 40; attempt++)
+            var installState = await SteamInstallRequestProbe.ExecuteAsync(
+                () => SlsSteamPipe.Send($"install|{appId}|0"),
+                () =>
+                {
+                    var game = library.EnumerateTracked().FirstOrDefault(g => g.AppId == appId);
+                    return (game?.State ?? SteamLibraryService.InstallState.NotStarted,
+                        game?.BytesDownloaded ?? 0);
+                }, before, ct, onRetry: () => Volatile.Write(ref entry.Current,
+                    new View(appId, "registering",
+                        "Steam did not acknowledge the first install request. Retrying once…",
+                        sources, SteamInstallAttempt: true)));
+            string phase = installState is SteamInstallRequestProbe.Outcome.DownloadStarted or
+                SteamInstallRequestProbe.Outcome.AlreadyInstalled ? "completed" : "failed";
+            string message = installState switch
             {
-                await Task.Delay(500, ct);
-                var game = library.EnumerateTracked().FirstOrDefault(g => g.AppId == appId);
-                if (game is { State: SteamLibraryService.InstallState.Downloading or
-                    SteamLibraryService.InstallState.Staging } || game?.BytesDownloaded > before)
-                {
-                    Volatile.Write(ref entry.Current, new View(appId, "completed",
-                        "Steam download started. Track it in Steam Downloads.", sources, 100, true));
-                    return;
-                }
-                if (game is { State: SteamLibraryService.InstallState.Installed })
-                {
-                    Volatile.Write(ref entry.Current, new View(appId, "completed",
-                        "Steam reports this game is already installed.", sources, 100, true));
-                    return;
-                }
-            }
-            Volatile.Write(ref entry.Current, new View(appId, "failed",
-                "Lua registered and install requested, but Steam showed no download progress. Check Steam Downloads and account access.", sources, SteamInstallAttempt: true));
+                SteamInstallRequestProbe.Outcome.DownloadStarted =>
+                    "Steam download started. Track it in Steam Downloads.",
+                SteamInstallRequestProbe.Outcome.AlreadyInstalled =>
+                    "Steam reports this game is already installed.",
+                _ => "Steam showed no download progress after two spaced requests. Check Steam Downloads, license access, and SLSsteam logs."
+            };
+            Volatile.Write(ref entry.Current, new View(appId, phase, message, sources,
+                phase == "completed" ? 100 : null, true));
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or
             UnauthorizedAccessException or ArgumentException)

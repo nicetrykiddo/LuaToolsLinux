@@ -1,0 +1,38 @@
+namespace LuaToolsGui.Services;
+
+/// <summary>
+/// One install attempt, with exactly one bounded retry only when Steam shows no state change.
+/// A busy/staging/installed state must never receive a duplicate command.
+/// </summary>
+internal static class SteamInstallRequestProbe
+{
+    internal enum Outcome { DownloadStarted, AlreadyInstalled, NoProgress }
+    internal static async Task<Outcome> ExecuteAsync(Action send,
+        Func<(SteamLibraryService.InstallState State, long Bytes)> inspect,
+        long before, CancellationToken ct,
+        Action? onRetry = null, int checks = 40, int retryAfter = 16,
+        TimeSpan? pollEvery = null)
+    {
+        if (checks < 1 || retryAfter < 1 || retryAfter >= checks)
+            throw new ArgumentOutOfRangeException(nameof(retryAfter));
+        if (pollEvery is { } interval && interval < TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(pollEvery));
+        send();
+        for (int attempt = 0; attempt < checks; attempt++)
+        {
+            await Task.Delay(pollEvery ?? TimeSpan.FromMilliseconds(500), ct);
+            var (state, bytes) = inspect();
+            if (state is SteamLibraryService.InstallState.Downloading or
+                SteamLibraryService.InstallState.Staging || bytes > before)
+                return Outcome.DownloadStarted;
+            if (state == SteamLibraryService.InstallState.Installed)
+                return Outcome.AlreadyInstalled;
+            if (attempt == retryAfter - 1)
+            {
+                onRetry?.Invoke();
+                send();
+            }
+        }
+        return Outcome.NoProgress;
+    }
+}
