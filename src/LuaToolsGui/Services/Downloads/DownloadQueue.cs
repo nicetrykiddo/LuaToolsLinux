@@ -42,6 +42,7 @@ public class DownloadQueue : IHostedService
 
     private readonly CancellationTokenSource _shutdown = new();
     private Task? _pump;
+    private Task? _snapshotHeartbeat;
     private long _lastSnapshotAtMs;
 
     public DownloadQueue(CacheService cache, ILogger<DownloadQueue> log)
@@ -74,6 +75,7 @@ public class DownloadQueue : IHostedService
 
         PublishSnapshot(force: true);
         _pump = Task.Run(() => PumpAsync(_shutdown.Token), CancellationToken.None);
+        _snapshotHeartbeat = Task.Run(() => SnapshotHeartbeatAsync(_shutdown.Token), CancellationToken.None);
         return Task.CompletedTask;
     }
 
@@ -111,6 +113,11 @@ public class DownloadQueue : IHostedService
         {
             try { await _pump.WaitAsync(TimeSpan.FromSeconds(3), ct).ConfigureAwait(false); }
             catch { /* pump is parked on _kick; shutdown proceeds regardless */ }
+        }
+        if (_snapshotHeartbeat is not null)
+        {
+            try { await _snapshotHeartbeat.WaitAsync(TimeSpan.FromSeconds(3), ct); }
+            catch (Exception ex) when (ex is OperationCanceledException or TimeoutException) { }
         }
         DesktopQueueSnapshot.Delete();
     }
@@ -272,6 +279,20 @@ public class DownloadQueue : IHostedService
         else if (e.PropertyName is nameof(DownloadItem.BytesRead) or nameof(DownloadItem.TotalBytes) or
             nameof(DownloadItem.Message))
             PublishSnapshot();
+    }
+
+    private async Task SnapshotHeartbeatAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), ct);
+                await UiThread.InvokeAsync(() => PublishSnapshot(force: true));
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
+            catch (Exception ex) { _log.LogDebug(ex, "Desktop queue heartbeat failed"); }
+        }
     }
 
     private void PublishSnapshot(bool force = false)
