@@ -250,8 +250,6 @@ internal static class StandaloneOverlay
                             bool storePage = url.GetString().StartsWithStoreOrigin();
                             bool libraryPage = libraryExpression is not null &&
                                 IsLibraryRoute(url.GetString()) &&
-                                (!tab.TryGetProperty("title", out var title) ||
-                                 !string.Equals(title.GetString(), "SharedJSContext", StringComparison.Ordinal)) &&
                                 (!tab.TryGetProperty("type", out var type) ||
                                  type.GetString() == "page");
                             if ((!storePage && !libraryPage) ||
@@ -992,7 +990,9 @@ internal static class StandaloneOverlay
     }
 
     internal static bool IsLibraryRoute(string? url) =>
-        url?.StartsWith(LibraryRoutePrefix, StringComparison.OrdinalIgnoreCase) == true;
+        url is not null && (url.StartsWith(LibraryRoutePrefix,
+            StringComparison.OrdinalIgnoreCase) ||
+            url.Equals(LibraryOrigin + "/routes/", StringComparison.OrdinalIgnoreCase));
 
     private static bool StartsWithStoreOrigin(this string? url) =>
         url?.StartsWith(StoreOrigin + "/", StringComparison.OrdinalIgnoreCase) == true;

@@ -1,7 +1,8 @@
 (() => {
   'use strict';
   if (location.origin !== 'https://steamloopback.host' ||
-      !location.pathname.startsWith('/routes/library/')) return null;
+      !(location.pathname.startsWith('/routes/library/') ||
+        location.pathname === '/routes/')) return null;
   const games = __LUATOOLS_GAMES_JSON__;
   const state = globalThis.luatoolsLibraryState ??=
     {appId:0,busy:null,busyAt:0,lastState:null};

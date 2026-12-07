@@ -55,6 +55,12 @@ test('Library actions use selected app ID and block repeated clicks',()=>{
   const next=f.evaluate();assert.equal(next.action,'install-game');assert.equal(next.appId,105600);
   assert.equal(f.evaluate(),null);
 });
+test('Steam shared route can show selected game without touching unrelated views',()=>{
+  const game={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'Installed'};
+  const f=run('https://steamloopback.host/routes/',game);
+  assert.equal(f.evaluate(),null);
+  assert.ok(f.details.children.some(n=>n.id==='luatools-library-controls'));
+});
 test('Library injection rejects untracked, external and non-details pages',()=>{
   const g={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'NotStarted'};
   const off=run('https://evil.example/routes/library/home',g);
