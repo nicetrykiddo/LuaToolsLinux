@@ -242,11 +242,15 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
             Volatile.Write(ref entry.Current, new View(appId, "registering",
                 "Waiting for SLSsteam to load the game registration…", sources,
                 SteamInstallAttempt: true));
-            SlsSteamPipe.Send("reloadlua");
-            if (registration.ConfigChanged && reloadAt is { } position)
-                await SlsConfigReloadProbe.WaitAsync(position, ct);
-            else
-                await Task.Delay(500, ct);
+            bool reloaded = await SlsConfigReloadProbe.RequestReloadAsync(
+                () => SlsSteamPipe.Send("reloadlua"), reloadAt, registration.ConfigChanged, ct);
+            if (!reloaded)
+            {
+                Volatile.Write(ref entry.Current, new View(appId, "failed",
+                    "SLSsteam did not acknowledge the registration reload. The install command was not sent. Check the SLSsteam log and restart Steam.",
+                    sources, SteamInstallAttempt: true));
+                return;
+            }
             var library = new SteamLibraryService(steam);
             long before = library.EnumerateTracked().FirstOrDefault(g => g.AppId == appId)?.BytesDownloaded ?? 0;
             Volatile.Write(ref entry.Current, new View(appId, "registering",

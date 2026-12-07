@@ -32,6 +32,25 @@ internal static class SlsConfigReloadProbe
         return false;
     }
 
+    /// <summary>
+    /// Retry only the configuration reload when the plugin does not acknowledge it.
+    /// Never duplicate the Steam install command: its result is monitored separately.
+    /// </summary>
+    internal static async Task<bool> RequestReloadAsync(Action send, long? start,
+        bool configurationChanged, CancellationToken ct, string? logPath = null,
+        TimeSpan? acknowledgmentTimeout = null)
+    {
+        send();
+        if (start is null || !configurationChanged)
+        {
+            await Task.Delay(500, ct);
+            return true; // No reliable log acknowledgment channel is available.
+        }
+        if (await WaitAsync(start.Value, ct, logPath, acknowledgmentTimeout)) return true;
+        send();
+        return await WaitAsync(start.Value, ct, logPath, acknowledgmentTimeout);
+    }
+
     internal static async Task<bool> WaitAsync(long position, CancellationToken ct,
         string? logPath = null, TimeSpan? timeout = null)
     {
