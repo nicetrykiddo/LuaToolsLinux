@@ -34,6 +34,7 @@ function run(url,app,includeDetails=true){
   const body=new Node('body'),details=new Node('div'),header=new Node('div');
   details.header=header;details.selected=new Node('div');
   details.selected.attrs['data-appid']=String(app.AppId);
+  details.attrs['data-appid']=String(app.AppId);
   body.append(details);details.append(header);
   const find=(node,id)=>node.id===id?node:node.children.map(n=>find(n,id)).find(Boolean);
   const doc={createElement:tag=>new Node(tag),getElementById:id=>find(body,id),
@@ -84,4 +85,13 @@ test('repeated Library snapshots preserve button nodes so clicks and focus survi
   install.click();
   assert.equal(f.evaluate().action,'install-game');
   assert.equal(f.evaluate(),null);
+});
+
+test('Library refuses a nested DLC app id when the selected details container has no id',()=>{
+  const g={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'NotStarted'};
+  const f=run('https://steamloopback.host/routes/library/home',g);
+  delete f.details.attrs['data-appid'];
+  // Mock still exposes a nested tile, but the selected game is unverified.
+  assert.equal(f.evaluate(),null);
+  assert.equal(f.details.children.some(n=>n.id==='luatools-library-controls'),false);
 });

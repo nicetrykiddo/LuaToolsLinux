@@ -18,12 +18,14 @@
     document.querySelector('[class*="appdetails_AppDetails"]') ||
     document.querySelector('[class*="appdetails_OuterContainer"]');
   if (!details) return null;
-  const selected = details.querySelector('[data-appid]') ||
-    details.querySelector('[data-app-id]') || details.querySelector('[data-steam-app-id]');
-  const appId = parseId(location.pathname + location.hash) ||
-    Number(details.dataset?.appid || details.getAttribute('data-appid') ||
-      selected?.getAttribute('data-appid') || selected?.getAttribute('data-app-id') ||
-      selected?.getAttribute('data-steam-app-id') || 0);
+  // A nested [data-appid] may be a DLC, recommendation or another tile, not the
+  // selected game. Require an App ID attached to the details container or its URL.
+  const routeId = parseId(location.pathname + location.hash);
+  const containerId = Number(details.getAttribute('data-appid') ||
+    details.getAttribute('data-app-id') ||
+    details.getAttribute('data-steam-app-id') || 0);
+  if (routeId && containerId && routeId !== containerId) return null;
+  const appId = routeId || containerId;
   if (!Number.isSafeInteger(appId) || appId <= 0 || appId > 0xffffffff)
     return null;
   const game = games.find(g => g.AppId === appId);
