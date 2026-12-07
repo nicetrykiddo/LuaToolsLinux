@@ -100,6 +100,11 @@
                 <TextBlock Text="{Binding SetupError}" Foreground="#FCA5A5" TextWrapping="Wrap" FontSize="12" Margin="0,6"/>
                 <TextBlock Text="Ready · Selected setup completed" Foreground="#4ADE80" FontWeight="SemiBold" IsVisible="{Binding SetupReady}" Margin="0,6"/>
                 <Button Content="Open settings" Command="{Binding OpenSettingsCommand}" IsEnabled="{Binding NotBusy}" HorizontalAlignment="Left"/>
+                <Button Content="Continue without failed optional steps"
+                        Command="{Binding ContinueWithoutOptionalCommand}"
+                        IsVisible="{Binding CanContinueWithoutOptional}"
+                        IsEnabled="{Binding NotBusy}" HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center" Margin="0,8,0,0"/>
                 <!-- Let's go! -->
                 <Button
                     Margin="0,8,0,0"

@@ -119,8 +119,10 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
             refresh.ArgumentList.Add("--config-root");
             refresh.ArgumentList.Add(configDir);
             var (refreshCode, refreshError) = await RunLinuxInstallerStepAsync(refresh, ct);
-            if (refreshCode != 0 || !SlsCurrent(root))
-                return ModeInstallResult.Fail("The installed Steam client hook could not be verified: " + refreshError);
+            if (refreshCode != 0)
+                return ModeInstallResult.Fail($"Optional integration refresh failed (exit code {refreshCode}): {refreshError}");
+            if (!SlsCurrent(root))
+                return ModeInstallResult.Fail("Optional integration failed local verification after refresh. It remains unverified. Refresher output: " + refreshError);
             return ModeInstallResult.Ok();
         }
         catch (OperationCanceledException) { return ModeInstallResult.Fail(Resources.Strings.Err_Cancelled); }
