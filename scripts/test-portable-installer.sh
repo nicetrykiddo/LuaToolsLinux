@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Distro containers launch their steps as root; exercise the real unprivileged path.
+if [[ $EUID -eq 0 ]]; then
+  exec su -s /bin/bash nobody -c "cd '$PWD' && bash scripts/test-portable-installer.sh"
+fi
 root="$(mktemp -d)"
 trap 'rm -rf "$root"' EXIT
 mkdir -p "$root/payload/Assets" "$root/payload/tools/depotdownloader" "$root/home"
