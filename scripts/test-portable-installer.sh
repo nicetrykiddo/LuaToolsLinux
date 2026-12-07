@@ -33,4 +33,10 @@ test ! -e "$HOME/.local/bin/luatools-linux"
 test ! -d "$XDG_DATA_HOME/luatools-linux"
 test ! -f "$XDG_CONFIG_HOME/systemd/user/luatools-steam-session.path"
 test -f "$XDG_CONFIG_HOME/LuaToolsGui/user-settings.json"
-echo "Portable install, startup and uninstall tests passed."
+# A symlink in the archive must never be extracted, even if the top-level paths look safe.
+ln -s /etc/passwd "$root/payload/unsafe-link"
+tar -C "$root/payload" -czf "$root/bad.tar.gz" .
+if bash scripts/install-portable.sh "$root/bad.tar.gz" >/dev/null 2>&1; then
+  echo "Rejected-symlink check failed" >&2; exit 1
+fi
+echo "Portable install, startup, uninstall and archive validation tests passed."

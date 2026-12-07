@@ -55,6 +55,12 @@ while IFS= read -r entry; do
     /*|../*|*/../*|*/..) echo "Archive contains an unsafe path: $entry" >&2; exit 1 ;;
   esac
 done < <(tar -tzf "$archive")
+# A malicious archive symlink could escape the staging directory during extraction.
+while IFS= read -r metadata; do
+  case "$metadata" in
+    l*|h*) echo "Archive contains symlink/hardlink entries; refusing to install." >&2; exit 1;;
+  esac
+done < <(tar -tvzf "$archive")
 mkdir -p "$data_root" "$bin" "$(dirname "$desktop")" "$unit_dir"
 staging="$(mktemp -d "$data_root/.luatools-stage.XXXXXX")"
 trap 'rm -rf -- "$staging"' EXIT

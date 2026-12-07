@@ -45,7 +45,8 @@ internal static class PortableReleaseUpdate
                 parts[0].Length == 64 && parts[0].All(Uri.IsHexDigit))
             .Select(parts => parts[0]).FirstOrDefault();
         if (expected is null || !File.Exists(archive)) return false;
-        byte[] actual = SHA256.HashData(File.ReadAllBytes(archive));
+        using var stream = File.OpenRead(archive);
+        byte[] actual = SHA256.HashData(stream);
         return CryptographicOperations.FixedTimeEquals(actual, Convert.FromHexString(expected));
     }
 
@@ -83,19 +84,20 @@ internal static class PortableReleaseUpdate
         string namePrefix = Guid.NewGuid().ToString("N");
         string path = Path.Combine(stageDir, namePrefix + ".tar.gz");
         string digest = path + ".sha256";
+        bool verified = false;
         try
         {
             await github.DownloadAsync(assetUrl, path, progress: null, ct);
             await github.DownloadAsync(checksumUrl, digest, progress: null, ct);
             string checksum = await File.ReadAllTextAsync(digest, ct);
             if (!ChecksumMatches(checksum, filename, path)) return null;
+            verified = true;
             return path;
         }
         finally
         {
             try { File.Delete(digest); } catch (IOException) { }
-            if (!File.Exists(path)) { }
-            else if (ct.IsCancellationRequested) try { File.Delete(path); } catch (IOException) { }
+            if (!verified) try { File.Delete(path); } catch (IOException) { }
         }
     }
 
