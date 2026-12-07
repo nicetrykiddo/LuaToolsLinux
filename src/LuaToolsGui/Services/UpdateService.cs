@@ -31,10 +31,11 @@ public class UpdateService
     public event Action? UpdateReady;
 
     private string? _stagedAsset;
+    private string? _stagedPortableArchive;
     private bool _willApplyOnExit;
 
     /// <summary>True once an update is downloaded and waiting to be applied.</summary>
-    public bool HasStagedUpdate => _stagedAsset is not null;
+    public bool HasStagedUpdate => _stagedAsset is not null || _stagedPortableArchive is not null;
 
     /// <summary>
     /// Check for, download, and stage an update. Tries each repo in <see cref="AppConfig.GithubReleasesRepos"/>
@@ -43,8 +44,19 @@ public class UpdateService
     /// </summary>
     public async Task CheckAndStageAsync()
     {
+        if (PortableReleaseUpdate.IsPortableInstall(Environment.ProcessPath))
+        {
+            _stagedPortableArchive = await PortableReleaseUpdate.StageIfNewerAsync(
+                _github, Assembly.GetEntryAssembly()?.GetName().Version);
+            if (_stagedPortableArchive is not null)
+            {
+                _willApplyOnExit = true;
+                UpdateReady?.Invoke();
+            }
+            return;
+        }
         string? installed = InstalledAppImage;
-        if (installed is null) return; // not an installed AppImage build
+        if (installed is null) return; // development / package-managed build
 
         var current = Assembly.GetEntryAssembly()?.GetName().Version;
         if (current is null) return;
@@ -99,7 +111,10 @@ public class UpdateService
     public bool ShouldApplyOnExit() => _willApplyOnExit;
 
     /// <summary>Called when the desktop session exits after its services have stopped.</summary>
-    public bool TryApplyOnExit() => _willApplyOnExit && ApplyStaged();
+    public bool TryApplyOnExit() => _willApplyOnExit &&
+        (_stagedPortableArchive is { } archive
+            ? PortableReleaseUpdate.LaunchInstaller(archive)
+            : ApplyStaged());
 
     private bool ApplyStaged()
     {

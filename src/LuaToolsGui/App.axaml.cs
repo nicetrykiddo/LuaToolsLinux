@@ -115,7 +115,16 @@ public partial class App : Application
                 SteamFlipperConfig.DisableDiagnosticPopups(root);
         }
         catch { /* The Mode page still reports integration problems; startup must continue. */ }
-        try { await _host.StartAsync(); }
+        try
+        {
+            await _host.StartAsync();
+            // Only portable/AppImage installations stage updates. The package manager owns AUR builds.
+            _ = Task.Run(async () =>
+            {
+                try { await _host.Services.GetRequiredService<UpdateService>().CheckAndStageAsync(); }
+                catch (Exception ex) { Console.Error.WriteLine("Auto-update check: " + ex.Message); }
+            });
+        }
         catch (Exception ex)
         {
             _host.Services.GetRequiredService<ToastService>()

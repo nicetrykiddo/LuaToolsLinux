@@ -99,8 +99,10 @@ artifacts only. A signed version tag such as `v1.1.4` publishes to GitHub
 Releases with a SHA-256 checksum, and prerelease tags use a GitHub prerelease.
 The tarball alone does not install systemd units or desktop launchers. Use
 the rootless install script above to configure those per-user integrations,
-or install the Arch package for system integration. The GitHub release workflow does not
-publish the AUR or provide automatic updates for package-managed installs.
+or install the Arch package for system integration. The GitHub release workflow does not publish the AUR. Portable installs made through
+`install-portable.sh` automatically check signed-in-user release metadata, stage
+new archives after SHA-256 verification, and hand them to the rootless installer on
+exit. AUR builds remain owned by pacman. No in-place updates are made to Steam files.
 ARM64 remains a desktop-only experimental preview until the native helper
 and Steam integration are validated.
 
