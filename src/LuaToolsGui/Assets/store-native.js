@@ -202,6 +202,28 @@
     if (parent) parent.append(item);
     return item;
   }
+  function buttonRequestKey(action) {
+    const aliases = {
+      'confirm-source':'download-from-source',
+      'confirm-revert':'revert-fix',
+      'confirm-rename':'rename-build',
+      'confirm-delete-build':'delete-build',
+      'open-fixes':'fixes',
+    };
+    if (action.startsWith('toggle:'))
+      return requestKey('set-overlay-setting',{setting:action.slice(7)});
+    if (action.startsWith('depot-')) {
+      const [kind,idText] = action.split(':');
+      const depotId = Number(idText);
+      const depot = (game.Depots ?? []).find(item => item.DepotId === depotId);
+      if (!depot) return action;
+      const operation = kind === 'depot-enable'
+        ? (depot.LuaState === 'Disabled' ? 'enable' : 'disable')
+        : (depot.LuaState === 'Pinned' ? 'unpin' : 'pin');
+      return requestKey('edit-depot',{depotId,operation});
+    }
+    return aliases[action] ?? action;
+  }
   function markWorking(item) {
     if (item.disabled) return;
     item.disabled = true;
@@ -214,13 +236,13 @@
     const item = element('button', 'btn ' + variant, label, parent);
     item.type = 'button';
     item.dataset.action = action;
-    if (pending(action)) markWorking(item);
+    if (pending(buttonRequestKey(action))) markWorking(item);
     item.addEventListener('click', event => {
-      if (!event.isTrusted || item.disabled || pending(action)) return;
+      if (!event.isTrusted || item.disabled || pending(buttonRequestKey(action))) return;
       const handler = actionHandlers[action];
       if (!handler) return;
       handler(item);
-      if (pending(action)) markWorking(item);
+      if (pending(buttonRequestKey(action))) markWorking(item);
     });
     return item;
   }
