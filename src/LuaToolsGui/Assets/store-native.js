@@ -26,6 +26,7 @@
   const job = (settings.ManifestJobs ?? []).find(item => item.AppId === appId) ?? null;
   const history = (settings.BuildHistory ?? []).find(item => item.AppId === appId) ?? null;
   const recentDownloads = settings.RecentDownloads ?? [];
+  const desktopJobs = settings.DesktopJobs ?? [];
 
   let root = existing;
   let state = globalThis.luatoolsStoreNative;
@@ -654,6 +655,17 @@
       if (job.Pending && job.Label !== 'Cancelling') button('Cancel','cancel-manifests',actions);
       if (!job.Pending) button('Remove','remove-manifests',actions);
     } else element('p','note','No active manifest sync for this game.',content);
+    if (desktopJobs.length) {
+      const list = element('div','list',null,content);
+      element('h3','','Desktop downloads (view only)',list);
+      for (const item of desktopJobs) {
+        const percent = item.TotalBytes > 0
+          ? ' · ' + Math.round(Math.min(100, item.BytesRead / item.TotalBytes * 100)) + '%'
+          : '';
+        row(list,item.Title + ' · ' + item.Kind,item.Status + percent);
+        if (item.Message) element('p','note',item.Message,list);
+      }
+    }
     if (add && !staleAddFailure) {
       row(content,'Store import',add.Phase + (add.Progress !== null && add.Progress !== undefined
         ? ' (' + Math.round(add.Progress) + '%)' : ''));
@@ -724,7 +736,7 @@
        state.message === 'Checking sources…') && !pending('install-game') &&
       !pending('lookup-sources') && !pending('download-from-source'))
     state.message = '';
-  const snapshot = JSON.stringify({game,add,job,history,recentDownloads,settings:{
+  const snapshot = JSON.stringify({game,add,job,history,recentDownloads,desktopJobs,settings:{
     HasSavedSession:settings.HasSavedSession,SignInPending:settings.SignInPending,
     AutoUpdateApps:settings.AutoUpdateApps,DnsMode:settings.DnsMode,
     FastFetch:settings.FastFetch,DonateKeys:settings.DonateKeys

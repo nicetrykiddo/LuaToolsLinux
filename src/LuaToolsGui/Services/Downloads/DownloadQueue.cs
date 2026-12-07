@@ -42,11 +42,14 @@ public class DownloadQueue : IHostedService
 
     private readonly CancellationTokenSource _shutdown = new();
     private Task? _pump;
+    private long _lastSnapshotAtMs;
 
     public DownloadQueue(CacheService cache, ILogger<DownloadQueue> log)
     {
         _cache = cache;
         _log = log;
+        Items.CollectionChanged += (_, _) => PublishSnapshot(force: true);
+        StateChanged += () => PublishSnapshot(force: true);
     }
 
 
@@ -69,6 +72,7 @@ public class DownloadQueue : IHostedService
         foreach (var r in _cache.GetDownloadHistory().OrderByDescending(r => r.CompletedAtMs))
             History.Add(new DownloadHistoryEntry(r));
 
+        PublishSnapshot(force: true);
         _pump = Task.Run(() => PumpAsync(_shutdown.Token), CancellationToken.None);
         return Task.CompletedTask;
     }
@@ -108,6 +112,7 @@ public class DownloadQueue : IHostedService
             try { await _pump.WaitAsync(TimeSpan.FromSeconds(3), ct).ConfigureAwait(false); }
             catch { /* pump is parked on _kick; shutdown proceeds regardless */ }
         }
+        DesktopQueueSnapshot.Delete();
     }
 
     // ── Public API ───────────────────────────────────────────────────
@@ -264,6 +269,26 @@ public class DownloadQueue : IHostedService
     private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(DownloadItem.Status)) StateChanged?.Invoke();
+        else if (e.PropertyName is nameof(DownloadItem.BytesRead) or nameof(DownloadItem.TotalBytes) or
+            nameof(DownloadItem.Message))
+            PublishSnapshot();
+    }
+
+    private void PublishSnapshot(bool force = false)
+    {
+        if (_shutdown.IsCancellationRequested) return;
+        long now = Environment.TickCount64;
+        if (!force && now - _lastSnapshotAtMs < 300) return;
+        _lastSnapshotAtMs = now;
+        try
+        {
+            DesktopQueueSnapshot.Write(Items.Where(item => item.Status != DownloadStatus.Completed)
+                .Select(item => new DesktopQueueSnapshot.Row(item.AppId, item.Title,
+                    item.Job.Kind.ToString(), item.Status.ToString(), item.BytesRead,
+                    item.TotalBytes, item.Message)));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { _log.LogDebug(ex, "Could not update desktop queue snapshot for Steam overlay"); }
     }
 
     // ── Scheduler ────────────────────────────────────────────────────

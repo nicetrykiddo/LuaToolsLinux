@@ -534,3 +534,17 @@ test('Steam Store redraw does not destroy a button between pointerdown and click
   button.click();
   assert.equal(f.evaluate().action,'install-game');
 });
+
+test('Steam overlay displays desktop downloads without claiming control',()=>{
+  const f=fixture('https://store.steampowered.com/app/105600/Terraria/');
+  f.evaluate([],[],[],{DesktopJobs:[{AppId:105600,Title:'Terraria depot',Kind:'Depot',
+    Status:'Downloading',BytesRead:512,TotalBytes:1024,Message:'Receiving chunks'}]});
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'More LuaTools options').click();
+  children(root.shadow).find(node=>node.attrs.role==='tab' &&
+    node.textContent==='Downloads').click();
+  assert.ok(children(root.shadow).some(node=>node.textContent.includes('Desktop downloads')));
+  assert.ok(children(root.shadow).some(node=>node.textContent.includes('Downloading · 50%')));
+  assert.ok(children(root.shadow).some(node=>node.textContent==='Receiving chunks'));
+  assert.equal(findButton(root.shadow,'Cancel desktop job'),undefined);
+});

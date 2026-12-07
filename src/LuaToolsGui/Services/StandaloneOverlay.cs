@@ -221,6 +221,7 @@ internal static class StandaloneOverlay
                                 ManifestJobs = manifestJobs.Snapshot(),
                                 StoreAdds = storeAdds.Snapshot(),
                                 BuildHistory = buildHistory.Snapshot(),
+                                DesktopJobs = DesktopQueueSnapshot.Read(),
                                 RecentDownloads = new CacheService().GetDownloadHistory()
                                     .Where(record => record.Status == "Completed")
                                     .OrderByDescending(record => record.CompletedAtMs)
