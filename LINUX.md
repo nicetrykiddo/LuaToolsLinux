@@ -48,7 +48,12 @@ The Plugin page installs the store overlay into the user's Linux config director
 
 ## Standalone Steam overlay setup
 
-The packaged overlay starts when native Steam starts, after the session watcher has been activated. Initial browser setup is still required. Restart Steam after the first install, then open a **game Store page** and find the inline LuaTools section above the purchase area. There is no bottom-right popup. For manual troubleshooting, `luatools-linux --setup-overlay` and `luatools-linux --doctor` are available. The current integration does not modify Library or Shift+Tab pages. The Store controls and desktop app share settings, Steam files, and saved Lua builds. They still have separate in-flight download queues.
+The packaged overlay starts when native Steam starts, after the session watcher has been activated. Initial browser setup is still required. Restart Steam after the first install, then open a **game Store page** and find the inline LuaTools section above the purchase area. There is no bottom-right popup. For manual troubleshooting, `luatools-linux --setup-overlay` and `luatools-linux --doctor` are available. The feature branch also offers a minimal Library selected-game panel in recognized
+Steam loopback Library detail views, with Install, Manage, Fixes, Downloads and
+Workshop actions. It does not touch Steam's native Library controls, the
+SharedJSContext target or the Shift+Tab in-game overlay. The panel is shown
+only if the current details view exposes a validated selected Steam App ID.
+Its placement and app ID detection require a live Steam client validation. The Store controls and desktop app share settings, Steam files, and saved Lua builds. They still have separate in-flight download queues.
 
 ## Overlay and desktop coverage
 

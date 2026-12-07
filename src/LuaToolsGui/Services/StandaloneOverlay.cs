@@ -11,6 +11,8 @@ namespace LuaToolsGui.Services;
 internal static class StandaloneOverlay
 {
     private const string StoreOrigin = "https://store.steampowered.com";
+    private const string LibraryOrigin = "https://steamloopback.host";
+    private const string LibraryRoutePrefix = LibraryOrigin + "/routes/library/";
     private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false })
         { Timeout = TimeSpan.FromSeconds(2) };
 
@@ -154,6 +156,9 @@ internal static class StandaloneOverlay
             return;
         }
         string script = await File.ReadAllTextAsync(scriptPath);
+        string libraryPath = Path.Combine(AppContext.BaseDirectory, "Assets", "library-native.js");
+        string? libraryScript = File.Exists(libraryPath)
+            ? await File.ReadAllTextAsync(libraryPath) : null;
         var settings = new SettingsService();
         AppHttp.ModeProvider = () => settings.DnsMode;
         var steam = new SteamService(settings, new LinuxPlatformService());
@@ -237,9 +242,19 @@ internal static class StandaloneOverlay
                             StringComparison.Ordinal)
                             .Replace("__LUATOOLS_GAMES_JSON__", JsonSerializer.Serialize(games),
                                 StringComparison.Ordinal);
+                        string? libraryExpression = libraryScript?.Replace("__LUATOOLS_GAMES_JSON__",
+                            JsonSerializer.Serialize(games), StringComparison.Ordinal);
                         foreach (var tab in tabs.RootElement.EnumerateArray())
                         {
-                            if (!tab.TryGetProperty("url", out var url) || !url.GetString().StartsWithStoreOrigin() ||
+                            if (!tab.TryGetProperty("url", out var url)) continue;
+                            bool storePage = url.GetString().StartsWithStoreOrigin();
+                            bool libraryPage = libraryExpression is not null &&
+                                IsLibraryRoute(url.GetString()) &&
+                                (!tab.TryGetProperty("title", out var title) ||
+                                 !string.Equals(title.GetString(), "SharedJSContext", StringComparison.Ordinal)) &&
+                                (!tab.TryGetProperty("type", out var type) ||
+                                 type.GetString() == "page");
+                            if ((!storePage && !libraryPage) ||
                                 !tab.TryGetProperty("webSocketDebuggerUrl", out var socket) ||
                                 !TryGetLocalSocket(socket.GetString(), port.Value, out var uri) || uri is null)
                                 continue;
@@ -251,7 +266,12 @@ internal static class StandaloneOverlay
                             }
 
                             OverlayRequest? action;
-                            try { action = await connection.UpdateAsync(uri, expression, stop.Token); }
+                            try
+                            {
+                                action = await connection.UpdateAsync(uri,
+                                    libraryPage ? libraryExpression! : expression,
+                                    libraryPage ? LibraryOrigin : StoreOrigin, stop.Token);
+                            }
                             catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
                             catch (Exception ex)
                             {
@@ -800,7 +820,8 @@ internal static class StandaloneOverlay
             }
         }
 
-        internal async Task<OverlayRequest?> UpdateAsync(Uri uri, string expression, CancellationToken ct)
+        internal async Task<OverlayRequest?> UpdateAsync(Uri uri, string expression,
+            string expectedOrigin, CancellationToken ct)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(2));
@@ -811,7 +832,8 @@ internal static class StandaloneOverlay
             var frame = tree.GetProperty("frameTree").GetProperty("frame");
             string? id = frame.GetProperty("id").GetString();
             string? page = frame.GetProperty("url").GetString();
-            if (id is null || !page.StartsWithStoreOrigin())
+            if (id is null || !(expectedOrigin == LibraryOrigin
+                ? IsLibraryRoute(page) : page.StartsWithStoreOrigin()))
             {
                 ResetContext();
                 return null;
@@ -825,7 +847,7 @@ internal static class StandaloneOverlay
                 _frameId = id;
             }
             var evaluated = await EvaluateAsync(
-                $"location.origin === '{StoreOrigin}' ? ({expression}) : null",
+                $"location.origin === '{expectedOrigin}' ? ({expression}) : null",
                 timeout.Token);
             if (evaluated is null) return null;
             var response = evaluated.Value;
@@ -949,7 +971,9 @@ internal static class StandaloneOverlay
             timeout.CancelAfter(TimeSpan.FromSeconds(2));
             await EvaluateAsync(
                 $"if (location.origin === '{StoreOrigin}') " +
-                $"globalThis.luatoolsShowStatus?.({JsonSerializer.Serialize(status)})",
+                $"globalThis.luatoolsShowStatus?.({JsonSerializer.Serialize(status)}); " +
+                $"else if (location.origin === '{LibraryOrigin}') " +
+                $"globalThis.luatoolsLibraryStatus = {JsonSerializer.Serialize(status)};",
                 timeout.Token);
         }
 
@@ -966,6 +990,9 @@ internal static class StandaloneOverlay
 
         public void Dispose() => _socket.Dispose();
     }
+
+    internal static bool IsLibraryRoute(string? url) =>
+        url?.StartsWith(LibraryRoutePrefix, StringComparison.OrdinalIgnoreCase) == true;
 
     private static bool StartsWithStoreOrigin(this string? url) =>
         url?.StartsWith(StoreOrigin + "/", StringComparison.OrdinalIgnoreCase) == true;

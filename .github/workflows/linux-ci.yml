@@ -18,8 +18,8 @@ jobs:
       - run: dotnet run --project tests/LuaToolsLinux.Tests --configuration Release
       - name: Test full port
         run: dotnet test tests/LuaToolsGui.Tests/LuaToolsGui.Tests.csproj --configuration Release
-      - name: Test native Steam Store controls
-        run: node --test tests/steam-store-native.test.cjs
+      - name: Test native Steam Store and Library controls
+        run: node --test tests/steam-store-native.test.cjs tests/steam-library-native.test.cjs
       - name: Build native depot helper
         run: bash scripts/build-linux-depot-helper.sh
       - name: Package full port with helper

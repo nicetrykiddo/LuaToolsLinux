@@ -38,7 +38,7 @@ jobs:
             pacman -Sy --noconfirm nodejs bash
           fi
       - name: Test Steam Store controls
-        run: node --test tests/steam-store-native.test.cjs
+        run: node --test tests/steam-store-native.test.cjs tests/steam-library-native.test.cjs
       - name: Exercise rootless portable install and uninstall
         shell: bash
         run: bash scripts/test-portable-installer.sh
