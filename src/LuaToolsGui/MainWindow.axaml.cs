@@ -215,7 +215,9 @@ public partial class MainWindow : Window
                     break;
                 case "saves":
                     NavigateToSettings();
-                    await new SaveBackupDialog().ShowDialog(this);
+                    string? name = _services.GetRequiredService<SteamLibraryService>()
+                        .EnumerateTracked().FirstOrDefault(item => item.AppId == appId.Value)?.Name;
+                    await new SaveBackupDialog(name).ShowDialog(this);
                     break;
                 case "mode":
                     NavigateToMode();

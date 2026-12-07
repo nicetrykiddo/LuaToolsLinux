@@ -13,9 +13,11 @@ public partial class SaveBackupDialog : Window
     private string? _previewTitle;
     private CancellationTokenSource? _previewStop;
 
-    public SaveBackupDialog()
+    public SaveBackupDialog(string? suggestedGameTitle = null)
     {
         InitializeComponent();
+        if (!string.IsNullOrWhiteSpace(suggestedGameTitle))
+            GameTitle.Text = suggestedGameTitle;
         Classes.Set("motionOn", DesktopMotion.Enabled);
         Opened += async (_, _) => await DetectAsync();
         Closing += (_, e) => { if (_busy) e.Cancel = true; };

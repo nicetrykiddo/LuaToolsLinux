@@ -113,6 +113,7 @@
   command('Manage','desktop-builds');
   command('Fixes','fixes');
   command('Downloads','desktop-downloads');
+  command('Back up saves','desktop-saves');
   command('Workshop','workshop');
   const status = document.createElement('div');
   status.className = 'status';
