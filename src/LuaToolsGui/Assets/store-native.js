@@ -28,6 +28,7 @@
   const catalog = (settings.FixCatalog ?? []).find(item => item.AppId === appId) ?? null;
   const recentDownloads = settings.RecentDownloads ?? [];
   const desktopJobs = settings.DesktopJobs ?? [];
+  const desktopQueueActive = settings.DesktopQueueActive === true;
 
   let root = existing;
   let state = globalThis.luatoolsStoreNative;
@@ -147,7 +148,7 @@
     'remove-manifests','set-overlay-setting','cancel-import-download',
     'open-downloads','library','workshop','play','fixes','desktop-builds','desktop-downloads',
     'desktop-add','desktop-mode','desktop-plugin','desktop-settings','desktop-saves',
-    'desktop-launch-options']);
+    'desktop-launch-options','desktop-queue-control']);
   const longActions = new Set(['install-game','lookup-sources','lookup-fixes','download-from-source',
     'generate-dlc','fetch-manifests','load-build-history','sign-in']);
   const signature = action => {
@@ -168,6 +169,7 @@
     if (action === 'edit-depot') return action + ':' + extra.depotId + ':' + extra.operation;
     if (action === 'set-overlay-setting') return action + ':' + extra.setting;
     if (action === 'switch-build') return action + ':' + extra.buildHash;
+    if (action === 'desktop-queue-control') return action + ':' + extra.itemId + ':' + extra.operation;
     return action;
   };
   const pending = action => Boolean(state.pendingActions[action]);
@@ -690,6 +692,23 @@
           : '';
         row(list,item.Title + ' · ' + item.Kind,item.Status + percent);
         if (item.Message) element('p','note',item.Message,list);
+        if (desktopQueueActive && /^[0-9a-f]{32}$/i.test(item.Id ?? '')) {
+          const controls = element('div','buttons',null,list);
+          const command = (caption,operation) => {
+            const action = 'desktop-' + operation + ':' + item.Id;
+            button(caption,action,controls,'subtle');
+            actionHandlers[action] = () => enqueue('desktop-queue-control',
+              {itemId:item.Id,operation});
+          };
+          if (item.Kind === 'Depot' && ['Downloading','Verifying'].includes(item.Status))
+            command('Pause','pause');
+          if (item.Status === 'Paused') command('Resume','resume');
+          if (['Queued','Downloading','Installing','Paused','Verifying',
+            'AwaitingConfirmation'].includes(item.Status)) command('Cancel','cancel');
+          if (['Failed','Cancelled'].includes(item.Status)) command('Retry','retry');
+          if (['Completed','Failed','Cancelled'].includes(item.Status))
+            command('Remove','remove');
+        }
       }
     }
     if (add && !staleAddFailure && !pending('install-game')) {
@@ -762,7 +781,7 @@
        state.message === 'Checking sources…') && !pending('install-game') &&
       !pending('lookup-sources') && !pending('download-from-source'))
     state.message = '';
-  const snapshot = JSON.stringify({game,add,job,history,catalog,recentDownloads,desktopJobs,settings:{
+  const snapshot = JSON.stringify({game,add,job,history,catalog,recentDownloads,desktopJobs,desktopQueueActive,settings:{
     HasSavedSession:settings.HasSavedSession,SignInPending:settings.SignInPending,
     AutoUpdateApps:settings.AutoUpdateApps,DnsMode:settings.DnsMode,
     FastFetch:settings.FastFetch,DonateKeys:settings.DonateKeys

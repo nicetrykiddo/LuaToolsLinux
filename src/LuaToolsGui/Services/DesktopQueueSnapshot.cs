@@ -6,7 +6,7 @@ namespace LuaToolsGui.Services;
 internal static class DesktopQueueSnapshot
 {
     internal sealed record Row(long AppId, string Title, string Kind, string Status,
-        long BytesRead, long? TotalBytes, string? Message);
+        long BytesRead, long? TotalBytes, string? Message, string? Id = null);
     private sealed record Payload(long WrittenAtMs, Row[] Rows);
     internal static string DefaultPath => Path.Combine(AppPaths.DataDir, "desktop-queue.json");
 
@@ -47,6 +47,23 @@ internal static class DesktopQueueSnapshot
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
             JsonException or NotSupportedException or ArgumentException) { return []; }
+    }
+
+    internal static bool IsAlive(string? path = null, long? nowMs = null)
+    {
+        try
+        {
+            path ??= DefaultPath;
+            var file = new FileInfo(path);
+            if (!file.Exists || file.Length > 131_072) return false;
+            using var stream = File.OpenRead(path);
+            var value = JsonSerializer.Deserialize<Payload>(stream);
+            if (value is null) return false;
+            long age = (nowMs ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) - value.WrittenAtMs;
+            return age is >= -5000 and <= 15000;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+            JsonException or NotSupportedException or ArgumentException) { return false; }
     }
 
     internal static void Delete(string? path = null)

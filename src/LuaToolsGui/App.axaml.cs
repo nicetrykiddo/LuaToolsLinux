@@ -58,6 +58,7 @@ public partial class App : Application
                 services.AddSingleton<Services.Downloads.DownloadQueue>();
                 services.AddHostedService(sp => sp.GetRequiredService<Services.Downloads.DownloadQueue>());
                 services.AddSingleton<Services.Downloads.ManifestJobFactory>();
+                services.AddHostedService<DesktopQueueCommandService>();
                 services.AddSingleton<PluginAddService>();
                 services.AddSingleton<HttpServerService>();
                 services.AddHostedService(sp => sp.GetRequiredService<HttpServerService>());

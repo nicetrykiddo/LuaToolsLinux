@@ -306,7 +306,7 @@ public class DownloadQueue : IHostedService
             DesktopQueueSnapshot.Write(Items.Where(item => item.Status != DownloadStatus.Completed)
                 .Select(item => new DesktopQueueSnapshot.Row(item.AppId, item.Title,
                     item.Job.Kind.ToString(), item.Status.ToString(), item.BytesRead,
-                    item.TotalBytes, item.Message)));
+                    item.TotalBytes, item.Message, item.Id)));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         { _log.LogDebug(ex, "Could not update desktop queue snapshot for Steam overlay"); }

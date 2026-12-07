@@ -224,6 +224,7 @@ internal static class StandaloneOverlay
                                 FixCatalog = fixCatalog.Snapshot(),
                                 BuildHistory = buildHistory.Snapshot(),
                                 DesktopJobs = DesktopQueueSnapshot.Read(),
+                                DesktopQueueActive = DesktopQueueSnapshot.IsAlive(),
                                 RecentDownloads = new CacheService().GetDownloadHistory()
                                     .Where(record => record.Status == "Completed")
                                     .OrderByDescending(record => record.CompletedAtMs)
@@ -298,6 +299,17 @@ internal static class StandaloneOverlay
                             if (action is { Action: "load-build-history" } historyRequest)
                             {
                                 buildHistory.Load(historyRequest.AppId);
+                                continue;
+                            }
+                            if (action is { Action: "desktop-queue-control", ItemId: { } queueItem,
+                                Operation: { } queueOperation })
+                            {
+                                bool sent = DesktopQueueSnapshot.IsAlive() &&
+                                    DesktopQueueBridge.Send(new DesktopQueueBridge.Command(
+                                        queueOperation, queueItem));
+                                await connection.ShowStatusAsync(sent
+                                    ? "Sent to desktop download manager."
+                                    : "Desktop downloads are not available. Open the desktop app.", stop.Token);
                                 continue;
                             }
                             if (action is { Action: "lookup-sources" } lookup)
@@ -677,7 +689,7 @@ internal static class StandaloneOverlay
         catch (UnauthorizedAccessException) { return false; }
     }
 
-    private sealed record OverlayRequest(string Action, long AppId = 0, string? ImportPath = null, string? FixId = null, string? BuildHash = null, string? Setting = null, string? SettingValue = null, string? SourceName = null, string? Label = null, long DepotId = 0);
+    private sealed record OverlayRequest(string Action, long AppId = 0, string? ImportPath = null, string? FixId = null, string? BuildHash = null, string? Setting = null, string? SettingValue = null, string? SourceName = null, string? Label = null, long DepotId = 0, string? ItemId = null, string? Operation = null);
 
     internal static bool TryGetGameActionUri(string action, long id, IReadOnlyList<GameState> games, out string? uri)
     {
@@ -803,6 +815,16 @@ internal static class StandaloneOverlay
                 }
                 return null;
             }
+            if (action.GetString() == "desktop-queue-control" &&
+                value.TryGetProperty("itemId", out var queueItem) &&
+                queueItem.ValueKind == JsonValueKind.String &&
+                queueItem.GetString() is { Length: 32 } item &&
+                item.All(Uri.IsHexDigit) &&
+                value.TryGetProperty("operation", out var queueOperation) &&
+                queueOperation.ValueKind == JsonValueKind.String &&
+                queueOperation.GetString() is "cancel" or "pause" or "resume" or "retry" or "remove")
+                return new OverlayRequest("desktop-queue-control",
+                    ItemId: item, Operation: queueOperation.GetString());
             if (action.GetString() == "set-overlay-setting" &&
                 value.TryGetProperty("setting", out var setting) && setting.ValueKind == JsonValueKind.String &&
                 value.TryGetProperty("value", out var settingValue) && settingValue.ValueKind == JsonValueKind.String)
