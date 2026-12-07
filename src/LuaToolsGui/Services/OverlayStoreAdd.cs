@@ -239,8 +239,11 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                     "Lua registered. Restart Steam through SLSsteam, then retry Install with LuaTools.", sources, SteamInstallAttempt: true));
                 return;
             }
+            Volatile.Write(ref entry.Current, new View(appId, "registering",
+                "Waiting for SLSsteam to load the game registration…", sources,
+                SteamInstallAttempt: true));
             SlsSteamPipe.Send("reloadlua");
-            if (reloadAt is { } position)
+            if (registration.ConfigChanged && reloadAt is { } position)
                 await SlsConfigReloadProbe.WaitAsync(position, ct);
             else
                 await Task.Delay(500, ct);
