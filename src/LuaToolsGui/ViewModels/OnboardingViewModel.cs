@@ -6,7 +6,7 @@ using LuaToolsGui.Services;
 namespace LuaToolsGui.ViewModels;
 
 /// <summary>
-/// First-run setup stays open until the user's selected operations succeed.
+/// First-run setup distinguishes required checks from optional operations.
 /// The checks report local configuration, not Steam account or game-install readiness.
 /// </summary>
 public partial class OnboardingViewModel : ObservableObject
@@ -61,6 +61,7 @@ public partial class OnboardingViewModel : ObservableObject
     [ObservableProperty] private string _setupError = "";
     [ObservableProperty] private string _finishLabel = "Set up LuaTools";
     [ObservableProperty] private bool _setupReady;
+    [ObservableProperty] private bool _canContinueWithoutOptional;
     private bool _recommendedDone;
     private bool _pluginDone;
     private bool _restartPending;
@@ -77,6 +78,7 @@ public partial class OnboardingViewModel : ObservableObject
             _pluginDone = false;
         }
         SetupReady = false;
+        CanContinueWithoutOptional = false;
         SetupError = "";
         SetupMessage = "Review the local dependency checks and choose your setup options.";
         FinishLabel = "Set up LuaTools";
@@ -138,6 +140,25 @@ public partial class OnboardingViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void ContinueWithoutOptional()
+    {
+        if (IsBusy || IsSigningIn || !CanContinueWithoutOptional) return;
+        try
+        {
+            _cache.OnboardingComplete = true;
+            CanContinueWithoutOptional = false;
+            IsOpen = false;
+            _toast.ShowAction(Resources.Strings.Onboarding_Title,
+                "Desktop setup completed. Failed optional steps remain unavailable.",
+                "Review setup", () => OpenSetup(review: true), error: true);
+        }
+        catch (Exception ex)
+        {
+            SetupError = "Could not save setup status: " + ex.Message;
+        }
+    }
+
+    [RelayCommand]
     private async Task Finish()
     {
         if (IsBusy || IsSigningIn) return;
@@ -147,10 +168,12 @@ public partial class OnboardingViewModel : ObservableObject
             return;
         }
         IsBusy = true;
+        CanContinueWithoutOptional = false;
         SetupError = "";
         SetupMessage = "Checking requirements…";
         FinishLabel = "Setting up…";
         var errors = new List<string>();
+        var optionalErrors = new List<string>();
         try
         {
             RefreshChecks();
@@ -161,7 +184,10 @@ public partial class OnboardingViewModel : ObservableObject
             if (installPlugin && OperatingSystem.IsLinux() &&
                 (!OverlayAutoStart.IsPackaged || !File.Exists("/usr/lib/systemd/user/luatools-steam-session.path") ||
                  !File.Exists("/usr/lib/systemd/user/luatools-steam-session.service")))
-                throw new InvalidOperationException("Steam-session startup files are missing. Install the current LuaTools package, reopen setup, or deselect Store integration.");
+            {
+                optionalErrors.Add("Store integration: Steam-session startup files are missing. Install the current LuaTools package.");
+                installPlugin = false;
+            }
 
             if ((applyRecommended || installPlugin) && SteamService.IsSteamRunning())
             {
@@ -183,9 +209,9 @@ public partial class OnboardingViewModel : ObservableObject
                     var result = await _unlocker.InstallAsync(OperatingSystem.IsLinux()
                         ? UnlockerMode.SlsSteam : UnlockerMode.Bst);
                     _recommendedDone = result.Success;
-                    if (!result.Success) errors.Add("Selected settings: " + (result.Error ?? "Setup failed."));
+                    if (!result.Success) optionalErrors.Add("Optional Steam integration: " + (result.Error ?? "Setup failed."));
                 }
-                catch (Exception ex) { errors.Add("Selected settings: " + ex.Message); }
+                catch (Exception ex) { optionalErrors.Add("Optional Steam integration: " + ex.Message); }
             }
 
             if (installPlugin)
@@ -196,9 +222,9 @@ public partial class OnboardingViewModel : ObservableObject
                     var (ok, error) = await _installer.InstallAsync(null);
                     _pluginDone = ok && (!OperatingSystem.IsLinux() ||
                         await Task.Run(OverlayAutoStart.IsWatchActive));
-                    if (!_pluginDone) errors.Add("Store integration: " + (error ?? "Steam-session watcher is not active."));
+                    if (!_pluginDone) optionalErrors.Add("Store integration: " + (error ?? "Steam-session watcher is not active."));
                 }
-                catch (Exception ex) { errors.Add("Store integration: " + ex.Message); }
+                catch (Exception ex) { optionalErrors.Add("Store integration: " + ex.Message); }
             }
         }
         catch (Exception ex) { errors.Add(ex.Message); }
@@ -216,7 +242,7 @@ public partial class OnboardingViewModel : ObservableObject
                 catch (Exception ex) { errors.Add("Steam restart: " + ex.Message); }
             }
             RefreshChecks();
-            if (errors.Count == 0)
+            if (errors.Count == 0 && optionalErrors.Count == 0)
             {
                 try
                 {
@@ -227,11 +253,14 @@ public partial class OnboardingViewModel : ObservableObject
                 }
                 catch (Exception ex) { errors.Add("Could not save setup status: " + ex.Message); }
             }
-            if (errors.Count != 0)
+            if (errors.Count != 0 || optionalErrors.Count != 0)
             {
                 SetupReady = false;
-                SetupError = string.Join(Environment.NewLine, errors);
-                SetupMessage = "Setup needs attention. Fix the issue and retry; completed steps are preserved.";
+                CanContinueWithoutOptional = errors.Count == 0 && optionalErrors.Count != 0;
+                SetupError = string.Join(Environment.NewLine, errors.Concat(optionalErrors));
+                SetupMessage = CanContinueWithoutOptional
+                    ? "Optional setup failed. Retry, or continue without the failed steps. Verification is unchanged."
+                    : "Setup needs attention. Fix the issue and retry; completed steps are preserved.";
                 FinishLabel = "Retry setup";
             }
             IsBusy = false;
