@@ -7,25 +7,34 @@ using LuaToolsGui.Services.GameData;
 
 namespace LuaToolsGui.Views;
 
-public sealed class AchievementEditorRow(AchievementInfo info, bool canEdit) : ObservableObject
+public sealed class AchievementEditorRow : ObservableObject
 {
-    private bool _unlocked = info.Unlocked;
-    public AchievementInfo Info { get; } = info;
-    public string Title => info.Name;
-    public string ApiName => info.ApiName;
-    public string Detail => info.Description + (info.Protected ? " · Protected" : "");
-    public bool CanEdit => canEdit && !info.Protected;
+    private bool _unlocked;
+    public AchievementInfo Info { get; }
+    public string Title => Info.Name;
+    public string ApiName => Info.ApiName;
+    public string Detail => Info.Description + (Info.Protected ? " · Protected" : "");
+    public bool CanEdit { get; }
+    public AchievementEditorRow(AchievementInfo info, bool editable)
+    {
+        Info = info; _unlocked = info.Unlocked; CanEdit = editable && !info.Protected;
+    }
     public bool Unlocked { get => _unlocked; set => SetProperty(ref _unlocked, value); }
 }
 
-public sealed class StatEditorRow(StatInfo info, bool canEdit) : ObservableObject
+public sealed class StatEditorRow : ObservableObject
 {
-    private string _valueText = info.Value.ToString(info.IsFloat ? "R" : "0", CultureInfo.InvariantCulture);
-    public StatInfo Info { get; } = info;
-    public string Title => string.IsNullOrWhiteSpace(info.Name) ? info.ApiName : info.Name;
-    public string Detail => info.ApiName +
-        (info.Protected ? " · Protected" : info.IncrementOnly ? " · Increase only" : "");
-    public bool CanEdit => canEdit && !info.Protected;
+    private string _valueText;
+    public StatInfo Info { get; }
+    public string Title => string.IsNullOrWhiteSpace(Info.Name) ? Info.ApiName : Info.Name;
+    public string Detail => Info.ApiName +
+        (Info.Protected ? " · Protected" : Info.IncrementOnly ? " · Increase only" : "");
+    public bool CanEdit { get; }
+    public StatEditorRow(StatInfo info, bool editable)
+    {
+        Info = info; CanEdit = editable && !info.Protected;
+        _valueText = info.Value.ToString(info.IsFloat ? "R" : "0", CultureInfo.InvariantCulture);
+    }
     public string ValueText { get => _valueText; set => SetProperty(ref _valueText, value); }
 }
 
@@ -61,16 +70,21 @@ public partial class GameToolsDialog : Window
         try
         {
             var snapshot = _stats.Load(_appId);
+            bool accountReady = snapshot.AccountId is not null;
+            SavePlaytime.IsEnabled = editable && accountReady;
+            PlaytimeMinutes.IsEnabled = editable && accountReady;
             foreach (var row in snapshot.Achievements)
                 _achievementRows.Add(new AchievementEditorRow(row, editable));
             foreach (var row in snapshot.Stats)
                 _statRows.Add(new StatEditorRow(row, editable));
             PlaytimeMinutes.Text = _playtime.GetMinutes(_appId)?.ToString(CultureInfo.InvariantCulture) ?? "";
-            SaveStats.IsEnabled = editable && snapshot.HasSchema;
+            SaveStats.IsEnabled = editable && snapshot.HasSchema && accountReady;
             ApplySearch();
-            Status.Text = snapshot.HasSchema
-                ? _achievementRows.Count + " achievements, " + _statRows.Count + " stats"
-                : "Steam has no cached stats schema for this game.";
+            Status.Text = !accountReady
+                ? "No signed-in Steam account could be identified. No files will be changed."
+                : snapshot.HasSchema
+                    ? _achievementRows.Count + " achievements, " + _statRows.Count + " stats"
+                    : "Steam has no cached stats schema for this game.";
         }
         catch (Exception ex)
         {
