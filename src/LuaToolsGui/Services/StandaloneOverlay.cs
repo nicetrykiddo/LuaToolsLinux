@@ -580,6 +580,8 @@ internal static class StandaloneOverlay
             }
         }
         if (!ports.Contains(8080)) ports.Add(8080);
+        // Steam Deck's CEF debugging option commonly exposes port 8081.
+        if (!ports.Contains(8081)) ports.Add(8081);
         foreach (int port in ports)
         {
             try

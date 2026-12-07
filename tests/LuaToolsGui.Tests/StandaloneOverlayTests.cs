@@ -307,6 +307,16 @@ public sealed class StandaloneOverlayTests
     }
 
     [Fact]
+    public void SteamLibraryTargetSelectionUsesStrictValveRoutes()
+    {
+        Assert.True(StandaloneOverlay.IsLibraryRoute("https://steamloopback.host/routes/"));
+        Assert.True(StandaloneOverlay.IsLibraryRoute("https://steamloopback.host/routes/library/home"));
+        Assert.False(StandaloneOverlay.IsLibraryRoute("https://evil.example/routes/library/home"));
+        Assert.False(StandaloneOverlay.IsLibraryRoute("https://steamloopback.host/routes/settings"));
+        Assert.False(StandaloneOverlay.IsLibraryRoute("https://steamloopback.host.evil.com/routes/"));
+    }
+
+    [Fact]
     public void ShowsImportedLuaEvenBeforeSteamHasAnInstall()
     {
         string root = Path.Combine(Path.GetTempPath(), "luatools-overlay-" + Guid.NewGuid().ToString("N"));
