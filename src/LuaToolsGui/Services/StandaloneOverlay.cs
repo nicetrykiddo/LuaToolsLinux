@@ -365,7 +365,7 @@ internal static class StandaloneOverlay
                                     FixTitle: listed.Title[..Math.Min(200, listed.Title.Length)],
                                     FileName: filename[..Math.Min(200, filename.Length)]));
                                 await connection.ShowStatusAsync(queued
-                                    ? "Fix queued in the desktop download manager."
+                                    ? "Fix request sent to desktop. Check Downloads for its status."
                                     : "Could not queue fix download.", stop.Token);
                                 continue;
                             }
