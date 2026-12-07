@@ -12,28 +12,35 @@
     const parsed = Number(match[1]);
     return parsed > 0 && parsed <= 0xffffffff ? parsed : null;
   };
+  const removeStalePanel = () =>
+    document.getElementById('luatools-library-controls')?.remove();
   // Library UI URLs sometimes remain on /home while React changes the selected app.
   // Require a visible details panel, never guess from unrelated Library list items.
   const details = document.querySelector('[class*="appdetails_Container"]') ||
     document.querySelector('[class*="appdetails_AppDetails"]') ||
     document.querySelector('[class*="appdetails_OuterContainer"]');
-  if (!details) return null;
+  if (!details) { removeStalePanel(); return null; }
   // A nested [data-appid] may be a DLC, recommendation or another tile, not the
   // selected game. Require an App ID attached to the details container or its URL.
   const routeId = parseId(location.pathname + location.hash);
   const containerId = Number(details.getAttribute('data-appid') ||
     details.getAttribute('data-app-id') ||
     details.getAttribute('data-steam-app-id') || 0);
-  if (routeId && containerId && routeId !== containerId) return null;
-  const appId = routeId || containerId;
-  if (!Number.isSafeInteger(appId) || appId <= 0 || appId > 0xffffffff)
+  if (routeId && containerId && routeId !== containerId) {
+    removeStalePanel();
     return null;
+  }
+  const appId = routeId || containerId;
+  if (!Number.isSafeInteger(appId) || appId <= 0 || appId > 0xffffffff) {
+    removeStalePanel();
+    return null;
+  }
   const game = games.find(g => g.AppId === appId);
-  if (!game) return null;
+  if (!game) { removeStalePanel(); return null; }
   const anchor = details.querySelector('[class*="appdetails_Header"]') ||
     details.querySelector('[class*="appdetails_PlayBar"]') ||
     details.querySelector('[class*="appdetails_Gamelogo"]');
-  if (!anchor) return null;
+  if (!anchor) { removeStalePanel(); return null; }
 
   let root = document.getElementById('luatools-library-controls');
   if (!root) {

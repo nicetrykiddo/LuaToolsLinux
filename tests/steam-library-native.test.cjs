@@ -95,3 +95,13 @@ test('Library refuses a nested DLC app id when the selected details container ha
   assert.equal(f.evaluate(),null);
   assert.equal(f.details.children.some(n=>n.id==='luatools-library-controls'),false);
 });
+
+test('Library removes outdated action buttons on an unrecognized game switch',()=>{
+  const game={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'NotStarted'};
+  const f=run('https://steamloopback.host/routes/library/home',game);
+  f.evaluate();
+  assert.ok(f.details.children.some(n=>n.id==='luatools-library-controls'));
+  f.details.attrs['data-appid']='480';
+  assert.equal(f.evaluate(),null);
+  assert.equal(f.details.children.some(n=>n.id==='luatools-library-controls'),false);
+});
