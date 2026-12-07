@@ -579,3 +579,24 @@ test('Workshop and save-backup links are safe explicit game actions',()=>{
   findButton(root.shadow,'Open save backup manager').click();
   assert.equal(f.evaluate().action,'desktop-saves');
 });
+
+test('online fix actions require confirmation and send explicit fix id and slot',()=>{
+  const game={AppId:105600,Name:'Terraria',LuaImported:true,
+    SteamInstallState:'Installed',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
+  const catalog=[{AppId:105600,Phase:'ready',Message:null,
+    Fixes:[{Id:'safe-id',Title:'Patch title',Description:'details',
+      HasManifest:true,HasFix:true,CreatedAt:'2026-12-01'}]}];
+  const f=fixture('https://store.steampowered.com/app/105600/Terraria/',[game]);
+  f.evaluate([game],[],[],{FixCatalog:catalog});
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Manage game').click();
+  children(root.shadow).find(node=>node.attrs.role==='tab' &&
+    node.textContent==='Fixes').click();
+  findButton(root.shadow,'Apply fix').click();
+  assert.equal(f.evaluate([game],[],[],{FixCatalog:catalog}),null);
+  findButton(root.shadow,'Confirm download').click();
+  const action=f.evaluate([game],[],[],{FixCatalog:catalog});
+  assert.equal(action.action,'desktop-queue-fix');
+  assert.equal(action.fixId,'safe-id');
+  assert.equal(action.slot,'fix');
+});

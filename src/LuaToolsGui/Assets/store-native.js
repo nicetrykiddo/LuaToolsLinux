@@ -126,7 +126,8 @@
       message:'', replacement:null, appId, sourceName:'', lastSource:'',
       filePending:false,filePendingSince:0,luaImportedBefore:game.LuaImported,
       removing:false,confirmRemove:false,confirmDlc:false,selectedBuild:'',
-      renameBuild:false,deleteBuildHash:null,statusAt:0,pendingActions:{}};
+      renameBuild:false,deleteBuildHash:null,statusAt:0,pendingActions:{},
+      pendingOnlineFix:null};
     globalThis.luatoolsStoreNative = state;
   } else {
     if (root.nextSibling !== purchase && root.parentElement !== purchase.parentElement)
@@ -148,7 +149,7 @@
     'remove-manifests','set-overlay-setting','cancel-import-download',
     'open-downloads','library','workshop','play','fixes','desktop-builds','desktop-downloads',
     'desktop-add','desktop-mode','desktop-plugin','desktop-settings','desktop-saves',
-    'desktop-launch-options','desktop-queue-control']);
+    'desktop-launch-options','desktop-queue-control','desktop-queue-fix']);
   const longActions = new Set(['install-game','lookup-sources','lookup-fixes','download-from-source',
     'generate-dlc','fetch-manifests','load-build-history','sign-in']);
   const signature = action => {
@@ -170,6 +171,7 @@
     if (action === 'set-overlay-setting') return action + ':' + extra.setting;
     if (action === 'switch-build') return action + ':' + extra.buildHash;
     if (action === 'desktop-queue-control') return action + ':' + extra.itemId + ':' + extra.operation;
+    if (action === 'desktop-queue-fix') return action + ':' + extra.fixId + ':' + extra.slot;
     return action;
   };
   const pending = action => Boolean(state.pendingActions[action]);
@@ -666,7 +668,39 @@
           fix.CreatedAt ?? ''
         ].filter(Boolean).join(' · '),entry);
         if (fix.Description) element('p','note',fix.Description,content);
+        const fixActions = element('div','buttons',null,content);
+        const chooseFix = (title,slot) => {
+          const action = 'online-fix:' + fix.Id + ':' + slot;
+          button(title,action,fixActions,'subtle');
+          actionHandlers[action] = () => {
+            state.pendingOnlineFix = {id:fix.Id,title:fix.Title,slot};
+            render(true);
+          };
+        };
+        if (fix.HasManifest) chooseFix('Download manifest','manifest');
+        if (fix.HasFix) chooseFix('Apply fix','fix');
       }
+    }
+    if (state.pendingOnlineFix) {
+      const confirm = element('div','confirm',null,content);
+      element('h3','','Confirm download',confirm);
+      element('p','',state.pendingOnlineFix.title + ' · ' +
+        (state.pendingOnlineFix.slot === 'fix' ? 'Apply game patch' :
+         'Import fix manifest'),confirm);
+      const choices = element('div','buttons',null,confirm);
+      button('Confirm download','confirm-online-fix',choices,'primary');
+      button('Cancel','cancel-online-fix',choices);
+      actionHandlers['confirm-online-fix'] = () => {
+        enqueue('desktop-queue-fix',{fixId:state.pendingOnlineFix.id,
+          slot:state.pendingOnlineFix.slot});
+        state.pendingOnlineFix = null;
+        state.message = 'Sending fix to download manager…';
+        render(true);
+      };
+      actionHandlers['cancel-online-fix'] = () => {
+        state.pendingOnlineFix = null;
+        render(true);
+      };
     }
     if (catalog?.Phase === 'failed') element('p','note',catalog.Message ?? 'Fix lookup failed.',content);
     button('Open full Fixes catalog in desktop','open-fixes',actions);
