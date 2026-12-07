@@ -516,3 +516,21 @@ test('source lookup immediately disables its button until the service acknowledg
   f.evaluate([],[result]);
   assert.notEqual(findButton(root.shadow,'Find available sources').disabled,true);
 });
+
+test('Steam Store redraw does not destroy a button between pointerdown and click', () => {
+  const game={AppId:2406770,Name:'Bodycam',LuaImported:true,
+    SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
+  const f=fixture('https://store.steampowered.com/app/2406770/Bodycam/',[game]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Manage game').click();
+  children(root.shadow).find(node => node.attrs.role==='tab' &&
+    node.textContent==='Add game').click();
+  const button=findButton(root.shadow,'Install with LuaTools');
+  const card=f.context.luatoolsStoreNative.card;
+  card.events.pointerdown[0]({isTrusted:true});
+  f.evaluate([{...game,Name:'Bodycam refreshed'}]);
+  assert.equal(findButton(root.shadow,'Install with LuaTools'),button);
+  button.click();
+  assert.equal(f.evaluate().action,'install-game');
+});
