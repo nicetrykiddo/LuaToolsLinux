@@ -203,13 +203,12 @@ public sealed class GameDataParityTests
     public void AmbiguousOrOutOfRangeAccountsAreRejected()
     {
         const ulong baseId = 76561197960265728UL;
-        string tie = "\"\"users\"\" { \"\"" + (baseId + 1) +
-            "\" { \"timestamp\" \"10\" } \"\"" + (baseId + 2) +
+        string tie = "\"users\" { \"" + (baseId + 1) +
+            "\" { \"timestamp\" \"10\" } \"" + (baseId + 2) +
             "\" { \"timestamp\" \"10\" } }";
         Assert.Null(SteamAccount.FromLoginUsers(tie));
-        string overflow = "\"\"users\"\" { \"\"" + (baseId + (ulong)uint.MaxValue + 1) +
+        string overflow = "\"users\" { \"" + (baseId + (ulong)uint.MaxValue + 1) +
             "\" { \"MostRecent\" \"1\" } }";
         Assert.Null(SteamAccount.FromLoginUsers(overflow));
     }
-
 }
