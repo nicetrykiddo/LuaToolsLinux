@@ -171,6 +171,7 @@ internal static class StandaloneOverlay
             })
             : null;
         var storeAdds = new OverlayStoreAdd(steam, settings, stop.Token);
+        var fixCatalog = new OverlayFixCatalog(stop.Token);
         var buildHistory = new OverlayBuildHistory(new SteamBuildHistory(), stop.Token);
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
         Console.WriteLine("LuaTools Steam overlay service running. Press Ctrl+C to stop.");
@@ -220,6 +221,7 @@ internal static class StandaloneOverlay
                                 SignInMessage = signIn is { IsCompletedSuccessfully: true } ? signIn.Result : null,
                                 ManifestJobs = manifestJobs.Snapshot(),
                                 StoreAdds = storeAdds.Snapshot(),
+                                FixCatalog = fixCatalog.Snapshot(),
                                 BuildHistory = buildHistory.Snapshot(),
                                 DesktopJobs = DesktopQueueSnapshot.Read(),
                                 RecentDownloads = new CacheService().GetDownloadHistory()
@@ -301,6 +303,11 @@ internal static class StandaloneOverlay
                             if (action is { Action: "lookup-sources" } lookup)
                             {
                                 storeAdds.CheckSources(lookup.AppId);
+                                continue;
+                            }
+                            if (action is { Action: "lookup-fixes" } fixLookup)
+                            {
+                                fixCatalog.Check(fixLookup.AppId);
                                 continue;
                             }
                             if (action is { Action: "download-from-source", SourceName: { } sourceName } source)

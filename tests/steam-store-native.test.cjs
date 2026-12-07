@@ -548,3 +548,21 @@ test('Steam overlay displays desktop downloads without claiming control',()=>{
   assert.ok(children(root.shadow).some(node=>node.textContent==='Receiving chunks'));
   assert.equal(findButton(root.shadow,'Cancel desktop job'),undefined);
 });
+
+test('in-Steam fix catalog loads per game and renders titles without risky install actions',()=>{
+  const f=fixture('https://store.steampowered.com/app/105600/Terraria/');
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'More LuaTools options').click();
+  children(root.shadow).find(node=>node.attrs.role==='tab' &&
+    node.textContent==='Fixes').click();
+  findButton(root.shadow,'Find online fixes').click();
+  assert.equal(f.evaluate().action,'lookup-fixes');
+  const catalog=[{AppId:105600,Phase:'ready',Message:null,
+    Fixes:[{Id:'x',Title:'Community patch',Description:'Optional patch',
+      HasManifest:true,HasFix:false,CreatedAt:'2026-12-01'}]}];
+  f.evaluate([],[],[],{FixCatalog:catalog});
+  assert.ok(children(root.shadow).some(node=>node.textContent==='Community patch'));
+  assert.ok(children(root.shadow).some(node=>node.textContent==='Optional patch'));
+  assert.equal(findButton(root.shadow,'Download fix'),undefined);
+});

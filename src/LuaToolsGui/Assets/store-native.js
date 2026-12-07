@@ -25,6 +25,7 @@
   const add = (settings.StoreAdds ?? []).find(item => item.AppId === appId) ?? null;
   const job = (settings.ManifestJobs ?? []).find(item => item.AppId === appId) ?? null;
   const history = (settings.BuildHistory ?? []).find(item => item.AppId === appId) ?? null;
+  const catalog = (settings.FixCatalog ?? []).find(item => item.AppId === appId) ?? null;
   const recentDownloads = settings.RecentDownloads ?? [];
   const desktopJobs = settings.DesktopJobs ?? [];
 
@@ -139,7 +140,7 @@
     state.statusAt = 0;
   }
   state.pendingActions ??= {};
-  const trackedActions = new Set(['install-game','lookup-sources','download-from-source',
+  const trackedActions = new Set(['install-game','lookup-sources','lookup-fixes','download-from-source',
     'generate-dlc','fetch-manifests','load-build-history','sign-in','remove-luatools',
     'save-preset','switch-build','rename-build','delete-build','edit-depot',
     'revert-fix','pause-manifests','resume-manifests','cancel-manifests',
@@ -147,13 +148,14 @@
     'open-downloads','library','play','fixes','desktop-builds','desktop-downloads',
     'desktop-add','desktop-mode','desktop-plugin','desktop-settings',
     'desktop-launch-options']);
-  const longActions = new Set(['install-game','lookup-sources','download-from-source',
+  const longActions = new Set(['install-game','lookup-sources','lookup-fixes','download-from-source',
     'generate-dlc','fetch-manifests','load-build-history','sign-in']);
   const signature = action => {
     if (['install-game','lookup-sources','download-from-source','generate-dlc'].includes(action))
       return JSON.stringify([add?.Phase,add?.Message,add?.Progress,game.SteamInstallState]);
     if (action.includes('manifests')) return JSON.stringify([job?.Label,job?.Message]);
     if (action === 'load-build-history') return JSON.stringify([history?.Loading,history?.Error]);
+    if (action === 'lookup-fixes') return JSON.stringify([catalog?.Phase,catalog?.Message]);
     if (action === 'sign-in') return JSON.stringify([settings.SignInPending,settings.SignInMessage]);
     return null;
   };
@@ -260,6 +262,7 @@
   }
   const actionHandlers = {
     'lookup-sources':() => { enqueue('lookup-sources'); state.message = 'Checking sources…'; render(); },
+    'lookup-fixes':() => { enqueue('lookup-fixes'); state.message = 'Checking available fixes…'; render(true); },
     'open-downloads':() => enqueue('open-downloads'),
     'play':() => enqueue('play'),
     'library':() => enqueue('library'),
@@ -641,7 +644,24 @@
       }
     } else element('p','note','No local fix records for this game.',content);
     const actions = element('div','buttons',null,content);
-    button('Browse online fixes in LuaTools','open-fixes',actions);
+    workingButton(catalog?.Phase === 'checking' ? 'Checking available fixes…' :
+      catalog?.Phase === 'ready' ? 'Refresh online fixes' : 'Find online fixes',
+      'lookup-fixes',actions,'',catalog?.Phase === 'checking' || pending('lookup-fixes'));
+    if (catalog?.Phase === 'ready') {
+      if (!catalog.Fixes.length) element('p','note','No online fixes listed for this game.',content);
+      for (const fix of catalog.Fixes) {
+        const entry = element('div','row',null,content);
+        element('span','row-title',fix.Title,entry);
+        element('small','',[
+          fix.HasManifest ? 'Manifest' : '',
+          fix.HasFix ? 'Fix package' : '',
+          fix.CreatedAt ?? ''
+        ].filter(Boolean).join(' · '),entry);
+        if (fix.Description) element('p','note',fix.Description,content);
+      }
+    }
+    if (catalog?.Phase === 'failed') element('p','note',catalog.Message ?? 'Fix lookup failed.',content);
+    button('Open full Fixes catalog in desktop','open-fixes',actions);
     actionHandlers['open-fixes'] = () => enqueue('fixes');
   }
 
@@ -736,7 +756,7 @@
        state.message === 'Checking sources…') && !pending('install-game') &&
       !pending('lookup-sources') && !pending('download-from-source'))
     state.message = '';
-  const snapshot = JSON.stringify({game,add,job,history,recentDownloads,desktopJobs,settings:{
+  const snapshot = JSON.stringify({game,add,job,history,catalog,recentDownloads,desktopJobs,settings:{
     HasSavedSession:settings.HasSavedSession,SignInPending:settings.SignInPending,
     AutoUpdateApps:settings.AutoUpdateApps,DnsMode:settings.DnsMode,
     FastFetch:settings.FastFetch,DonateKeys:settings.DonateKeys
