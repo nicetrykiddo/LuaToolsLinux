@@ -113,6 +113,10 @@
     const card = document.createElement('section');
     card.className = 'card';
     card.setAttribute('aria-label', 'LuaTools game controls');
+    card.addEventListener('pointerdown', () => {
+      const current = globalThis.luatoolsStoreNative;
+      if (current?.root === root) current.interactingUntil = Date.now() + 450;
+    });
     shadow.append(styles, card);
     purchase.parentElement?.insertBefore(root, purchase);
     state = {root, shadow, card, tab:'add', expanded:false, previous:'',
@@ -703,6 +707,7 @@
       JSON.stringify(state.pendingActions) + ':' +
       (state.replacement ? JSON.stringify(state.replacement) : '');
     if (!force && state.previous === key) return;
+    if (!force && state.previous && Date.now() < (state.interactingUntil ?? 0)) return;
     state.previous = key;
     const card = state.card;
     card.replaceChildren();
