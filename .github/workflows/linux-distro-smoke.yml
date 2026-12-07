@@ -1,0 +1,47 @@
+name: Linux distro smoke
+on:
+  push:
+    branches: [feat/linux-feature-parity]
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'packaging/**'
+      - 'scripts/**'
+      - '.github/workflows/linux-distro-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    name: ${{ matrix.name }} overlay and shell checks
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: Ubuntu, image: 'ubuntu:24.04'}
+          - {name: Fedora, image: 'fedora:latest'}
+          - {name: Arch, image: 'archlinux:latest'}
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install test runtime
+        shell: bash
+        run: |
+          set -e
+          if command -v apt-get >/dev/null; then
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y nodejs bash
+          elif command -v dnf >/dev/null; then
+            dnf install -y nodejs bash
+          elif command -v pacman >/dev/null; then
+            pacman -Sy --noconfirm nodejs bash
+          fi
+      - name: Test Steam Store controls
+        run: node --test tests/steam-store-native.test.cjs
+      - name: Check scripts and Arch packaging syntax
+        shell: bash
+        run: |
+          bash -n scripts/build-linux-depot-helper.sh
+          bash -n packaging/aur/PKGBUILD
+          sh -n packaging/aur/luatools-linux

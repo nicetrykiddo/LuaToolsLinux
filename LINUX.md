@@ -68,6 +68,25 @@ The full GUI navigation smoke test opens every main page. The test suite covers 
 
 In one earlier local session, Steam displayed Bodycam (2406770) and started a native download. That observation did not establish a completed download or successful launch. The old duplicate depot folder in Downloads was later moved to Trash at the user's request; it should not be treated as a current install test. Terraria (105600) was opened with a direct Steam install URL before a LuaTools add, so the resulting "No licenses" dialog was **not** a valid test of this port's add flow. There is no Terraria Lua file or appmanifest on this machine. The public Fixes API returned Bodycam's manifest and fix slots, but authenticated fix application remains untested. Other source providers and interactive Discord OAuth also need live validation. CloudRedirect is currently hidden on Linux. The auto-updater only applies AppImage assets when running from an installed AppImage; this fork has no AppImage release yet, and the published folder has no in-place update path.
 
+## Distribution, CI and releases
+
+On pushes to the feature branch, `linux-distro-smoke.yml` runs the browser-overlay Node
+tests and shell syntax checks in Ubuntu, Fedora and Arch containers. These are
+**distribution compatibility smoke checks**, not Steam Deck validation or an
+end-to-end Steam download test. A physical Steam session is still required to
+validate SLSsteam, store embedding, downloads, game launch and uninstallation.
+
+The `linux-release.yml` workflow packages a full, self-contained **linux-x64**
+tarball including the pinned native depot helper. Manual dispatch publishes CI
+artifacts only. A signed version tag such as `v1.1.4` publishes to GitHub
+Releases with a SHA-256 checksum, and prerelease tags use a GitHub prerelease.
+Archives do not install systemd user units or .desktop launchers. Install the
+Arch package for automatic Steam-session activation, or run the portable
+binary manually with `--setup-overlay`. The GitHub release workflow does not
+publish the AUR or provide automatic updates for package-managed installs.
+ARM64 remains a desktop-only experimental preview until the native helper
+and Steam integration are validated.
+
 ## Troubleshooting
 
 Run `luatools-linux --doctor` before changing Steam files. It reports the detected Steam root, whether Steam is running, whether the optional SLSsteam launcher and module exist, whether a known integration module is loaded into a running Steam process, and whether Steam browser debugging is reachable for the standalone overlay. It does **not** prove that the account can install a game.
