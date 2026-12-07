@@ -467,3 +467,52 @@ test('Store downloads show completed desktop history without stale failures', ()
   assert.ok(children(root.shadow).some(n=>n.textContent==='Terraria · Manifest'));
   assert.ok(findButton(root.shadow,'Full download manager'));
 });
+
+test('install click locks instantly, survives Steam redraws, and re-enables after failure', () => {
+  const game={AppId:2406770,Name:'Bodycam',LuaImported:true,
+    SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
+  const f=fixture('https://store.steampowered.com/app/2406770/Bodycam/',[game]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Manage game').click();
+  const addTab=children(root.shadow).find(node =>
+    node.attrs.role==='tab' && node.textContent==='Add game');
+  addTab.click();
+  const install=findButton(root.shadow,'Install with LuaTools');
+  assert.ok(install);
+  install.click();
+  install.click();
+  assert.equal(findButton(root.shadow,'Install with LuaTools').disabled,true);
+  assert.ok(children(root.shadow).some(node => node.className.includes('spinner')));
+  assert.equal(f.evaluate().action,'install-game');
+  assert.equal(f.evaluate(),null);
+  assert.equal(findButton(root.shadow,'Install with LuaTools').disabled,true);
+
+  const busy={AppId:2406770,Phase:'registering',Busy:true,SteamInstallAttempt:true,
+    Message:'Requesting Steam download…',Sources:[]};
+  f.evaluate([game],[busy]);
+  assert.equal(findButton(root.shadow,'Starting Steam download…').disabled,true);
+  const failed={...busy,Phase:'failed',Busy:false,Message:'Steam did not report progress.'};
+  f.evaluate([game],[failed]);
+  const retry=findButton(root.shadow,'Install with LuaTools');
+  assert.ok(retry);
+  assert.notEqual(retry.disabled,true);
+  retry.click();
+  assert.equal(f.evaluate([game],[failed]).action,'install-game');
+});
+
+test('source lookup immediately disables its button until the service acknowledges it', () => {
+  const f=fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/');
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Add with LuaTools').click();
+  const lookup=findButton(root.shadow,'Find available sources');
+  assert.equal(lookup.disabled,true);
+  lookup.click();
+  assert.equal(f.evaluate().action,'lookup-sources');
+  assert.equal(f.evaluate(),null);
+  const result={AppId:1888660,Phase:'ready',Busy:false,
+    Message:'Choose a source',Sources:[]};
+  f.evaluate([],[result]);
+  assert.notEqual(findButton(root.shadow,'Find available sources').disabled,true);
+});
