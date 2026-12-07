@@ -1,0 +1,169 @@
+using System.Globalization;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using CommunityToolkit.Mvvm.ComponentModel;
+using LuaToolsGui.Services;
+using LuaToolsGui.Services.GameData;
+
+namespace LuaToolsGui.Views;
+
+public sealed class AchievementEditorRow(AchievementInfo info, bool canEdit) : ObservableObject
+{
+    private bool _unlocked = info.Unlocked;
+    public AchievementInfo Info { get; } = info;
+    public string Title => info.Name;
+    public string ApiName => info.ApiName;
+    public string Detail => info.Description + (info.Protected ? " · Protected" : "");
+    public bool CanEdit => canEdit && !info.Protected;
+    public bool Unlocked { get => _unlocked; set => SetProperty(ref _unlocked, value); }
+}
+
+public sealed class StatEditorRow(StatInfo info, bool canEdit) : ObservableObject
+{
+    private string _valueText = info.Value.ToString(info.IsFloat ? "R" : "0", CultureInfo.InvariantCulture);
+    public StatInfo Info { get; } = info;
+    public string Title => string.IsNullOrWhiteSpace(info.Name) ? info.ApiName : info.Name;
+    public string Detail => info.ApiName +
+        (info.Protected ? " · Protected" : info.IncrementOnly ? " · Increase only" : "");
+    public bool CanEdit => canEdit && !info.Protected;
+    public string ValueText { get => _valueText; set => SetProperty(ref _valueText, value); }
+}
+
+public partial class GameToolsDialog : Window
+{
+    private readonly GameStatsService _stats;
+    private readonly PlaytimeService _playtime;
+    private readonly long _appId;
+    private readonly List<AchievementEditorRow> _achievementRows = [];
+    private readonly List<StatEditorRow> _statRows = [];
+
+    public GameToolsDialog(GameStatsService stats, PlaytimeService playtime, long appId, string name)
+    {
+        _stats = stats;
+        _playtime = playtime;
+        _appId = appId;
+        InitializeComponent();
+        GameTitle.Text = name + " · " + appId;
+        Opened += (_, _) => Reload();
+    }
+
+    private void Reload()
+    {
+        bool editable = !SteamService.IsSteamRunning();
+        Warning.Text = editable
+            ? "Offline editing: a .bak of the original file is kept. Steam may resync local changes."
+            : "Read-only while Steam runs. Close Steam completely, then reload before saving.";
+        _achievementRows.Clear();
+        _statRows.Clear();
+        SaveStats.IsEnabled = false;
+        SavePlaytime.IsEnabled = editable;
+        PlaytimeMinutes.IsEnabled = editable;
+        try
+        {
+            var snapshot = _stats.Load(_appId);
+            foreach (var row in snapshot.Achievements)
+                _achievementRows.Add(new AchievementEditorRow(row, editable));
+            foreach (var row in snapshot.Stats)
+                _statRows.Add(new StatEditorRow(row, editable));
+            PlaytimeMinutes.Text = _playtime.GetMinutes(_appId)?.ToString(CultureInfo.InvariantCulture) ?? "";
+            SaveStats.IsEnabled = editable && snapshot.HasSchema;
+            ApplySearch();
+            Status.Text = snapshot.HasSchema
+                ? _achievementRows.Count + " achievements, " + _statRows.Count + " stats"
+                : "Steam has no cached stats schema for this game.";
+        }
+        catch (Exception ex)
+        {
+            AchievementList.ItemsSource = null;
+            StatList.ItemsSource = null;
+            Status.Text = "Cannot read Steam stats: " + ex.Message;
+        }
+    }
+
+    private void ApplySearch()
+    {
+        string query = AchievementSearch?.Text?.Trim() ?? "";
+        AchievementList.ItemsSource = _achievementRows.Where(row =>
+            query.Length == 0 || row.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            row.ApiName.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        query = StatsSearch?.Text?.Trim() ?? "";
+        StatList.ItemsSource = _statRows.Where(row =>
+            query.Length == 0 || row.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            row.Info.ApiName.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+    }
+
+    private void Search_Changed(object? sender, TextChangedEventArgs e)
+    {
+        if (AchievementList is not null && StatList is not null) ApplySearch();
+    }
+    private void Reload_Click(object? sender, RoutedEventArgs e) => Reload();
+
+    private void SaveStats_Click(object? sender, RoutedEventArgs e)
+    {
+        if (SteamService.IsSteamRunning())
+        {
+            Status.Text = "Close Steam completely before saving.";
+            return;
+        }
+        var achievements = _achievementRows.Where(x => x.CanEdit && x.Unlocked != x.Info.Unlocked)
+            .ToDictionary(x => x.ApiName, x => x.Unlocked);
+        var stats = new Dictionary<string, double>();
+        foreach (var row in _statRows.Where(x => x.CanEdit))
+        {
+            bool parsed = double.TryParse(row.ValueText, NumberStyles.Float,
+                CultureInfo.InvariantCulture, out var value) ||
+                double.TryParse(row.ValueText, NumberStyles.Float,
+                    CultureInfo.CurrentCulture, out value);
+            if (!parsed || !double.IsFinite(value) ||
+                (!row.Info.IsFloat && (value != Math.Truncate(value) ||
+                  value > int.MaxValue || value < int.MinValue)))
+            {
+                Status.Text = "Invalid value for " + row.Info.ApiName;
+                return;
+            }
+            if (value != row.Info.Value) stats[row.Info.ApiName] = value;
+        }
+        if (achievements.Count + stats.Count == 0)
+        {
+            Status.Text = "No changes to save.";
+            return;
+        }
+        SaveStats.IsEnabled = false;
+        try
+        {
+            var result = _stats.SaveToFile(_appId, new GameStatsEdit(achievements, stats));
+            if (result.Outcome == StatsSaveOutcome.SavedToFile)
+            {
+                Reload();
+                Status.Text = "Saved. Original backed up; restart Steam to read new data.";
+            }
+            else Status.Text = result.Error ?? "Steam stats write failed.";
+        }
+        catch (Exception ex) { Status.Text = "Save failed: " + ex.Message; }
+        finally { SaveStats.IsEnabled = !SteamService.IsSteamRunning() &&
+            _achievementRows.Count + _statRows.Count > 0; }
+    }
+
+    private void SavePlaytime_Click(object? sender, RoutedEventArgs e)
+    {
+        if (SteamService.IsSteamRunning())
+        {
+            Status.Text = "Close Steam completely before saving.";
+            return;
+        }
+        if (!int.TryParse(PlaytimeMinutes.Text, NumberStyles.None,
+            CultureInfo.InvariantCulture, out int minutes) || minutes < 0)
+        {
+            Status.Text = "Enter a nonnegative whole number of minutes.";
+            return;
+        }
+        SavePlaytime.IsEnabled = false;
+        try
+        {
+            string? error = _playtime.SetMinutes(_appId, minutes);
+            Status.Text = error ?? "Playtime saved with a backup. Restart Steam to read it.";
+        }
+        catch (Exception ex) { Status.Text = "Playtime save failed: " + ex.Message; }
+        finally { SavePlaytime.IsEnabled = !SteamService.IsSteamRunning(); }
+    }
+}

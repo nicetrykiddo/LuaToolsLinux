@@ -152,3 +152,15 @@ dotnet run --project src/LuaToolsLinux -c Release -- --smoke-test --app-id 24067
 The GUI smoke test needs a desktop or Xvfb. The smaller client's app-specific smoke check reports installed Lua and game-folder status independently. It does not modify Steam.
 
 Discord: https://discord.gg/luatools
+
+## Windows game-data parity (offline Linux editor)
+
+Manage → select a game → **Achievements, stats & playtime** opens the
+corresponding Steam account's cached achievement/stat schema and local
+playtime. These operations reuse the Windows LuaTools file readers/writers,
+and require Steam to be fully closed before any write; Steam rewrites files
+from memory when running. The original local files are backed up once as
+`.bak`. Protected stats, invalid values and incremental-only decreases are
+rejected. If a game has no cached schema, achievement/stat editing is
+unavailable. Steam may resynchronize these values on next login. This is
+not a port of Windows' live SAM SteamClient helper, which is Windows-only.

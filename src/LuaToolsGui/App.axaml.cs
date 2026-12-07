@@ -28,6 +28,8 @@ public partial class App : Application
                 services.AddSingleton<Platform.IPlatformService, Platform.LinuxPlatformService>();
                 services.AddSingleton<CacheService>();
                 services.AddSingleton<SteamService>();
+                services.AddSingleton<Services.GameData.GameStatsService>();
+                services.AddSingleton<Services.GameData.PlaytimeService>();
                 services.AddSingleton<SteamAppListCache>();
                 services.AddSingleton<SteamAppInfoCache>();
                 services.AddSingleton<CoverCache>();

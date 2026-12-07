@@ -152,6 +152,14 @@ public partial class MainWindow : Window
             _ = dialog.ShowDialog(this);
         };
 
+        manage.OpenGameTools = (id, name) =>
+        {
+            var dialog = new GameToolsDialog(
+                _services.GetRequiredService<Services.GameData.GameStatsService>(),
+                _services.GetRequiredService<Services.GameData.PlaytimeService>(), id, name);
+            _ = dialog.ShowDialog(this);
+        };
+
         var builds = _services.GetRequiredService<BuildsViewModel>();
         builds.NavigateToManage = id => _ = OpenGameAsync(id);
         builds.RequestShowDownloads = NavigateToDownloads;

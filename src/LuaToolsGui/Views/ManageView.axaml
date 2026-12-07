@@ -619,6 +619,12 @@
                             CommandParameter="{Binding}"
                             Content="{x:Static res:Strings.Manage_Action_LaunchOptions}" />
                         <Button
+                             Margin="0,8,0,0"
+                             HorizontalAlignment="Stretch"
+                             Command="{Binding DataContext.EditGameToolsCommand, ElementName=Root}"
+                             CommandParameter="{Binding}"
+                             Content="Achievements, stats &amp; playtime" />
+                         <Button
                             Margin="0,8,0,0"
                             HorizontalAlignment="Stretch"
                             Command="{Binding DataContext.RemoveDrmCommand, ElementName=Root}"

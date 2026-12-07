@@ -269,6 +269,11 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
     [RelayCommand]
     private void EditLaunchOptions(LuaTileViewModel tile) => OpenLaunchOptions?.Invoke(tile.AppId, tile.Name);
 
+    public Action<long, string>? OpenGameTools { get; set; }
+
+    [RelayCommand]
+    private void EditGameTools(LuaTileViewModel tile) => OpenGameTools?.Invoke(tile.AppId, tile.Name);
+
     [RelayCommand]
     private static void OpenStorePage(LuaTileViewModel tile) =>
         SteamService.OpenUrl($"steam://store/{tile.AppId}");
