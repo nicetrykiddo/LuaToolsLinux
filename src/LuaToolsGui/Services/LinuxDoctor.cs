@@ -1,5 +1,6 @@
 using System.IO;
 using System.Diagnostics;
+using System.Linq;
 using LuaToolsGui.Platform;
 
 namespace LuaToolsGui.Services;
@@ -80,7 +81,13 @@ internal static class LinuxDoctor
     private static string ActiveSteamIntegration()
     {
         Process[] processes;
-        try { processes = Process.GetProcessesByName("steam"); }
+        try
+        {
+            // Modern Steam runs both 32-bit launcher processes and 64-bit UI helpers.
+            // Checking only 'steam' can miss a 64-bit module loaded in a helper.
+            processes = Process.GetProcessesByName("steam")
+                .Concat(Process.GetProcessesByName("steamwebhelper")).ToArray();
+        }
         catch { return "could not inspect Steam"; }
         bool found = false;
         bool unreadable = false;
@@ -101,6 +108,6 @@ internal static class LinuxDoctor
                 catch (UnauthorizedAccessException) { unreadable = true; }
             }
         }
-        return !found ? "Steam is not running" : unreadable ? "could not inspect Steam" : "no known module detected";
+        return !found ? "Steam is not running" : unreadable ? "could not inspect all Steam processes" : "no known module detected in Steam or steamwebhelper processes";
     }
 }
