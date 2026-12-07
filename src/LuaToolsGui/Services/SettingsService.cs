@@ -282,7 +282,8 @@ public class SettingsService
             && _settings.StartWithWindows is null
             && _settings.MinimizeToTray is null
             && _settings.FastFetch is null
-            && _settings.DnsMode is null;
+            && _settings.DnsMode is null
+            && _settings.UpdateChannel is null;
         if (empty)
         {
             foreach (var p in new[] { _filePath, BakPath, TmpPath })
