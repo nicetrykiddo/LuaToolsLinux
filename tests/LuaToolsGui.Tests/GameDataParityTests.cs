@@ -233,4 +233,52 @@ public sealed class GameDataParityTests
         }
         finally { Directory.Delete(root, recursive: true); }
     }
+    [Fact]
+    public void RefusesInvalidUtf8AndUtf16WithoutTouchingSteamConfig()
+    {
+        string root = Directory.CreateTempSubdirectory("lt-invalid-vdf-").FullName;
+        try
+        {
+            string location = Setup(root);
+            Directory.CreateDirectory(location);
+            string file = Path.Combine(location, "localconfig.vdf");
+            byte[] invalid = [0xff, 0xfe, 0x20, 0x00];
+            File.WriteAllBytes(file, invalid);
+            var service = new PlaytimeService(() => root, () => false);
+            Assert.Contains("UTF-16", service.SetMinutes(AppId, 11)!);
+            Assert.Equal(invalid, File.ReadAllBytes(file));
+            Assert.False(File.Exists(file + ".bak"));
+            invalid = [0xc3, 0x28, 0x00];
+            File.WriteAllBytes(file, invalid);
+            Assert.NotNull(service.SetMinutes(AppId, 11));
+            Assert.Equal(invalid, File.ReadAllBytes(file));
+            Assert.False(File.Exists(file + ".bak"));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void IncrementOnlyStatsCannotBeDecreased()
+    {
+        string root = Directory.CreateTempSubdirectory("lt-increment-only-").FullName;
+        try
+        {
+            Setup(root);
+            string directory = BuildSchema(root);
+            var service = Service(root);
+            var first = service.SaveToFile(AppId, new GameStatsEdit(
+                new Dictionary<string, bool>(),
+                new Dictionary<string, double> { ["Kills"] = 5 }));
+            Assert.Equal(StatsSaveOutcome.SavedToFile, first.Outcome);
+            string file = Path.Combine(directory, $"UserGameStats_{AccountId}_{AppId}.bin");
+            byte[] saved = File.ReadAllBytes(file);
+            var next = service.SaveToFile(AppId, new GameStatsEdit(
+                new Dictionary<string, bool>(),
+                new Dictionary<string, double> { ["Kills"] = 3 }));
+            Assert.Equal(StatsSaveOutcome.Failed, next.Outcome);
+            Assert.Equal(saved, File.ReadAllBytes(file));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
 }

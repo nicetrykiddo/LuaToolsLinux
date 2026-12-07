@@ -68,6 +68,9 @@ public sealed class HttpFileDownloaderRegressionTests
             {
                 Content = new ByteArrayContent([1, 2, 3])
             };
+            // Deliberately announce a shorter body so the size limit is
+            // enforced during streaming after a partial .part file exists.
+            response.Content.Headers.ContentLength = 2;
             await Assert.ThrowsAsync<InvalidDataException>(() =>
                 HttpFileDownloader.SaveResponseAsync(response, "480.manifest",
                     null, CancellationToken.None, directory, maxBytes: 2));
