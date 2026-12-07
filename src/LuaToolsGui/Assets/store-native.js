@@ -193,7 +193,7 @@
   function markWorking(item) {
     if (item.disabled) return;
     item.disabled = true;
-    item.classList.add('loading');
+    item.className += ' loading';
     item.setAttribute('aria-busy','true');
     const spinner = element('span','spinner',null,item);
     spinner.setAttribute('aria-hidden','true');
