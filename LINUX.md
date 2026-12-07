@@ -168,3 +168,8 @@ not a port of Windows' live SAM SteamClient helper, which is Windows-only.
 CloudRedirect-managed games are deliberately read-only for achievements, stats and
 playtime in this Linux parity editor. Its sync format and multi-file transaction
 cannot be safely verified through the Windows-only live helper.
+
+Fix downloads from the Steam Store go through the desktop download queue;
+its Denuvo fix job downloads **and then applies** the patch through the
+existing journal-backed install routine. A confirmed manifest job likewise
+imports its manifest rather than only downloading it.

@@ -564,7 +564,7 @@ test('in-Steam fix catalog loads per game and renders titles without risky insta
   f.evaluate([],[],[],{FixCatalog:catalog});
   assert.ok(children(root.shadow).some(node=>node.textContent==='Community patch'));
   assert.ok(children(root.shadow).some(node=>node.textContent==='Optional patch'));
-  assert.equal(findButton(root.shadow,'Download fix'),undefined);
+  assert.equal(findButton(root.shadow,'Download & apply fix'),undefined);
 });
 
 test('Workshop and save-backup links are safe explicit game actions',()=>{
@@ -592,7 +592,7 @@ test('online fix actions require confirmation and send explicit fix id and slot'
   findButton(root.shadow,'Manage game').click();
   children(root.shadow).find(node=>node.attrs.role==='tab' &&
     node.textContent==='Fixes').click();
-  findButton(root.shadow,'Download fix').click();
+  findButton(root.shadow,'Download & apply fix').click();
   assert.equal(f.evaluate([game],[],[],{FixCatalog:catalog}),null);
   findButton(root.shadow,'Confirm download').click();
   const action=f.evaluate([game],[],[],{FixCatalog:catalog});
