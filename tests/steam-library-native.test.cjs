@@ -1,0 +1,66 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const path=require('node:path');
+const source=fs.readFileSync(path.join(__dirname,'../src/LuaToolsGui/Assets/library-native.js'),'utf8');
+class Node {
+  constructor(tag) {
+    this.tagName=tag;this.children=[];this.attrs={};this.dataset={};
+    this.parentElement=null;this.events={};this.textContent='';this.id='';
+  }
+  append(...nodes) {
+    for(const node of nodes){if(node.parentElement)node.remove();this.children.push(node);node.parentElement=this;}
+  }
+  remove(){if(!this.parentElement)return;let i=this.parentElement.children.indexOf(this);
+    if(i>=0)this.parentElement.children.splice(i,1);this.parentElement=null;}
+  get nextSibling(){if(!this.parentElement)return null;
+    return this.parentElement.children[this.parentElement.children.indexOf(this)+1]??null;}
+  insertBefore(node,before){if(node.parentElement)node.remove();
+    const i=this.children.indexOf(before);this.children.splice(i<0?this.children.length:i,0,node);node.parentElement=this;}
+  attachShadow(){this.shadowRoot=new Node('shadow');return this.shadowRoot;}
+  replaceChildren(...nodes){for(const c of this.children)c.parentElement=null;this.children=[];this.append(...nodes);}
+  setAttribute(k,v){this.attrs[k]=v;}
+  getAttribute(k){return this.attrs[k]??null;}
+  addEventListener(k,v){(this.events[k]??=[]).push(v);}
+  click(){for(const h of this.events.click??[])h({isTrusted:true});}
+  querySelector(selector){
+    if(selector==='[data-appid]')return this.selected??null;
+    if(selector.startsWith('[class*="appdetails_'))return this.header??null;
+    return null;
+  }
+}
+function run(url,app,includeDetails=true){
+  const body=new Node('body'),details=new Node('div'),header=new Node('div');
+  details.header=header;details.selected=new Node('div');
+  details.selected.attrs['data-appid']=String(app.AppId);
+  body.append(details);details.append(header);
+  const find=(node,id)=>node.id===id?node:node.children.map(n=>find(n,id)).find(Boolean);
+  const doc={createElement:tag=>new Node(tag),getElementById:id=>find(body,id),
+    querySelector:sel=>sel.includes('appdetails_')&&includeDetails?details:null};
+  const context=vm.createContext({location:new URL(url),document:doc});
+  const evaluate=(games=[app])=>vm.runInContext(
+    source.replace('__LUATOOLS_GAMES_JSON__',JSON.stringify(games)),context);
+  return {context,evaluate,body,details};
+}
+test('Library actions use selected app ID and block repeated clicks',()=>{
+  const game={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'NotStarted'};
+  const f=run('https://steamloopback.host/routes/library/home',game);
+  assert.equal(f.evaluate(),null);
+  const root=f.details.children.find(n=>n.id==='luatools-library-controls');
+  assert.ok(root);
+  const buttons=root.shadowRoot.children.flatMap(n=>[n,...n.children,...n.children.flatMap(c=>c.children)]);
+  const install=buttons.find(n=>n.tagName==='button'&&n.textContent==='Install with LuaTools');
+  assert.ok(install);install.click();install.click();
+  const next=f.evaluate();assert.equal(next.action,'install-game');assert.equal(next.appId,105600);
+  assert.equal(f.evaluate(),null);
+});
+test('Library injection rejects untracked, external and non-details pages',()=>{
+  const g={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'NotStarted'};
+  const off=run('https://evil.example/routes/library/home',g);
+  assert.equal(off.evaluate(),null);
+  const empty=run('https://steamloopback.host/routes/library/home',g,false);
+  assert.equal(empty.evaluate(),null);
+  const untracked=run('https://steamloopback.host/routes/library/home',g);
+  assert.equal(untracked.evaluate([]),null);
+});
