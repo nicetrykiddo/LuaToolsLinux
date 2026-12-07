@@ -96,6 +96,14 @@ yet verified. To remove the portable client and startup units, run
 your game files, Lua imports and application settings. AUR-managed installs
 must be removed through pacman, not this portable cleanup command.
 
+## Stable and beta release channels
+
+Settings → Application updates → Release channel chooses `Stable` (default)
+or `Beta`. Stable checks only GitHub's latest non-prerelease. Beta examines
+the newest published stable/prerelease versions and uses the existing
+SHA-256-verified rootless updater where installed. Package-manager-owned
+builds are never overwritten. Beta builds are opt-in and can be less stable.
+
 ## Distribution, CI and releases
 
 On pushes to the feature branch, `linux-distro-smoke.yml` runs the browser-overlay Node

@@ -44,10 +44,11 @@ public class UpdateService
     /// </summary>
     public async Task CheckAndStageAsync()
     {
+        string channel = new SettingsService().UpdateChannel;
         if (PortableReleaseUpdate.IsPortableInstall(Environment.ProcessPath))
         {
             _stagedPortableArchive = await PortableReleaseUpdate.StageIfNewerAsync(
-                _github, Assembly.GetEntryAssembly()?.GetName().Version);
+                _github, Assembly.GetEntryAssembly()?.GetName().Version, channel: channel);
             if (_stagedPortableArchive is not null)
             {
                 _willApplyOnExit = true;
@@ -65,7 +66,7 @@ public class UpdateService
         {
             try
             {
-                var tag = await FetchLatestTagAsync(repo);
+                var tag = await FetchLatestTagAsync(repo, channel);
                 Version? latest = TagToVersion(tag);
                 if (latest is null) continue;
                 if (latest <= current) return; // up to date, and the cascade stops here
@@ -137,13 +138,22 @@ public class UpdateService
         }
     }
 
-    private async Task<string?> FetchLatestTagAsync(string repo)
+    private async Task<string?> FetchLatestTagAsync(string repo, string channel)
     {
-        var url = $"https://api.github.com/repos/{repo}/releases/latest";
-        using var res = await _github.SendAsync(url);
+        string endpoint = channel == "Beta" ? "/releases?per_page=20" : "/releases/latest";
+        using var res = await _github.SendAsync(
+            $"https://api.github.com/repos/{repo}{endpoint}");
         if (res is null || !res.IsSuccessStatusCode) return null;
         using var doc = JsonDocument.Parse(await res.Content.ReadAsStreamAsync());
-        return doc.RootElement.TryGetProperty("tag_name", out var tag) ? tag.GetString() : null;
+        if (channel != "Beta")
+            return doc.RootElement.TryGetProperty("tag_name", out var tag) ? tag.GetString() : null;
+        if (doc.RootElement.ValueKind != JsonValueKind.Array) return null;
+        return doc.RootElement.EnumerateArray()
+            .Where(x => x.GetProperty("draft").ValueKind == JsonValueKind.False)
+            .Select(x => x.GetProperty("tag_name").GetString())
+            .Where(x => TagToVersion(x) is not null)
+            .OrderByDescending(TagToVersion)
+            .FirstOrDefault();
     }
 
     private async Task<string?> FindAssetUrlAsync(string repo, string tag)

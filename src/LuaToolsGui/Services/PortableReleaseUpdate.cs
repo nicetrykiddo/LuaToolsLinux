@@ -51,18 +51,32 @@ internal static class PortableReleaseUpdate
     }
 
     internal static async Task<string?> StageIfNewerAsync(GithubProxy github, Version? installed,
-        CancellationToken ct = default)
+        CancellationToken ct = default, string channel = "Stable")
     {
         if (installed is null || !IsPortableInstall(Environment.ProcessPath) ||
             !File.Exists(Path.Combine(RootPath, "install-portable.sh"))) return null;
         const string repo = "nicetrykiddo/LuaToolsLinux";
+        string api = channel == "Beta" ? "/releases?per_page=20" : "/releases/latest";
         using var response = await github.SendAsync(
-            "https://api.github.com/repos/" + repo + "/releases/latest", ct);
+            "https://api.github.com/repos/" + repo + api, ct);
         if (response is null || !response.IsSuccessStatusCode) return null;
         using var release = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(ct));
-        string? tag = release.RootElement.GetProperty("tag_name").GetString();
+        JsonElement latestRelease = release.RootElement;
+        if (channel == "Beta")
+        {
+            if (latestRelease.ValueKind != JsonValueKind.Array) return null;
+            latestRelease = latestRelease.EnumerateArray()
+                .Where(item => item.TryGetProperty("draft", out var draft) &&
+                    draft.ValueKind == JsonValueKind.False)
+                .Where(item => item.TryGetProperty("tag_name", out var tagName) &&
+                    VersionFromTag(tagName.GetString()) is not null)
+                .OrderByDescending(item => VersionFromTag(item.GetProperty("tag_name").GetString()))
+                .FirstOrDefault();
+            if (latestRelease.ValueKind != JsonValueKind.Object) return null;
+        }
+        string? tag = latestRelease.GetProperty("tag_name").GetString();
         if (VersionFromTag(tag) is not { } latest || latest <= installed ||
-            !release.RootElement.TryGetProperty("assets", out var assets)) return null;
+            !latestRelease.TryGetProperty("assets", out var assets)) return null;
         string filename = "LuaToolsLinux-linux-x64-" + tag + ".tar.gz";
         string? assetUrl = null, checksumUrl = null;
         foreach (var asset in assets.EnumerateArray())

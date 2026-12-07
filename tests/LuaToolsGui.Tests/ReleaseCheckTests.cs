@@ -18,10 +18,17 @@ public sealed class ReleaseCheckTests
         Assert.StartsWith("Update available: v1.2.0", ReleaseCheck.Describe("v1.2.0", new Version(1, 1, 3)));
     }
 
+    [Fact]
+    public void PreReleaseTagShowsBetaUpdate()
+    {
+        Assert.StartsWith("Update available: v1.2.0-rc1",
+            ReleaseCheck.Describe("v1.2.0-rc1", new Version(1, 1, 3)));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("latest")]
-    [InlineData("v1.2.0-rc1")]
+    [InlineData("broken-rc1")]
     public void UnknownVersionIsNotReportedAsUpToDate(string? tag)
     {
         Assert.Contains("unsupported version", ReleaseCheck.Describe(tag, new Version(1, 1, 3)));
