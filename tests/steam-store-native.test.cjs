@@ -576,6 +576,6 @@ test('Workshop and save-backup links are safe explicit game actions',()=>{
   findButton(root.shadow,'Manage game').click();
   findButton(root.shadow,'Browse Steam Workshop').click();
   assert.equal(f.evaluate().action,'workshop');
-  findButton(root.shadow,'Save backup tools (desktop)').click();
-  assert.equal(f.evaluate().action,'desktop-settings');
+  findButton(root.shadow,'Open save backup manager').click();
+  assert.equal(f.evaluate().action,'desktop-saves');
 });

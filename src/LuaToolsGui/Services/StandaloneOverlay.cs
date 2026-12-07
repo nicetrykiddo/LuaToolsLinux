@@ -696,6 +696,7 @@ internal static class StandaloneOverlay
             "desktop-builds" => $"luatools://builds/{id}",
             "desktop-downloads" => $"luatools://downloads/{id}",
             "desktop-settings" => $"luatools://settings/{id}",
+            "desktop-saves" => $"luatools://saves/{id}",
             "desktop-mode" => $"luatools://mode/{id}",
             "desktop-plugin" => $"luatools://plugin/{id}",
             "desktop-launch-options" => $"luatools://launch-options/{id}",

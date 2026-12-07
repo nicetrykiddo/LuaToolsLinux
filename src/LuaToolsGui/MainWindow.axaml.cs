@@ -213,6 +213,10 @@ public partial class MainWindow : Window
                 case "settings":
                     NavigateToSettings();
                     break;
+                case "saves":
+                    NavigateToSettings();
+                    await new SaveBackupDialog().ShowDialog(this);
+                    break;
                 case "mode":
                     NavigateToMode();
                     break;

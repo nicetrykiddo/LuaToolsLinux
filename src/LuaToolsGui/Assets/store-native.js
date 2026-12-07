@@ -146,7 +146,7 @@
     'revert-fix','pause-manifests','resume-manifests','cancel-manifests',
     'remove-manifests','set-overlay-setting','cancel-import-download',
     'open-downloads','library','workshop','play','fixes','desktop-builds','desktop-downloads',
-    'desktop-add','desktop-mode','desktop-plugin','desktop-settings',
+    'desktop-add','desktop-mode','desktop-plugin','desktop-settings','desktop-saves',
     'desktop-launch-options']);
   const longActions = new Set(['install-game','lookup-sources','lookup-fixes','download-from-source',
     'generate-dlc','fetch-manifests','load-build-history','sign-in']);
@@ -286,6 +286,7 @@
     'desktop-mode':() => enqueue('desktop-mode'),
     'desktop-plugin':() => enqueue('desktop-plugin'),
     'desktop-settings':() => enqueue('desktop-settings'),
+    'desktop-saves':() => enqueue('desktop-saves'),
     'desktop-launch-options':() => enqueue('desktop-launch-options'),
     'remove-luatools':() => {
       if (state.removing || !game.LuaImported) return;
@@ -532,7 +533,7 @@
     const steamActions = element('div','buttons',null,content);
     button('Open in Steam Library','library',steamActions,'subtle');
     button('Browse Steam Workshop','workshop',steamActions,'subtle');
-    button('Save backup tools (desktop)','desktop-settings',steamActions,'subtle');
+    button('Open save backup manager','desktop-saves',steamActions,'subtle');
     const catalog = element('section','',null,content);
     element('h3','','Recent Steam builds',catalog);
     const commands = element('div','buttons',null,catalog);
