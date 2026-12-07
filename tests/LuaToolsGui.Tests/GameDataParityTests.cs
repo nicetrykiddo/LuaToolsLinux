@@ -177,4 +177,39 @@ public sealed class GameDataParityTests
         Assert.Null(SteamAccount.FromLoginUsers("""
             "users" { "123" { "MostRecent" "1" } }
             """));
+    [Fact]
+    public void InlineVdfInsertionStaysInsideTheIntendedAppBlock()
+    {
+        var input = "\"UserLocalConfigStore\" {\"Software\" {\"Valve\" {\"Steam\" {\"apps\" {\"480\" {\"Other\" \"yes\"} \"481\" {\"Playtime\" \"60\"}}}}}}";
+        string updated = PlaytimeService.SetMinutes(input, 480, 25)!;
+        Assert.StartsWith("\"UserLocalConfigStore\"", updated);
+        Assert.Equal(25, PlaytimeService.GetMinutes(updated, 480));
+        Assert.Equal(60, PlaytimeService.GetMinutes(updated, 481));
+        updated = PlaytimeService.SetMinutes(updated, 482, 99)!;
+        Assert.Equal(99, PlaytimeService.GetMinutes(updated, 482));
+        Assert.Equal(25, PlaytimeService.GetMinutes(updated, 480));
+    }
+
+    [Fact]
+    public void CrLfVdfInsertionPreservesWindowsStyleLineEndings()
+    {
+        string input = "\"UserLocalConfigStore\"\r\n{\r\n\"Software\"\r\n{\r\n\"Valve\"\r\n{\r\n\"Steam\"\r\n{\r\n\"apps\"\r\n{\r\n\"480\"\r\n{\r\n}\r\n}\r\n}\r\n}\r\n}\r\n}";
+        string updated = PlaytimeService.SetMinutes(input, 480, 12)!;
+        Assert.Equal(12, PlaytimeService.GetMinutes(updated, 480));
+        Assert.DoesNotContain("\n", updated.Replace("\r\n", ""));
+    }
+
+    [Fact]
+    public void AmbiguousOrOutOfRangeAccountsAreRejected()
+    {
+        const ulong baseId = 76561197960265728UL;
+        string tie = "\"\"users\"\" { \"\"" + (baseId + 1) +
+            "\" { \"timestamp\" \"10\" } \"\"" + (baseId + 2) +
+            "\" { \"timestamp\" \"10\" } }";
+        Assert.Null(SteamAccount.FromLoginUsers(tie));
+        string overflow = "\"\"users\"\" { \"\"" + (baseId + (ulong)uint.MaxValue + 1) +
+            "\" { \"MostRecent\" \"1\" } }";
+        Assert.Null(SteamAccount.FromLoginUsers(overflow));
+    }
+
 }

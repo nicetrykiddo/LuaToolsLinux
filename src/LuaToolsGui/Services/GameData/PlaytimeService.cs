@@ -65,16 +65,33 @@ public class PlaytimeService
             string bak = path + ".bak";
             if (!File.Exists(bak)) File.Copy(path, bak); // the first backup is the original; keep that one
 
-            string tmp = path + ".tmp";
-            File.WriteAllBytes(tmp, [.. bom, .. Encoding.UTF8.GetBytes(updated)]);
-            if (OperatingSystem.IsLinux())
+            string tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
             {
-                var mode = File.GetUnixFileMode(path);
-                File.SetUnixFileMode(tmp, mode);
-                File.SetUnixFileMode(bak, mode);
+                using (var output = new FileStream(tmp, new FileStreamOptions
+                {
+                    Mode = FileMode.CreateNew,
+                    Access = FileAccess.Write,
+                    Share = FileShare.None,
+                    UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite
+                }))
+                {
+                    output.Write(bom);
+                    output.Write(Encoding.UTF8.GetBytes(updated));
+                    output.Flush(flushToDisk: true);
+                }
+                if (OperatingSystem.IsLinux())
+                {
+                    var mode = File.GetUnixFileMode(path);
+                    File.SetUnixFileMode(tmp, mode);
+                    File.SetUnixFileMode(bak, mode);
+                }
+                if (_isSteamRunning())
+                    return "Steam started while editing; no changes were written.";
+                File.Move(tmp, path, overwrite: true);
+                return null;
             }
-            File.Move(tmp, path, overwrite: true);
-            return null;
+            finally { if (File.Exists(tmp)) File.Delete(tmp); }
         }
         catch (Exception ex) { return ex.Message; }
     }
@@ -99,16 +116,30 @@ public class PlaytimeService
             if (FindValue(vdf, app.Open, app.Close, "Playtime") is { } v)
                 return vdf[..v.Start] + number + vdf[(v.Start + v.Length)..];
 
-            // App block exists without a Playtime: add one just inside its closing brace.
-            string indent = IndentBefore(vdf, app.Close) + "\t";
-            return vdf.Insert(LineStart(vdf, app.Close), $"{indent}\"Playtime\"\t\t\"{number}\"\n");
+            return InsertBeforeClosingBrace(vdf, app.Close,
+                $"\"Playtime\"\t\"{number}\"");
         }
 
-        // No block for this app yet: add one to the end of "apps".
         if (FindBlock(vdf, AppsPath) is not { } apps) return null;
-        string ind = IndentBefore(vdf, apps.Close) + "\t";
-        return vdf.Insert(LineStart(vdf, apps.Close),
-            $"{ind}\"{appId}\"\n{ind}{{\n{ind}\t\"Playtime\"\t\t\"{number}\"\n{ind}}}\n");
+        string newline = vdf.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        return InsertBeforeClosingBrace(vdf, apps.Close,
+            $"\"{appId}\"{newline}{{{newline}\t\"Playtime\"\t\"{number}\"{newline}}}");
+    }
+
+    // In a compact one-line VDF, LineStart(close) points to the start of the *file*.
+    // Never insert there: that would move a new app or value outside the Steam apps block.
+    private static string InsertBeforeClosingBrace(string vdf, int close, string entry)
+    {
+        string newline = vdf.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        int start = LineStart(vdf, close);
+        bool closingBraceHasOwnLine = vdf.AsSpan(start, close - start).Trim().IsEmpty;
+        string closingIndent = closingBraceHasOwnLine ? vdf[start..close] : "";
+        int insertAt = closingBraceHasOwnLine ? start : close;
+        string childIndent = closingIndent + "\t";
+        string addition = closingBraceHasOwnLine
+            ? childIndent + entry.Replace(newline, newline + childIndent) + newline
+            : newline + childIndent + entry.Replace(newline, newline + childIndent) + newline;
+        return vdf.Insert(insertAt, addition);
     }
 
     private static (int Open, int Close)? FindApp(string vdf, long appId) =>
@@ -210,8 +241,13 @@ public class PlaytimeService
 
     private static (string Text, byte[] Bom) Decode(byte[] bytes)
     {
+        if (bytes.Length >= 2 && ((bytes[0] == 0xFF && bytes[1] == 0xFE) ||
+            (bytes[0] == 0xFE && bytes[1] == 0xFF)))
+            throw new InvalidDataException("UTF-16 Steam configuration is not supported.");
         bool bom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
-        return (Encoding.UTF8.GetString(bytes, bom ? 3 : 0, bytes.Length - (bom ? 3 : 0)),
-                bom ? [0xEF, 0xBB, 0xBF] : []);
+        string text = new UTF8Encoding(false, true).GetString(bytes,
+            bom ? 3 : 0, bytes.Length - (bom ? 3 : 0));
+        if (text.Contains('\0')) throw new InvalidDataException("Steam config contains NUL bytes.");
+        return (text, bom ? [0xEF, 0xBB, 0xBF] : []);
     }
 }

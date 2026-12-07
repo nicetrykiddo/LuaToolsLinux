@@ -44,23 +44,26 @@ public static partial class SteamAccount
     /// </remarks>
     public static uint? FromLoginUsers(string vdf)
     {
-        ulong? best = null;
-        long bestStamp = long.MinValue;
-
+        var accounts = new List<(uint Id, bool MostRecent, long Timestamp)>();
         foreach (Match user in UserBlock().Matches(vdf))
         {
-            ulong id = ulong.Parse(user.Groups[1].Value);
-            var fields = Pair().Matches(user.Groups[2].Value)
-                .ToDictionary(p => p.Groups[1].Value, p => p.Groups[2].Value, StringComparer.OrdinalIgnoreCase);
-
-            if (fields.GetValueOrDefault("MostRecent") == "1") return ToAccountId(id);
-
+            if (!ulong.TryParse(user.Groups[1].Value, out ulong steamId) ||
+                ToAccountId(steamId) is not { } id) continue;
+            var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (Match field in Pair().Matches(user.Groups[2].Value))
+                fields[field.Groups[1].Value] = field.Groups[2].Value;
             long stamp = long.TryParse(fields.GetValueOrDefault("timestamp"), out long t) ? t : 0;
-            if (stamp > bestStamp) { bestStamp = stamp; best = id; }
+            accounts.Add((id, fields.GetValueOrDefault("MostRecent") == "1", stamp));
         }
-        return best is { } b ? ToAccountId(b) : null;
+        var recent = accounts.Where(a => a.MostRecent).Select(a => a.Id).Distinct().ToArray();
+        if (recent.Length > 0) return recent.Length == 1 ? recent[0] : null;
+        if (accounts.Count == 0) return null;
+        long newest = accounts.Max(a => a.Timestamp);
+        var winners = accounts.Where(a => a.Timestamp == newest).Select(a => a.Id).Distinct().ToArray();
+        return winners.Length == 1 ? winners[0] : null;
     }
 
     private static uint? ToAccountId(ulong steamId64) =>
-        steamId64 > SteamId64Base ? (uint)(steamId64 - SteamId64Base) : null;
+        steamId64 > SteamId64Base && steamId64 - SteamId64Base <= uint.MaxValue
+            ? (uint)(steamId64 - SteamId64Base) : null;
 }
