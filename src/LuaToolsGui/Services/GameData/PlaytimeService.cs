@@ -67,6 +67,12 @@ public class PlaytimeService
 
             string tmp = path + ".tmp";
             File.WriteAllBytes(tmp, [.. bom, .. Encoding.UTF8.GetBytes(updated)]);
+            if (OperatingSystem.IsLinux())
+            {
+                var mode = File.GetUnixFileMode(path);
+                File.SetUnixFileMode(tmp, mode);
+                File.SetUnixFileMode(bak, mode);
+            }
             File.Move(tmp, path, overwrite: true);
             return null;
         }

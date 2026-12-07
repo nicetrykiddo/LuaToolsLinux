@@ -53,6 +53,8 @@ public sealed class GameDataParityTests
                 """;
             string file = Path.Combine(location, "localconfig.vdf");
             File.WriteAllText(file, source);
+            if (OperatingSystem.IsLinux())
+                File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite);
             var service = new PlaytimeService(() => root, () => false);
             Assert.Equal(15, service.GetMinutes(AppId));
             Assert.Null(service.SetMinutes(AppId, 42));
@@ -60,6 +62,13 @@ public sealed class GameDataParityTests
             Assert.Equal(60, service.GetMinutes(481));
             Assert.True(File.Exists(file + ".bak"));
             Assert.Equal(source, File.ReadAllText(file + ".bak"));
+            if (OperatingSystem.IsLinux())
+            {
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                    File.GetUnixFileMode(file));
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                    File.GetUnixFileMode(file + ".bak"));
+            }
             Assert.NotNull(service.SetMinutes(AppId, -1));
             Assert.Equal(42, service.GetMinutes(AppId));
             Assert.NotNull(new PlaytimeService(() => root, () => true).SetMinutes(AppId, 30));
@@ -120,6 +129,9 @@ public sealed class GameDataParityTests
             Assert.Equal(3, Assert.Single(loaded.Stats, s => s.ApiName == "Kills").Value);
 
             string user = Path.Combine(statsDir, $"UserGameStats_{AccountId}_{AppId}.bin");
+            if (OperatingSystem.IsLinux())
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                    File.GetUnixFileMode(user));
             byte[] original = File.ReadAllBytes(user);
             var second = service.SaveToFile(AppId, new GameStatsEdit(
                 new Dictionary<string, bool> { ["ACH_WIN"] = false },

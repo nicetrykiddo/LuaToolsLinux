@@ -259,6 +259,10 @@ namespace SAM.Game
             {
                 this.WriteAsBinary(output);
             }
+            if (OperatingSystem.IsLinux())
+                File.SetUnixFileMode(tmp, File.Exists(path)
+                    ? File.GetUnixFileMode(path)
+                    : UnixFileMode.UserRead | UnixFileMode.UserWrite);
             File.Move(tmp, path, overwrite: true);
         }
 
