@@ -29,6 +29,9 @@ internal static class SlsSteamPipe
     [DllImport("libc", EntryPoint = "ftruncate", SetLastError = true)]
     private static extern int TruncateFile(int fd, long length);
 
+    [DllImport("libc", EntryPoint = "lseek", SetLastError = true)]
+    private static extern long SeekFile(int fd, long offset, int whence);
+
     internal static string CompatibilityCommand(long appId, string? tool = null)
     {
         ValidateAppId(appId);
@@ -80,8 +83,11 @@ internal static class SlsSteamPipe
                 int type = Marshal.ReadInt32(stat, modeOffset) & TypeMask;
                 if (type is not RegularFile and not NamedPipe)
                     throw new IOException("The SLSsteam API endpoint is not a regular file or FIFO.");
-                if (type == RegularFile && TruncateFile(fd, 0) != 0)
-                    throw new IOException("Could not reset the SLSsteam API command file.");
+                if (type == RegularFile)
+                {
+                    if (TruncateFile(fd, 0) != 0 || SeekFile(fd, 0, 0) != 0)
+                        throw new IOException("Could not reset the SLSsteam API command file.");
+                }
             }
             finally { Marshal.FreeHGlobal(stat); }
 
