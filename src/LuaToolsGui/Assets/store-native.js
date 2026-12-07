@@ -281,8 +281,11 @@
       if (add?.Busy) activity(content);
       if (game.SteamInstallState !== 'Installed') {
         const installControls = element('div','buttons',null,content);
-        workingButton(add?.SteamInstallAttempt && add.Busy ? 'Starting Steam download…' :
-          'Install with LuaTools','install-game',installControls,'primary',Boolean(add?.Busy) || pending('install-game'));
+        const steamDownloading = ['Downloading','Staging'].includes(game.SteamInstallState);
+        workingButton(steamDownloading ? 'Steam download in progress…' :
+          add?.SteamInstallAttempt && add.Busy ? 'Starting Steam download…' :
+          'Install with LuaTools','install-game',installControls,'primary',
+          Boolean(add?.Busy) || pending('install-game') || steamDownloading);
         if (pending('install-game')) activity(content);
       }
       const cleanupControls = element('div','buttons',null,content);
