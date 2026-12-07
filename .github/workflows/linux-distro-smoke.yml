@@ -39,9 +39,14 @@ jobs:
           fi
       - name: Test Steam Store controls
         run: node --test tests/steam-store-native.test.cjs
+      - name: Exercise rootless portable install and uninstall
+        shell: bash
+        run: bash scripts/test-portable-installer.sh
       - name: Check scripts and Arch packaging syntax
         shell: bash
         run: |
           bash -n scripts/build-linux-depot-helper.sh
+          bash -n scripts/install-portable.sh
+          bash -n scripts/test-portable-installer.sh
           bash -n packaging/aur/PKGBUILD
           sh -n packaging/aur/luatools-linux

@@ -31,13 +31,17 @@ jobs:
           test -x publish/linux-x64/tools/depotdownloader/DepotDownloaderMod
           test -f publish/linux-x64/Assets/store-native.js
           cp LICENSE publish/linux-x64/LICENSE
+          cp scripts/install-portable.sh publish/linux-x64/install-portable.sh
           cat > publish/linux-x64/README-LINUX-PORTABLE.txt <<'EOF'
           LuaTools Linux portable release (x64).
           Start with ./LuaTools
           Run ./LuaTools --doctor to check Steam and Linux integrations.
           Run ./LuaTools --setup-overlay to configure the standalone Steam Store overlay.
           Requires native desktop libraries including fontconfig, X11 and a supported Steam install.
-          This tarball does not install systemd units, desktop launchers or automatic updates.
+          To install a home-directory launcher and systemd user watcher, run:
+            bash scripts/install-portable.sh /path/to/official-archive.tar.gz
+          from a checkout of the repository. The tarball itself does not register
+          systemd units, desktop launchers or automatic updates.
           Only run the Steam integration on a machine where you have authorized access.
           EOF
           name="LuaToolsLinux-linux-x64-${GITHUB_REF_NAME//\//-}"
