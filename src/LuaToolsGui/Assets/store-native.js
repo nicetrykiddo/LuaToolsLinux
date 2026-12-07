@@ -157,9 +157,12 @@
         (pending.signature !== null && pending.signature !== signature(action)))
       delete state.pendingActions[action];
   }
-  const requestKey = (action, extra = {}) =>
-    ['edit-depot','set-overlay-setting','switch-build'].includes(action)
-      ? action + ':' + JSON.stringify(extra) : action;
+  const requestKey = (action, extra = {}) => {
+    if (action === 'edit-depot') return action + ':' + extra.depotId + ':' + extra.operation;
+    if (action === 'set-overlay-setting') return action + ':' + extra.setting;
+    if (action === 'switch-build') return action + ':' + extra.buildHash;
+    return action;
+  };
   const pending = action => Boolean(state.pendingActions[action]);
   const enqueue = (action, extra = {}) => {
     globalThis.luatoolsStoreActions ??= [];
