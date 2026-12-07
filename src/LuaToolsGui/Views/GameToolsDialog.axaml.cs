@@ -71,17 +71,20 @@ public partial class GameToolsDialog : Window
         {
             var snapshot = _stats.Load(_appId);
             bool accountReady = snapshot.AccountId is not null;
+            bool statsEditable = editable && accountReady && !snapshot.CloudRedirectManaged;
             SavePlaytime.IsEnabled = editable && accountReady;
             PlaytimeMinutes.IsEnabled = editable && accountReady;
             foreach (var row in snapshot.Achievements)
-                _achievementRows.Add(new AchievementEditorRow(row, editable));
+                _achievementRows.Add(new AchievementEditorRow(row, statsEditable));
             foreach (var row in snapshot.Stats)
-                _statRows.Add(new StatEditorRow(row, editable));
+                _statRows.Add(new StatEditorRow(row, statsEditable));
             PlaytimeMinutes.Text = _playtime.GetMinutes(_appId)?.ToString(CultureInfo.InvariantCulture) ?? "";
-            SaveStats.IsEnabled = editable && snapshot.HasSchema && accountReady;
+            SaveStats.IsEnabled = statsEditable && snapshot.HasSchema;
             ApplySearch();
             Status.Text = !accountReady
                 ? "No signed-in Steam account could be identified. No files will be changed."
+                : snapshot.CloudRedirectManaged
+                    ? "CloudRedirect manages this game's stats. Achievements and stat editing are read-only."
                 : snapshot.HasSchema
                     ? _achievementRows.Count + " achievements, " + _statRows.Count + " stats"
                     : "Steam has no cached stats schema for this game.";
@@ -155,7 +158,7 @@ public partial class GameToolsDialog : Window
         }
         catch (Exception ex) { Status.Text = "Save failed: " + ex.Message; }
         finally { SaveStats.IsEnabled = !SteamService.IsSteamRunning() &&
-            _achievementRows.Count + _statRows.Count > 0; }
+            (_achievementRows.Any(a => a.CanEdit) || _statRows.Any(s => s.CanEdit)); }
     }
 
     private void SavePlaytime_Click(object? sender, RoutedEventArgs e)

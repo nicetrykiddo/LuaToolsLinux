@@ -211,4 +211,26 @@ public sealed class GameDataParityTests
             "\" { \"MostRecent\" \"1\" } }";
         Assert.Null(SteamAccount.FromLoginUsers(overflow));
     }
+    [Fact]
+    public void CloudRedirectManagedStatsAreReadOnly()
+    {
+        string root = Directory.CreateTempSubdirectory("lt-cr-stats-").FullName;
+        try
+        {
+            Setup(root);
+            string directory = BuildSchema(root);
+            var cr = Path.Combine(root, "cloud_redirect", "stats", AccountId.ToString());
+            Directory.CreateDirectory(cr);
+            File.WriteAllText(Path.Combine(cr, AppId + ".json"), "{}");
+            var service = Service(root);
+            Assert.True(service.Load(AppId).CloudRedirectManaged);
+            var result = service.SaveToFile(AppId, new GameStatsEdit(
+                new Dictionary<string, bool> { ["ACH_WIN"] = true },
+                new Dictionary<string, double>()));
+            Assert.Equal(StatsSaveOutcome.Failed, result.Outcome);
+            Assert.False(File.Exists(Path.Combine(directory,
+                $"UserGameStats_{AccountId}_{AppId}.bin")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
 }

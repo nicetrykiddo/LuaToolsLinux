@@ -331,6 +331,9 @@ public class GameStatsService
         if (edit.Achievements.Count == 0 && edit.Stats.Count == 0)
             return new(StatsSaveOutcome.Failed, "No changes to save.");
         string? crPath = CloudRedirectPath(appId, acct) is { } c && File.Exists(c) ? c : null;
+        if (crPath is not null)
+            return new(StatsSaveOutcome.Failed,
+                "CloudRedirect manages this game's stats. Offline edits are disabled to avoid desynchronizing its cache.");
 
         try
         {

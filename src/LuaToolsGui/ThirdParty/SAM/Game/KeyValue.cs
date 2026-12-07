@@ -254,16 +254,25 @@ namespace SAM.Game
         /// Steam a truncated stats file.</summary>
         public void SaveAsBinary(string path)
         {
-            string tmp = path + ".tmp";
-            using (var output = File.Create(tmp))
+            string tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
             {
-                this.WriteAsBinary(output);
+                using (var output = new FileStream(tmp, new FileStreamOptions
+                {
+                    Mode = FileMode.CreateNew,
+                    Access = FileAccess.Write,
+                    Share = FileShare.None,
+                    UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite
+                }))
+                {
+                    this.WriteAsBinary(output);
+                    output.Flush(flushToDisk: true);
+                }
+                if (OperatingSystem.IsLinux() && File.Exists(path))
+                    File.SetUnixFileMode(tmp, File.GetUnixFileMode(path));
+                File.Move(tmp, path, overwrite: true);
             }
-            if (OperatingSystem.IsLinux())
-                File.SetUnixFileMode(tmp, File.Exists(path)
-                    ? File.GetUnixFileMode(path)
-                    : UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            File.Move(tmp, path, overwrite: true);
+            finally { if (File.Exists(tmp)) File.Delete(tmp); }
         }
 
         private static void WriteString(Stream output, string value)
