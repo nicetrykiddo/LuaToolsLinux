@@ -317,12 +317,12 @@ internal static class StandaloneOverlay
                                 storeAdds.CheckSources(lookup.AppId);
                                 continue;
                             }
-                            if (action is { Action: "desktop-queue-fix", FixId: { } fixId,
+                            if (action is { Action: "desktop-queue-fix", FixId: { } selectedFixId,
                                 Operation: { } slot } requestFix)
                             {
                                 var available = fixCatalog.Snapshot().FirstOrDefault(
                                     item => item.AppId == requestFix.AppId && item.Phase == "ready");
-                                var listed = available?.Fixes.FirstOrDefault(item => item.Id == fixId &&
+                                var listed = available?.Fixes.FirstOrDefault(item => item.Id == selectedFixId &&
                                     (slot == "fix" ? item.HasFix : slot == "manifest" && item.HasManifest));
                                 if (listed is null)
                                 {
@@ -342,7 +342,7 @@ internal static class StandaloneOverlay
                                 string name = games.FirstOrDefault(item => item.AppId == requestFix.AppId)?.Name
                                     ?? requestFix.AppId.ToString();
                                 bool queued = DesktopQueueBridge.Send(new DesktopQueueBridge.Command(
-                                    "queue-fix", "", AppId: requestFix.AppId, FixId: fixId, Slot: slot,
+                                    "queue-fix", "", AppId: requestFix.AppId, FixId: selectedFixId, Slot: slot,
                                     GameName: name[..Math.Min(200, name.Length)],
                                     FixTitle: listed.Title[..Math.Min(200, listed.Title.Length)],
                                     FileName: filename[..Math.Min(200, filename.Length)]));
