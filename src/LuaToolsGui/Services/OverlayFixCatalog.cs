@@ -14,7 +14,6 @@ internal sealed class OverlayFixCatalog(CancellationToken stopping)
     private sealed class Entry(long appId)
     {
         internal View Current = new(appId, "idle", null, []);
-        internal DateTimeOffset LastFetchedAt;
     }
 
     private readonly ConcurrentDictionary<long, Entry> _entries = [];
@@ -28,8 +27,6 @@ internal sealed class OverlayFixCatalog(CancellationToken stopping)
         {
             var current = Volatile.Read(ref entry.Current);
             if (current.Phase == "checking") return false;
-            if (current.Phase == "ready" &&
-                DateTimeOffset.UtcNow - entry.LastFetchedAt < TimeSpan.FromMinutes(5)) return false;
             Volatile.Write(ref entry.Current, new View(appId, "checking", "Checking fix catalog…", []));
             _ = Task.Run(async () =>
             {
@@ -42,18 +39,16 @@ internal sealed class OverlayFixCatalog(CancellationToken stopping)
                     if (response.StatusCode == HttpStatusCode.NotFound)
                     {
                         Volatile.Write(ref entry.Current, new View(appId, "ready", null, []));
-                        entry.LastFetchedAt = DateTimeOffset.UtcNow;
                         return;
                     }
                     response.EnsureSuccessStatusCode();
                     var data = await response.Content.ReadFromJsonAsync<DenuvoFixesResponse>(
                         cancellationToken: stopping);
-                    var fixes = data?.Fixes.Take(30)
-                        .Select(fix => new Fix(fix.Id, fix.Title,
+                    var fixes = data?.Fixes?.Take(30)
+                        .Select(fix => new Fix(fix.Id, fix.Title.Length > 200 ? fix.Title[..200] : fix.Title,
                             fix.Description?.Length > 800 ? fix.Description[..800] : fix.Description,
                             fix.HasManifest, fix.HasFix, fix.CreatedAt)).ToArray() ?? [];
                     Volatile.Write(ref entry.Current, new View(appId, "ready", null, fixes));
-                    entry.LastFetchedAt = DateTimeOffset.UtcNow;
                 }
                 catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or
