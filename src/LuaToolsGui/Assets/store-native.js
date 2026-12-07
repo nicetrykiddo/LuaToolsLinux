@@ -691,7 +691,7 @@
         if (item.Message) element('p','note',item.Message,list);
       }
     }
-    if (add && !staleAddFailure) {
+    if (add && !staleAddFailure && !pending('install-game')) {
       row(content,'Store import',add.Phase + (add.Progress !== null && add.Progress !== undefined
         ? ' (' + Math.round(add.Progress) + '%)' : ''));
       if (add.Message) element('p','note',add.Message,content);
