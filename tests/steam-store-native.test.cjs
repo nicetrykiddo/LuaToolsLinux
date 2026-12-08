@@ -199,6 +199,35 @@ test('imported Lua offers a Steam install retry for a game not installed', () =>
   assert.ok(f.product.contains(f.purchase));
 });
 
+test('Steam install disables duplicate clicks until the service responds', () => {
+  const game={AppId:2406770,Name:'Bodycam',LuaImported:true,
+    SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[]};
+  const prior={AppId:2406770,Phase:'failed',Message:'Previous attempt failed.',
+    Busy:false,SteamInstallAttempt:true,Sources:[]};
+  const f=fixture('https://store.steampowered.com/app/2406770/Bodycam/',[game],[prior]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Manage game').click();
+  findButton(root.shadow,'Add game').click();
+  findButton(root.shadow,'Install with LuaTools').click();
+  const waiting=findButton(root.shadow,'Starting Steam download…');
+  assert.equal(waiting.disabled,true);
+  assert.equal(findButton(root.shadow,'Remove from LuaTools').disabled,true);
+  waiting.click();
+  assert.equal(f.evaluate([game],[prior]).action,'install-game');
+  assert.equal(f.evaluate([game],[prior]),null);
+  assert.equal(findButton(root.shadow,'Starting Steam download…').disabled,true);
+  assert.equal(f.context.luatoolsStoreNative.message,'Requesting Steam installation…');
+  f.context.luatoolsShowStatus('An install request is already running.');
+  assert.notEqual(findButton(root.shadow,'Install with LuaTools').disabled,true);
+  findButton(root.shadow,'Install with LuaTools').click();
+  const active={...prior,Phase:'registering',Busy:true,Message:'Requesting Steam download…'};
+  f.evaluate([game],[active]);
+  assert.equal(findButton(root.shadow,'Starting Steam download…').disabled,true);
+  f.evaluate([game],[{...active,Phase:'failed',Busy:false,Message:'No progress.'}]);
+  assert.notEqual(findButton(root.shadow,'Install with LuaTools').disabled,true);
+});
+
 test('file import keeps a spinner until the import callback finishes', () => {
   const f=fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/');
   f.evaluate();

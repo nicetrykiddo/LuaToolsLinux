@@ -118,7 +118,7 @@
     state = {root, shadow, card, tab:'add', expanded:false, previous:'',
       message:'', replacement:null, appId, sourceName:'', lastSource:'',
       filePending:false,filePendingSince:0,luaImportedBefore:game.LuaImported,
-      removing:false,confirmRemove:false,confirmDlc:false,selectedBuild:'',
+      removing:false,installPending:false,confirmRemove:false,confirmDlc:false,selectedBuild:'',
       renameBuild:false,deleteBuildHash:null,statusAt:0};
     globalThis.luatoolsStoreNative = state;
   } else {
@@ -142,6 +142,10 @@
   const staleAddResult = !game.LuaImported && add?.Phase === 'completed';
   const sourcesReady = add?.Phase === 'ready' && !add.Busy;
   if (!sourcesReady) state.pendingSource = null;
+  if (state.installPending && (!game.LuaImported ||
+      JSON.stringify(add) !== state.installSnapshot ||
+      Date.now() - state.installPendingSince > 20000))
+    state.installPending = false;
   if (state.luaImportedBefore === false && game.LuaImported) {
     state.message = '';
     state.pendingSource = null;
@@ -197,7 +201,15 @@
     'library':() => enqueue('library'),
     'fetch-manifests':() => enqueue('fetch-manifests'),
     'cancel-import-download':() => enqueue('cancel-import-download'),
-    'install-game':() => { enqueue('install-game'); state.message = 'Requesting Steam installation…'; render(true); },
+    'install-game':() => {
+      if (state.installPending || add?.Busy) return;
+      state.installPending = true;
+      state.installSnapshot = JSON.stringify(add);
+      state.installPendingSince = Date.now();
+      enqueue('install-game');
+      state.message = 'Requesting Steam installation…';
+      render(true);
+    },
     'generate-dlc':() => {
       enqueue('generate-dlc');
       state.confirmDlc = false;
@@ -241,14 +253,16 @@
       if (add?.Busy) activity(content);
       if (game.SteamInstallState !== 'Installed') {
         const installControls = element('div','buttons',null,content);
-        workingButton(add?.SteamInstallAttempt && add.Busy ? 'Starting Steam download…' :
-          'Install with LuaTools','install-game',installControls,'primary',Boolean(add?.Busy));
+        workingButton(state.installPending || (add?.SteamInstallAttempt && add.Busy)
+          ? 'Starting Steam download…' : 'Install with LuaTools',
+          'install-game',installControls,'primary',Boolean(add?.Busy || state.installPending));
       }
       const cleanupControls = element('div','buttons',null,content);
-      workingButton(state.removing ? 'Removing…' : 'Remove from LuaTools',
+      const removeButton = workingButton(state.removing ? 'Removing…' : 'Remove from LuaTools',
         'ask-remove-luatools',cleanupControls,'subtle',state.removing);
+      removeButton.disabled ||= state.installPending || Boolean(add?.Busy);
       actionHandlers['ask-remove-luatools'] = () => {
-        if (state.removing) return;
+        if (state.removing || state.installPending || add?.Busy) return;
         state.confirmRemove = true;
         render(true);
       };
@@ -645,7 +659,7 @@
   };
   if (add && ['ready','downloading','installing','registering','completed','failed','cancelled'].includes(add.Phase) &&
       (state.message === 'Requesting manifest bundle…' ||
-       state.message === 'Requesting Steam installation…' ||
+       (state.message === 'Requesting Steam installation…' && !state.installPending) ||
        state.message === 'Checking available sources…' ||
        state.message === 'Checking sources…'))
     state.message = '';
@@ -740,12 +754,17 @@
   }
   globalThis.luatoolsShowStatus = message => {
     if (globalThis.luatoolsStoreNative?.root !== root) return;
+    const installPending = state.installPending;
+    state.installPending = false;
     state.message = message ?? '';
     state.statusAt = Date.now();
     if (state.removing && !state.message.startsWith('Removing LuaTools data'))
       state.removing = false;
-    const status = state.card.querySelector('.feedback');
-    if (status) {status.textContent = state.message;status.hidden = !state.message;}
+    if (installPending) render(true);
+    else {
+      const status = state.card.querySelector('.feedback');
+      if (status) {status.textContent = state.message;status.hidden = !state.message;}
+    }
   };
   globalThis.luatoolsShowImportStatus = (message,review) => {
     if (globalThis.luatoolsStoreNative?.root !== root) return;
