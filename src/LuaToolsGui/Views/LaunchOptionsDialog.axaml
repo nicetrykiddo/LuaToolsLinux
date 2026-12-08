@@ -51,6 +51,7 @@
         </StackPanel>
 
         <TextBlock
+            x:Name="LoadMessage"
             Grid.Row="1"
             Margin="0,20,0,0"
             VerticalAlignment="Top"
@@ -60,11 +61,11 @@
             TextWrapping="Wrap"
             IsVisible="{Binding Error, Converter={StaticResource NullToCollapsed}}" />
 
-        <!-- Editor: visible only when not loading and no error -->
+        <!-- Editor: show once Steam's cache returned the game. -->
         <Grid
             Grid.Row="1"
             Margin="0,14,0,0"
-            IsVisible="{Binding IsLoading, Converter={StaticResource InverseBoolToVis}}">
+            IsVisible="{Binding HasLoadedApp}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="300" />
                 <ColumnDefinition Width="*" />

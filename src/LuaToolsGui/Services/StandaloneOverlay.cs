@@ -509,7 +509,8 @@ internal static class StandaloneOverlay
                                 continue;
                             try
                             {
-                                await OpenGameActionAsync(steamUri!, stop.Token);
+                                await OpenGameActionAsync(steamUri!, stop.Token,
+                                    forwardToSteam: action?.Action == "steam-launch-options");
                             }
                             catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
                             catch (Exception ex)
@@ -758,6 +759,8 @@ internal static class StandaloneOverlay
         uri = action switch
         {
             "library" => NativeSteamOperations.Url(NativeSteamOperations.Operation.OpenLibrary, id),
+            "steam-launch-options" when game?.SteamInstallState == "Installed" =>
+                NativeSteamOperations.Url(NativeSteamOperations.Operation.OpenGameProperties, id),
             "workshop" => $"https://steamcommunity.com/app/{id}/workshop/",
             "fixes" => $"luatools://fix/{id}",
             "desktop-add" => $"luatools://add/{id}",
@@ -774,9 +777,14 @@ internal static class StandaloneOverlay
         return uri is not null;
     }
 
-    private static async Task OpenGameActionAsync(string uri, CancellationToken ct)
+    private static async Task OpenGameActionAsync(string uri, CancellationToken ct,
+        bool forwardToSteam = false)
     {
-        var info = new ProcessStartInfo("/usr/bin/xdg-open") { UseShellExecute = false };
+        // A custom desktop URL handler may start its own Steam wrapper instead of forwarding
+        // the Properties request to the client that is already displaying the overlay.
+        string executable = forwardToSteam && File.Exists("/usr/bin/steam")
+            ? "/usr/bin/steam" : "/usr/bin/xdg-open";
+        var info = new ProcessStartInfo(executable) { UseShellExecute = false };
         info.ArgumentList.Add(uri);
         using var request = Process.Start(info)
             ?? throw new IOException("Could not start the desktop URL handler.");

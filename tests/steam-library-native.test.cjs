@@ -154,10 +154,10 @@ test('Library tools sit immediately below the visible Steam links and keep their
   const bar=root.shadowRoot.children[1].children[0];
   const buttons=bar.children.filter(n=>n.tagName==='button');
   assert.deepEqual(buttons.map(b=>b.textContent),
-    ['Manage builds','Fixes','Downloads','Back up saves','Workshop']);
-  buttons[0].click();
+    ['Manage builds','Launch options','Fixes','Downloads','Back up saves','Workshop']);
+  buttons[1].click();
   const action=f.evaluate();
-  assert.equal(action.action,'desktop-builds');
+  assert.equal(action.action,'steam-launch-options');
   assert.equal(action.appId,105600);
   assert.equal(links.nextSibling,root);
 

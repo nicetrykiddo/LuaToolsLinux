@@ -5,6 +5,7 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using LuaToolsGui.Controls;
 using LuaToolsGui.Services;
+using LuaToolsGui.Services.AppInfo;
 using LuaToolsGui.Services.Downloads;
 using LuaToolsGui.ViewModels;
 using LuaToolsGui.Views;
@@ -120,7 +121,21 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("Game tools dialog controls did not initialize.");
             toolsDialog.Close();
 
-            Console.WriteLine("Full GUI smoke passed: " + pages.Length + " pages plus game-data dialog");
+            var launchService = new LaunchOptionsService(() => null, () => false, () => { }, () => { },
+                _services.GetRequiredService<LaunchModStore>(), backupDir: null);
+            var launchViewModel = new LaunchOptionsViewModel(launchService, _services.GetRequiredService<ToastService>());
+            var launchDialog = new LaunchOptionsDialog(launchViewModel, 480, "Smoke test game");
+            var launchClosed = launchDialog.ShowDialog(this);
+            for (int attempt = 0; attempt < 80 && launchViewModel.IsLoading; attempt++)
+                await Task.Delay(25);
+            var loadMessage = launchDialog.FindControl<TextBlock>("LoadMessage");
+            if (launchViewModel.AppId != 480 || launchViewModel.IsLoading ||
+                loadMessage is not { IsVisible: true } || string.IsNullOrWhiteSpace(loadMessage.Text))
+                throw new InvalidOperationException("The Launch Options dialog did not show the missing cache message.");
+            launchDialog.Close();
+            await launchClosed;
+
+            Console.WriteLine("Full GUI smoke passed: " + pages.Length + " pages plus game-data and Launch Options dialogs");
             Environment.Exit(0);
         }
         catch (Exception ex)

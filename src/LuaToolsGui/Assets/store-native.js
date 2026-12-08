@@ -149,7 +149,7 @@
     'remove-manifests','set-overlay-setting','cancel-import-download',
     'open-downloads','library','workshop','play','fixes','desktop-builds','desktop-downloads',
     'desktop-add','desktop-mode','desktop-plugin','desktop-settings','desktop-saves',
-    'desktop-launch-options','desktop-queue-control','desktop-queue-fix']);
+    'steam-launch-options','desktop-launch-options','desktop-queue-control','desktop-queue-fix']);
   const longActions = new Set(['install-game','lookup-sources','lookup-fixes','download-from-source',
     'generate-dlc','fetch-manifests','load-build-history','sign-in']);
   const signature = action => {
@@ -294,6 +294,7 @@
     'desktop-plugin':() => enqueue('desktop-plugin'),
     'desktop-settings':() => enqueue('desktop-settings'),
     'desktop-saves':() => enqueue('desktop-saves'),
+    'steam-launch-options':() => enqueue('steam-launch-options'),
     'desktop-launch-options':() => enqueue('desktop-launch-options'),
     'remove-luatools':() => {
       if (state.removing || !game.LuaImported) return;
@@ -531,7 +532,7 @@
       const actions = element('div','buttons',null,content);
       button('Save current as preset','save-preset',actions);
       button('Edit Lua in desktop','desktop-builds',actions,'subtle');
-      button('Edit launch options','desktop-launch-options',actions,'subtle');
+      button('Advanced launch editor','desktop-launch-options',actions,'subtle');
       actionHandlers['save-preset'] = () => {
         enqueue('save-preset',{label:''});
         state.message = 'Saving preset…';
@@ -540,6 +541,8 @@
     }
     const steamActions = element('div','buttons',null,content);
     button('Open in Steam Library','library',steamActions,'subtle');
+    if (game.SteamInstallState === 'Installed')
+      button('Launch options in Steam','steam-launch-options',steamActions,'subtle');
     button('Browse Steam Workshop','workshop',steamActions,'subtle');
     button('Open save backup manager','desktop-saves',steamActions,'subtle');
     const catalog = element('section','',null,content);

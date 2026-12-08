@@ -185,6 +185,8 @@ public sealed class StandaloneOverlayTests
 
     [Theory]
     [InlineData("library", 2406770, "Installed", "steam://nav/games/details/2406770")]
+    [InlineData("steam-launch-options", 2406770, "Installed", "steam://gameproperties/2406770")]
+    [InlineData("steam-launch-options", 2406770, "NotStarted", null)]
     [InlineData("workshop", 2406770, "Installed", "https://steamcommunity.com/app/2406770/workshop/")]
     [InlineData("desktop-saves", 2406770, "Installed", "luatools://saves/2406770")]
     [InlineData("fixes", 2406770, "Installed", "luatools://fix/2406770")]

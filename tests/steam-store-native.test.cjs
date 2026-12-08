@@ -601,6 +601,22 @@ test('Workshop and save-backup links are safe explicit game actions',()=>{
   assert.equal(f.evaluate().action,'desktop-saves');
 });
 
+test('Store launch options open Steam while the advanced editor opens LuaTools', () => {
+  const game = {AppId:105600, Name:'Terraria', LuaImported:true, SteamInstallState:'Installed'};
+  const f = fixture('https://store.steampowered.com/app/105600/', [game]);
+  f.evaluate();
+  const shadow = f.document.getElementById('luatools-store-controls').shadow;
+  findButton(shadow, 'Manage game').click();
+  findButton(shadow, 'Launch options in Steam').click();
+  const request = f.evaluate();
+  assert.equal(request.action, 'steam-launch-options');
+  assert.equal(request.appId, 105600);
+  findButton(shadow, 'Advanced launch editor').click();
+  assert.equal(f.evaluate().action, 'desktop-launch-options');
+  f.evaluate([{...game, SteamInstallState:'NotStarted'}]);
+  assert.equal(findButton(shadow, 'Launch options in Steam'), undefined);
+});
+
 test('online fix actions require confirmation and send explicit fix id and slot',()=>{
   const game={AppId:105600,Name:'Terraria',LuaImported:true,
     SteamInstallState:'Installed',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};

@@ -152,6 +152,8 @@
       !['Downloading','Staging'].includes(game.SteamInstallState))
     command('Install with LuaTools','install-game');
   command('Manage builds','desktop-builds');
+  if (game.SteamInstallState === 'Installed')
+    command('Launch options','steam-launch-options');
   command('Fixes','fixes');
   command('Downloads','desktop-downloads');
   command('Back up saves','desktop-saves');
