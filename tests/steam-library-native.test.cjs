@@ -52,9 +52,10 @@ function run(url,app,includeDetails=true,selectedAppId=null){
     querySelector:sel=>sel.includes('appdetails_')&&includeDetails?details:null,
     querySelectorAll:sel=>sel==='img[src*="library_hero.jpg"]'&&includeDetails?[hero]:[]};
   const context=vm.createContext({location:new URL(url),document:doc});
-  const evaluate=(games=[app])=>vm.runInContext(
+  const evaluate=(games=[app],storeAdds=[])=>vm.runInContext(
     source.replace('__LUATOOLS_GAMES_JSON__',JSON.stringify(games))
-      .replace('__LUATOOLS_SELECTED_APP_ID__',JSON.stringify(selectedAppId)),context);
+      .replace('__LUATOOLS_SELECTED_APP_ID__',JSON.stringify(selectedAppId))
+      .replace('__LUATOOLS_STORE_ADDS_JSON__',JSON.stringify(storeAdds)),context);
   return {context,evaluate,body,details,hero};
 }
 test('Library actions use selected app ID and block repeated clicks',()=>{
@@ -164,4 +165,22 @@ test('Library tools sit immediately below the visible Steam links and keep their
   links.visible=false;
   assert.equal(f.evaluate(),null);
   assert.equal(root.parentElement,f.details);
+});
+
+test('Library install reports service progress and errors without disabling other tools',()=>{
+  const game={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'NotStarted'};
+  const f=run('https://steamloopback.host/routes/library/home',game);
+  const buttons=()=>f.details.children.find(n=>n.shadowRoot).shadowRoot.children[1].children[0].children;
+  const status=()=>f.details.children.find(n=>n.shadowRoot).shadowRoot.children[1].children[1].textContent;
+  f.evaluate();
+  buttons().find(n=>n.textContent==='Install with LuaTools').click();
+  assert.equal(f.evaluate().action,'install-game');
+  assert.match(status(),/Requesting/);
+  f.evaluate([game],[{AppId:105600,Busy:true,SteamInstallAttempt:true,Message:'Registering with Steam'}]);
+  assert.equal(status(),'Registering with Steam');
+  assert.equal(buttons().find(n=>n.textContent==='Install with LuaTools').disabled,true);
+  assert.equal(buttons().find(n=>n.textContent==='Manage builds').disabled,false);
+  f.evaluate([game],[{AppId:105600,Busy:false,SteamInstallAttempt:true,Message:'No download progress'}]);
+  assert.equal(status(),'No download progress');
+  assert.equal(buttons().find(n=>n.textContent==='Install with LuaTools').disabled,false);
 });

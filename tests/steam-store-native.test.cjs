@@ -637,3 +637,44 @@ test('online fix actions require confirmation and send explicit fix id and slot'
   assert.equal(action.fixId,'safe-id');
   assert.equal(action.slot,'fix');
 });
+
+test('Store shows a sign-in failure received from the service',()=>{
+  const f=fixture('https://store.steampowered.com/app/105600/');
+  f.evaluate();
+  const shadow=f.document.getElementById('luatools-store-controls').shadow;
+  findButton(shadow,'More LuaTools options').click();
+  findButton(shadow,'Account').click();
+  const failure='Could not complete lua.tools sign-in. Try again.';
+  f.evaluate([],[],[],{SignInMessage:failure});
+  assert.ok(children(shadow).some(n=>n.attrs.role==='status' && n.textContent===failure));
+});
+
+test('Store preserves a draft build name across download updates',()=>{
+  const game={AppId:105600,LuaImported:true,SavedBuilds:[{Label:'Original',Hash:'a'.repeat(64),Active:true}]};
+  const f=fixture('https://store.steampowered.com/app/105600/',[game]);
+  f.evaluate();
+  const shadow=f.document.getElementById('luatools-store-controls').shadow;
+  findButton(shadow,'Manage game').click();
+  findButton(shadow,'Rename selected').click();
+  const field=()=>children(shadow).find(n=>n.type==='text');
+  field().value='New name';
+  for(const handler of field().events.input) handler({isTrusted:true});
+  f.evaluate([game],[],[],{DesktopJobs:[{AppId:105600,Title:'Download',BytesRead:500}]});
+  assert.equal(field().value,'New name');
+  findButton(shadow,'Save name').click();
+  assert.equal(f.evaluate().label,'New name');
+});
+
+test('Store keeps working desktop shortcuts but omits Library navigation for an untracked app',()=>{
+  const f=fixture('https://store.steampowered.com/app/105600/');
+  f.evaluate();
+  const shadow=f.document.getElementById('luatools-store-controls').shadow;
+  findButton(shadow,'More LuaTools options').click();
+  findButton(shadow,'Versions').click();
+  assert.equal(findButton(shadow,'Open in Steam Library'),undefined);
+  findButton(shadow,'Open save backup manager').click();
+  assert.equal(f.evaluate().action,'desktop-saves');
+  findButton(shadow,'Fixes').click();
+  findButton(shadow,'Open full Fixes catalog in desktop').click();
+  assert.equal(f.evaluate().action,'fixes');
+});

@@ -14,7 +14,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
 {
     internal sealed record Source(string Name, string Label, bool CanDownload, string? Hint = null);
     internal sealed record View(long AppId, string Phase, string? Message, Source[] Sources,
-        double? Progress = null, bool SteamInstallAttempt = false)
+        double? Progress = null, bool SteamInstallAttempt = false, int InstallRequests = 0)
     {
         public bool Busy => Phase is "checking" or "downloading" or "installing" or "registering";
     }
@@ -23,6 +23,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
     {
         internal View Current = initial;
         internal CancellationTokenSource? Cancellation;
+        internal int InstallRequests;
     }
 
     private readonly ConcurrentDictionary<long, Entry> _entries = [];
@@ -32,7 +33,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
         _entries.TryGetValue(appId, out var entry) ? Volatile.Read(ref entry.Current) : null;
 
     internal View[] Snapshot() => _entries.Values
-        .Select(entry => Volatile.Read(ref entry.Current)).ToArray();
+        .Select(entry => Volatile.Read(ref entry.Current) with { InstallRequests = entry.InstallRequests }).ToArray();
 
     internal bool CheckSources(long appId)
     {
@@ -175,6 +176,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
         var entry = _entries.GetOrAdd(appId, id => new Entry(new View(id, "idle", null, [])));
         var prior = Volatile.Read(ref entry.Current);
         if (prior.Busy) return false;
+        entry.InstallRequests++;
         var cancellation = CancellationTokenSource.CreateLinkedTokenSource(stop);
         entry.Cancellation?.Dispose();
         entry.Cancellation = cancellation;
@@ -274,7 +276,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                     "Steam download started. Track it in Steam Downloads.",
                 SteamInstallRequestProbe.Outcome.AlreadyInstalled =>
                     "Steam reports this game is already installed.",
-                _ => "Steam showed no download progress after two spaced requests. Check Steam Downloads, license access, and SLSsteam logs."
+                _ => "Steam showed no download progress after two spaced requests. Check Steam Downloads and SLSsteam logs."
             };
             Volatile.Write(ref entry.Current, new View(appId, phase, message, sources,
                 phase == "completed" ? 100 : null, true));

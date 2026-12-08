@@ -15,7 +15,8 @@
     document.querySelector('.game_area_purchase_game');
   if (!purchase || !document.body.contains(purchase)) return null;
 
-  let game = games.find(item => item.AppId === appId);
+  const trackedGame = games.find(item => item.AppId === appId);
+  let game = trackedGame;
   if (!game) game = {
     AppId: appId,
     Name: document.querySelector('.apphub_AppName')?.textContent?.trim() || 'This game',
@@ -463,6 +464,7 @@
       select.addEventListener('change',event => {
         if (event.isTrusted) {
           state.selectedBuild = select.value;
+          state.renameBuild = false;
           render(true);
         }
       });
@@ -482,6 +484,7 @@
       actionHandlers['start-rename'] = () => {
         state.selectedBuild = select.value || chosen.Hash;
         state.renameBuild = true;
+        state.renameDraft = chosen.Label || '';
         state.deleteBuildHash = null;
         render(true);
       };
@@ -500,7 +503,8 @@
         const input = element('input','field',null,editor);
         input.type = 'text';
         input.maxLength = 80;
-        input.value = chosen.Label || '';
+        input.value = state.renameDraft;
+        input.addEventListener('input', () => { state.renameDraft = input.value; });
         const actions = element('div','buttons',null,editor);
         button('Save name','confirm-rename',actions,'primary');
         button('Cancel','cancel-rename',actions);
@@ -540,7 +544,8 @@
       };
     }
     const steamActions = element('div','buttons',null,content);
-    button('Open in Steam Library','library',steamActions,'subtle');
+    if (trackedGame) button('Open in Steam Library','library',steamActions,'subtle');
+    else element('p','note','Import or install this app before opening it in your Library.',steamActions);
     if (game.SteamInstallState === 'Installed')
       button('Launch options in Steam','steam-launch-options',steamActions,'subtle');
     button('Browse Steam Workshop','workshop',steamActions,'subtle');
@@ -782,6 +787,10 @@
     workingButton(settings.SignInPending ? 'Signing in…' :
       settings.HasSavedSession ? 'Sign in again' : 'Sign in',
       'sign-in',actions,'primary',Boolean(settings.SignInPending));
+    if (!settings.SignInPending && settings.SignInMessage) {
+      const result = element('p','note',settings.SignInMessage,content);
+      result.setAttribute('role','status');
+    }
     function toggle(label,setting,value) {
       const line = element('div','row',null,content);
       element('span','row-title',label,line);
@@ -824,6 +833,7 @@
     state.message = '';
   const snapshot = JSON.stringify({game,add,job,history,catalog,recentDownloads,desktopJobs,desktopQueueActive,settings:{
     HasSavedSession:settings.HasSavedSession,SignInPending:settings.SignInPending,
+    SignInMessage:settings.SignInMessage,
     AutoUpdateApps:settings.AutoUpdateApps,DnsMode:settings.DnsMode,
     FastFetch:settings.FastFetch,DonateKeys:settings.DonateKeys
   }});
@@ -833,6 +843,7 @@
       (state.replacement ? JSON.stringify(state.replacement) : '');
     if (!force && state.previous === key) return;
     if (!force && state.previous && Date.now() < (state.interactingUntil ?? 0)) return;
+    if (!force && state.renameBuild && state.shadow.activeElement?.type === 'text') return;
     state.previous = key;
     const card = state.card;
     card.replaceChildren();

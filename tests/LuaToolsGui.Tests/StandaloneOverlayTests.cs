@@ -47,6 +47,8 @@ public sealed class StandaloneOverlayTests
     [InlineData("desktop-settings", "settings")]
     [InlineData("desktop-mode", "mode")]
     [InlineData("desktop-plugin", "plugin")]
+    [InlineData("fixes", "fix")]
+    [InlineData("desktop-saves", "saves")]
     public void GlobalDesktopNavigationWorksWithoutTrackedGame(string action, string target)
     {
         Assert.True(StandaloneOverlay.TryGetGameActionUri(action, 1888660, [], out var uri));

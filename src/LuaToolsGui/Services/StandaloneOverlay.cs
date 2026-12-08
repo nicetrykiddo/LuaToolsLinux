@@ -217,6 +217,7 @@ internal static class StandaloneOverlay
                                     ManifestFetchStatus = job.Message ?? $"Manifest sync: {job.Label}",
                                 };
                         }
+                        var storeAddSnapshot = storeAdds.Snapshot();
                         string expression = script.Replace("__LUATOOLS_SETTINGS_JSON__",
                             JsonSerializer.Serialize(new
                             {
@@ -225,7 +226,7 @@ internal static class StandaloneOverlay
                                 SignInPending = signIn is { IsCompleted: false },
                                 SignInMessage = signIn is { IsCompletedSuccessfully: true } ? signIn.Result : null,
                                 ManifestJobs = manifestJobs.Snapshot(),
-                                StoreAdds = storeAdds.Snapshot(),
+                                StoreAdds = storeAddSnapshot,
                                 FixCatalog = fixCatalog.Snapshot(),
                                 BuildHistory = buildHistory.Snapshot(),
                                 DesktopJobs = DesktopQueueSnapshot.Read(),
@@ -244,6 +245,8 @@ internal static class StandaloneOverlay
                                 StringComparison.Ordinal);
                         string? libraryExpression = libraryScript?.Replace("__LUATOOLS_GAMES_JSON__",
                             JsonSerializer.Serialize(games), StringComparison.Ordinal);
+                        libraryExpression = libraryExpression?.Replace("__LUATOOLS_STORE_ADDS_JSON__",
+                            JsonSerializer.Serialize(storeAddSnapshot), StringComparison.Ordinal);
                         long? selectedLibraryApp = ReadSelectedLibraryApp(tabs.RootElement);
                         foreach (var tab in tabs.RootElement.EnumerateArray())
                         {
@@ -755,7 +758,7 @@ internal static class StandaloneOverlay
         var game = games.FirstOrDefault(game => game.AppId == id);
         // Global desktop navigation does not require a locally tracked game.
         if (game is null && action is not ("desktop-downloads" or "desktop-settings" or
-            "desktop-mode" or "desktop-plugin" or "workshop")) return false;
+            "desktop-mode" or "desktop-plugin" or "workshop" or "fixes" or "desktop-saves")) return false;
         uri = action switch
         {
             "library" => NativeSteamOperations.Url(NativeSteamOperations.Operation.OpenLibrary, id),

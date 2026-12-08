@@ -5,6 +5,7 @@
       !(shell || location.pathname.startsWith('/routes/library/') ||
         location.pathname === '/routes/')) return null;
   const games = __LUATOOLS_GAMES_JSON__;
+  const storeAdds = __LUATOOLS_STORE_ADDS_JSON__;
   const selectedAppId = __LUATOOLS_SELECTED_APP_ID__;
   const state = globalThis.luatoolsLibraryState ??=
     {appId:0,busy:null,busyAt:0,lastState:null};
@@ -54,6 +55,8 @@
   }
   const game = games.find(g => g.AppId === appId);
   if (!game) { removeStalePanel(); return null; }
+  const add = storeAdds.find(item => item.AppId === appId);
+  const installSnapshot = JSON.stringify(add ?? null);
   // Steam groups its game links in a visible region before the activity feed.
   const links = shell && [...details.querySelectorAll(':scope > .Panel > div > [role="region"]')]
     .find(region => region.getClientRects().length && region.querySelector('[role="link"]'));
@@ -75,6 +78,8 @@
   const sig = JSON.stringify([game.LuaImported,game.SteamInstallState]);
   if (state.appId !== appId) {
     state.busy = null;
+    state.installRequest = null;
+    state.installTimeout = null;
     state.appId = appId;
     state.lastRender = null;
     globalThis.luatoolsLibraryStatus = null;
@@ -82,15 +87,28 @@
     state.busy = null;
   }
   state.lastState = sig;
-  if (Date.now() - state.busyAt > (state.busy === 'install-game' ? 25000 : 5000))
+  if (Date.now() - state.busyAt > 5000)
     state.busy = null;
   const next = globalThis.luatoolsStoreActions?.shift() ?? null;
   const shadow = root.shadowRoot;
-  const statusText = globalThis.luatoolsLibraryStatus ?? '';
+  const serviceStatus = globalThis.luatoolsLibraryStatus;
+  if (state.installRequest) {
+    if (serviceStatus || state.installRequest.snapshot !== installSnapshot)
+      state.installRequest = null;
+    else if (Date.now() - state.installRequest.at > 15000) {
+      state.installRequest = null;
+      state.installTimeout = installSnapshot;
+    }
+  }
+  if (state.installTimeout !== installSnapshot) state.installTimeout = null;
+  const installBusy = Boolean(state.installRequest || add?.Busy);
+  const statusText = state.installRequest ? 'Requesting Steam installation…' :
+    serviceStatus || (state.installTimeout ? 'No update from the overlay service. Check Steam Downloads before retrying.' :
+      add?.SteamInstallAttempt ? add.Message : '') || '';
   if (state.lastStatus !== statusText && state.lastStatus != null && state.busy)
     state.busy = null;
   state.lastStatus = statusText;
-  const renderKey = JSON.stringify([appId,sig,state.busy,statusText]);
+  const renderKey = JSON.stringify([appId,sig,state.busy,installBusy,statusText]);
   // CDP polls repeatedly; tearing down Steam buttons on every poll loses keyboard
   // and controller focus and can swallow a real click before it reaches our handler.
   if (state.lastRender === renderKey && shadow.children.length > 0) return next;
@@ -133,16 +151,24 @@
     button.type = 'button';
     button.textContent = title;
     if (action === 'install-game') button.className = 'primary';
-    button.disabled = Boolean(state.busy);
-    if (state.busy === action) button.setAttribute('aria-busy','true');
+    button.disabled = action === 'install-game' ? installBusy : Boolean(state.busy);
+    if (state.busy === action || (action === 'install-game' && installBusy))
+      button.setAttribute('aria-busy','true');
     button.addEventListener('click', event => {
-      if (!event.isTrusted || state.busy) return;
+      if (!event.isTrusted || button.disabled ||
+          (action === 'install-game' ? state.installRequest : state.busy)) return;
       globalThis.luatoolsStoreActions ??= [];
       if (globalThis.luatoolsStoreActions.some(x =>
           x.action === action && x.appId === appId)) return;
       globalThis.luatoolsStoreActions.push({action,appId});
-      state.busy = action;
-      state.busyAt = Date.now();
+      if (action === 'install-game') {
+        state.installRequest = {snapshot:installSnapshot,at:Date.now()};
+        state.installTimeout = null;
+        globalThis.luatoolsLibraryStatus = null;
+      } else {
+        state.busy = action;
+        state.busyAt = Date.now();
+      }
       button.disabled = true;
       button.setAttribute('aria-busy','true');
     });
