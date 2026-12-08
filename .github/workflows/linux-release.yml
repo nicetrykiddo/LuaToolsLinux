@@ -41,14 +41,17 @@ jobs:
           Run ./LuaTools --setup-overlay to configure the standalone Steam Store overlay.
           Requires native desktop libraries including fontconfig, X11 and a supported Steam install.
           To install a home-directory launcher and systemd user watcher, run:
-            bash scripts/install-portable.sh /path/to/official-archive.tar.gz
-          from a checkout of the repository. The tarball itself does not register
-          systemd units, desktop launchers or automatic updates.
+            bash install-portable.sh /path/to/this-archive.tar.gz
+          Keep the adjacent .sha256 file. The installer is also a release asset
+          and supports --latest for a rootless installation without a checkout.
           Only run the Steam integration on a machine where you have authorized access.
           EOF
           name="LuaToolsLinux-linux-x64-${GITHUB_REF_NAME//\//-}"
           tar -C publish/linux-x64 -czf "${name}.tar.gz" .
           sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256"
+          cp "${name}.tar.gz" LuaToolsLinux-linux-x64.tar.gz
+          sha256sum LuaToolsLinux-linux-x64.tar.gz > LuaToolsLinux-linux-x64.tar.gz.sha256
+          cp scripts/install-portable.sh install-portable.sh
           echo "RELEASE_ARCHIVE=${name}" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         with:
@@ -56,6 +59,9 @@ jobs:
           path: |
             LuaToolsLinux-linux-x64-*.tar.gz
             LuaToolsLinux-linux-x64-*.tar.gz.sha256
+            LuaToolsLinux-linux-x64.tar.gz
+            LuaToolsLinux-linux-x64.tar.gz.sha256
+            install-portable.sh
           if-no-files-found: error
       - name: Publish tagged release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -66,3 +72,6 @@ jobs:
           files: |
             LuaToolsLinux-linux-x64-*.tar.gz
             LuaToolsLinux-linux-x64-*.tar.gz.sha256
+            LuaToolsLinux-linux-x64.tar.gz
+            LuaToolsLinux-linux-x64.tar.gz.sha256
+            install-portable.sh

@@ -110,8 +110,11 @@ internal static class PortableReleaseUpdate
         }
         finally
         {
-            try { File.Delete(digest); } catch (IOException) { }
-            if (!verified) try { File.Delete(path); } catch (IOException) { }
+            if (!verified)
+            {
+                try { File.Delete(digest); } catch (IOException) { }
+                try { File.Delete(path); } catch (IOException) { }
+            }
         }
     }
 
@@ -119,7 +122,7 @@ internal static class PortableReleaseUpdate
     {
         string script = Path.Combine(RootPath, "install-portable.sh");
         if (!IsPortableInstall(Environment.ProcessPath) || !File.Exists(script) ||
-            !File.Exists(archive)) return false;
+            !File.Exists(archive) || !File.Exists(archive + ".sha256")) return false;
         try
         {
             var start = new ProcessStartInfo("bash") { UseShellExecute = false,

@@ -1,9 +1,11 @@
 (() => {
   'use strict';
+  const shell = location.pathname === '/index.html';
   if (location.origin !== 'https://steamloopback.host' ||
-      !(location.pathname.startsWith('/routes/library/') ||
+      !(shell || location.pathname.startsWith('/routes/library/') ||
         location.pathname === '/routes/')) return null;
   const games = __LUATOOLS_GAMES_JSON__;
+  const selectedAppId = __LUATOOLS_SELECTED_APP_ID__;
   const state = globalThis.luatoolsLibraryState ??=
     {appId:0,busy:null,busyAt:0,lastState:null};
   const parseId = text => {
@@ -16,13 +18,22 @@
     document.getElementById('luatools-library-controls')?.remove();
   // Library UI URLs sometimes remain on /home while React changes the selected app.
   // Require a visible details panel, never guess from unrelated Library list items.
-  const details = document.querySelector('[class*="appdetails_Container"]') ||
+  let hero = null;
+  if (shell) {
+    const visibleHeroes = [...document.querySelectorAll('img[src*="library_hero.jpg"]')]
+      .filter(img => img.getClientRects().length > 0);
+    if (visibleHeroes.length === 1) hero = visibleHeroes[0];
+  }
+  const details = shell ? hero?.closest('.Panel') :
+    document.querySelector('[class*="appdetails_Container"]') ||
     document.querySelector('[class*="appdetails_AppDetails"]') ||
     document.querySelector('[class*="appdetails_OuterContainer"]');
   if (!details) { removeStalePanel(); return null; }
   // A nested [data-appid] may be a DLC, recommendation or another tile, not the
   // selected game. Require an App ID attached to the details container or its URL.
-  const routeId = parseId(location.pathname + location.hash);
+  const routeId = shell ? null : parseId(location.pathname + location.hash);
+  const heroId = shell ? Number(hero.getAttribute('src')?.match(
+    /\/assets\/(\d{1,10})\/(?:[^/?]+\/)*library_hero\.jpg(?:\?|$)/)?.[1] || 0) : null;
   const containerId = Number(details.getAttribute('data-appid') ||
     details.getAttribute('data-app-id') ||
     details.getAttribute('data-steam-app-id') || 0);
@@ -30,14 +41,21 @@
     removeStalePanel();
     return null;
   }
-  const appId = routeId || containerId;
+  // The shell keeps its URL while games change. Match Steam's selected-app
+  // tracker to the visible details artwork before showing or running actions.
+  if (shell && (!selectedAppId || heroId !== selectedAppId)) {
+    removeStalePanel();
+    return null;
+  }
+  const appId = shell ? heroId : routeId || containerId;
   if (!Number.isSafeInteger(appId) || appId <= 0 || appId > 0xffffffff) {
     removeStalePanel();
     return null;
   }
   const game = games.find(g => g.AppId === appId);
   if (!game) { removeStalePanel(); return null; }
-  const anchor = details.querySelector('[class*="appdetails_Header"]') ||
+  const anchor = shell ? details.firstElementChild :
+    details.querySelector('[class*="appdetails_Header"]') ||
     details.querySelector('[class*="appdetails_PlayBar"]') ||
     details.querySelector('[class*="appdetails_Gamelogo"]');
   if (!anchor) { removeStalePanel(); return null; }

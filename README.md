@@ -2,6 +2,20 @@
 
 A native Linux desktop port of [LuaTools](https://github.com/madoiscool/LuaTools), built with Avalonia and .NET 8. It provides Home, Add, Manage, Builds, Depots, Mode, Fixes, Downloads, Plugin, and Settings pages, plus 29 translations. The [feature and test record](LINUX.md) distinguishes implemented features from live verification.
 
+This feature branch adds a scoped Steam Library panel, offline achievements/stat/playtime editing, a rootless portable installer and release update checks. The Store panel works without a separate Steam UI framework. The desktop app and Steam controls share Lua files, settings and saved builds; Steam still performs game installation and launching.
+
+## Portable install on Linux x64
+
+The feature branch can build a self-contained archive with the pinned native depot helper. **No public release has been published yet.** After the first tagged release, download the installer asset and let it fetch the latest stable archive and matching SHA-256 file:
+
+```sh
+curl -fsSLO https://github.com/nicetrykiddo/LuaToolsLinux/releases/latest/download/install-portable.sh
+bash install-portable.sh --latest
+~/.local/bin/luatools-linux --doctor
+```
+
+The installer needs no root access, refuses unrelated installation folders, and preserves settings and Steam files on uninstall. It requires native Steam and systemd user services for automatic overlay startup. See [portable setup and limits](LINUX.md#rootless-portable-installation-preview).
+
 ## Install on Arch Linux
 
 Use native Steam from your package manager. The AUR recipe is in this repository; it has **not** been published to AUR yet.
@@ -13,7 +27,7 @@ makepkg -si
 luatools-linux
 ```
 
-After `git pull`, run `makepkg -si` from `packaging/aur` again. The recipe builds the latest **committed** checkout revision. It does not package uncommitted working-tree changes. The build needs the .NET 10 SDK for the depot helper; the installed app runs on .NET 8. `makepkg` installs dependencies through pacman after the build.
+To try this branch before it is merged, switch to `feat/linux-feature-parity` before building. After `git pull`, run `makepkg -si` from `packaging/aur` again. The recipe builds the latest **committed** checkout revision. It does not package uncommitted working-tree changes. The build needs the .NET 10 SDK for the depot helper; the installed app runs on .NET 8. `makepkg` installs dependencies through pacman after the build.
 
 For development without installing a package:
 
@@ -31,10 +45,10 @@ On Arch, the installed background service integrates LuaTools **into each game's
 
 - **Add game** checks available manifest providers, lets you choose a source, downloads and imports the Lua and depot manifest files, and reports progress. A saved **lua.tools sign-in** is needed for downloads. You can also import a local Lua, ZIP, or depot manifest.
 - **Versions** switches saved Lua builds and shows recent dated build IDs from SteamDB's read-only RSS; the desktop **Builds** page uses the exact same feed. Open full history when older records are absent. Build IDs alone are not depot manifest IDs, so downloading arbitrary historical builds is not yet automated. **Depots** lists installed and pinned manifests, with missing-manifest synchronization.
-- **Fixes** shows applied local fixes and lets you revert them; the online fix catalog and patch application still require the desktop app.
+- **Fixes** shows applied local fixes and lets you revert them. It also shows an on-demand online catalog; confirmed fix actions use the desktop download scheduler and install journal.
 - **Downloads** shows manifest import/synchronization and Steam download status. A successful Store source import registers imported depot metadata in the existing SLSsteam configuration and sends `reloadlua` and `install|APPID|0` through SLSsteam's local API. **Install with LuaTools** retries that step for an already imported game, including one imported from a local file. LuaTools reports **started** only after Steam shows actual download or staging progress. No separate installer CLI is invoked. **Remove from LuaTools** deletes imported Lua data while leaving Steam game files alone.
 
-Steam remains responsible for account access, game installation and launching. The desktop app and Store integration share settings, installed Lua files, depot cache and saved builds. **Their active download queues are not yet a single shared live queue**, and Library page integration is still planned; this is specifically for game Store pages. These boundaries are deliberate rather than pretending the Steam client exposes an official customization API.
+Steam remains responsible for account access, game installation and launching. The Store panel shows desktop download status, but the Store and desktop do not share every active download queue. A small selected-game Library panel is available on recognized native Steam details views. It was tested live on the current Steam client; other layouts still need validation. The integration does not modify Steam's internal React state.
 
 For diagnostics only, use `luatools-linux --doctor` or `luatools-linux --setup-overlay`. Neither command is needed for everyday imports.
 
@@ -50,14 +64,14 @@ Run `luatools-linux --doctor` for a **read-only** report of the Steam path, inte
 
 ## What is different here?
 
-This port includes the full desktop client, a local Arch package recipe, a Linux depot helper, a Lua build vault, in-Steam Store controls, a native SLSsteam API client and a test suite. [The implementation comparison](COMPARISON.md) discusses other Linux approaches without claiming unverified feature parity.
+This port combines a desktop client and Steam Store controls without requiring an extra Steam UI framework. The feature branch adds a selected-game Library panel, offline game-data editing, a rootless installer and a bounded Steam install retry. [The implementation comparison](COMPARISON.md) discusses other Linux approaches without claiming unverified feature parity.
 
 ## Current limits
 
 - The SLSsteam-native installer has API, configuration, safety and UI tests. A new end-to-end live install using only this backend is still pending. SLSsteam itself, Steam and working depot metadata remain required. This project does not bundle third-party native plugins.
 - The AUR recipe is local; no `yay -S` package exists until it is submitted.
 - CloudRedirect is hidden on Linux. Wine is needed for Windows-only helper programs.
-- The published folder has no automatic in-place updater. See [LINUX.md](LINUX.md) for the detailed record.
+- No public portable release exists yet. The release workflow and update path need a tagged release and live update validation. See [LINUX.md](LINUX.md) for the detailed record.
 
 ## Build and test
 

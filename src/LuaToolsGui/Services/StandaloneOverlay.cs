@@ -244,12 +244,13 @@ internal static class StandaloneOverlay
                                 StringComparison.Ordinal);
                         string? libraryExpression = libraryScript?.Replace("__LUATOOLS_GAMES_JSON__",
                             JsonSerializer.Serialize(games), StringComparison.Ordinal);
+                        long? selectedLibraryApp = ReadSelectedLibraryApp(tabs.RootElement);
                         foreach (var tab in tabs.RootElement.EnumerateArray())
                         {
                             if (!tab.TryGetProperty("url", out var url)) continue;
                             bool storePage = url.GetString().StartsWithStoreOrigin();
                             bool libraryPage = libraryExpression is not null &&
-                                IsLibraryRoute(url.GetString()) &&
+                                (IsLibraryRoute(url.GetString()) || IsLibraryShellTarget(tab)) &&
                                 (!tab.TryGetProperty("type", out var type) ||
                                  type.GetString() == "page");
                             if ((!storePage && !libraryPage) ||
@@ -267,7 +268,8 @@ internal static class StandaloneOverlay
                             try
                             {
                                 action = await connection.UpdateAsync(uri,
-                                    libraryPage ? libraryExpression! : expression,
+                                    libraryPage ? libraryExpression!.Replace("__LUATOOLS_SELECTED_APP_ID__",
+                                        JsonSerializer.Serialize(selectedLibraryApp), StringComparison.Ordinal) : expression,
                                     libraryPage ? LibraryOrigin : StoreOrigin, stop.Token);
                             }
                             catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
@@ -833,7 +835,7 @@ internal static class StandaloneOverlay
             string? id = frame.GetProperty("id").GetString();
             string? page = frame.GetProperty("url").GetString();
             if (id is null || !(expectedOrigin == LibraryOrigin
-                ? IsLibraryRoute(page) : page.StartsWithStoreOrigin()))
+                ? IsLibraryRoute(page) || IsLibraryShellPage(page) : page.StartsWithStoreOrigin()))
             {
                 ResetContext();
                 return null;
@@ -995,6 +997,38 @@ internal static class StandaloneOverlay
         url is not null && (url.StartsWith(LibraryRoutePrefix,
             StringComparison.OrdinalIgnoreCase) ||
             url.Equals(LibraryOrigin + "/routes/", StringComparison.OrdinalIgnoreCase));
+
+    internal static bool IsLibraryShellTarget(JsonElement tab) =>
+        tab.TryGetProperty("title", out var title) && title.GetString() == "Steam" &&
+        tab.TryGetProperty("url", out var url) &&
+        url.GetString()?.StartsWith("about:blank?", StringComparison.OrdinalIgnoreCase) == true &&
+        url.GetString()!.Contains("browserType=4", StringComparison.Ordinal);
+
+    internal static bool IsLibraryShellPage(string? url) =>
+        url is not null && (url.Equals(LibraryOrigin + "/index.html", StringComparison.OrdinalIgnoreCase) ||
+            url.StartsWith(LibraryOrigin + "/index.html?", StringComparison.OrdinalIgnoreCase));
+
+    internal static long? ReadSelectedLibraryApp(JsonElement tabs)
+    {
+        long? selected = null;
+        foreach (var tab in tabs.EnumerateArray())
+        {
+            if (!tab.TryGetProperty("url", out var value)) continue;
+            string? url = value.GetString();
+            if (url?.StartsWith("data:text/html,", StringComparison.OrdinalIgnoreCase) != true) continue;
+            string decoded = Uri.UnescapeDataString(url);
+            const string marker = ":/library/app/";
+            int start = decoded.IndexOf(marker, StringComparison.Ordinal);
+            if (start < 0 || !decoded.Contains("<!--tracking:", StringComparison.Ordinal)) continue;
+            start += marker.Length;
+            int end = decoded.IndexOf("-->", start, StringComparison.Ordinal);
+            if (end < 0 || !long.TryParse(decoded[start..end], out long id) || id <= 0 || id > uint.MaxValue)
+                continue;
+            if (selected is not null && selected != id) return null;
+            selected = id;
+        }
+        return selected;
+    }
 
     private static bool StartsWithStoreOrigin(this string? url) =>
         url?.StartsWith(StoreOrigin + "/", StringComparison.OrdinalIgnoreCase) == true;

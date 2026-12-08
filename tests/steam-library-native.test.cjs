@@ -16,12 +16,15 @@ class Node {
     if(i>=0)this.parentElement.children.splice(i,1);this.parentElement=null;}
   get nextSibling(){if(!this.parentElement)return null;
     return this.parentElement.children[this.parentElement.children.indexOf(this)+1]??null;}
+  get firstElementChild(){return this.children[0]??null;}
   insertBefore(node,before){if(node.parentElement)node.remove();
     const i=this.children.indexOf(before);this.children.splice(i<0?this.children.length:i,0,node);node.parentElement=this;}
   attachShadow(){this.shadowRoot=new Node('shadow');return this.shadowRoot;}
   replaceChildren(...nodes){for(const c of this.children)c.parentElement=null;this.children=[];this.append(...nodes);}
   setAttribute(k,v){this.attrs[k]=v;}
   getAttribute(k){return this.attrs[k]??null;}
+  getClientRects(){return this.visible===false?[]:[{}];}
+  closest(selector){return selector==='.Panel'?this.panel??null:null;}
   addEventListener(k,v){(this.events[k]??=[]).push(v);}
   click(){for(const h of this.events.click??[])h({isTrusted:true});}
   querySelector(selector){
@@ -30,19 +33,24 @@ class Node {
     return null;
   }
 }
-function run(url,app,includeDetails=true){
+function run(url,app,includeDetails=true,selectedAppId=null){
   const body=new Node('body'),details=new Node('div'),header=new Node('div');
   details.header=header;details.selected=new Node('div');
   details.selected.attrs['data-appid']=String(app.AppId);
   details.attrs['data-appid']=String(app.AppId);
   body.append(details);details.append(header);
+  const hero=new Node('img');hero.attrs.src=`/assets/${app.AppId}/library_hero.jpg?v=1`;
+  hero.panel=details;
+  if(new URL(url).pathname==='/index.html')details.append(hero);
   const find=(node,id)=>node.id===id?node:node.children.map(n=>find(n,id)).find(Boolean);
   const doc={createElement:tag=>new Node(tag),getElementById:id=>find(body,id),
-    querySelector:sel=>sel.includes('appdetails_')&&includeDetails?details:null};
+    querySelector:sel=>sel.includes('appdetails_')&&includeDetails?details:null,
+    querySelectorAll:sel=>sel==='img[src*="library_hero.jpg"]'&&includeDetails?[hero]:[]};
   const context=vm.createContext({location:new URL(url),document:doc});
   const evaluate=(games=[app])=>vm.runInContext(
-    source.replace('__LUATOOLS_GAMES_JSON__',JSON.stringify(games)),context);
-  return {context,evaluate,body,details};
+    source.replace('__LUATOOLS_GAMES_JSON__',JSON.stringify(games))
+      .replace('__LUATOOLS_SELECTED_APP_ID__',JSON.stringify(selectedAppId)),context);
+  return {context,evaluate,body,details,hero};
 }
 test('Library actions use selected app ID and block repeated clicks',()=>{
   const game={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'NotStarted'};
@@ -104,4 +112,23 @@ test('Library removes outdated action buttons on an unrecognized game switch',()
   f.details.attrs['data-appid']='480';
   assert.equal(f.evaluate(),null);
   assert.equal(f.details.children.some(n=>n.id==='luatools-library-controls'),false);
+});
+
+test('Steam shell shows controls only when selected tracker matches visible hero',()=>{
+  const game={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'NotStarted'};
+  const f=run('https://steamloopback.host/index.html?x=1',game,true,105600);
+  assert.equal(f.evaluate(),null);
+  assert.ok(f.details.children.some(n=>n.id==='luatools-library-controls'));
+  f.hero.attrs.src='/assets/480/library_hero.jpg';
+  assert.equal(f.evaluate(),null);
+  assert.equal(f.details.children.some(n=>n.id==='luatools-library-controls'),false);
+});
+
+test('Steam shell rejects missing tracker or hidden details',()=>{
+  const game={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'NotStarted'};
+  assert.equal(run('https://steamloopback.host/index.html',game).evaluate(),null);
+  const hidden=run('https://steamloopback.host/index.html',game,true,105600);
+  hidden.hero.visible=false;
+  assert.equal(hidden.evaluate(),null);
+  assert.equal(hidden.details.children.some(n=>n.id==='luatools-library-controls'),false);
 });

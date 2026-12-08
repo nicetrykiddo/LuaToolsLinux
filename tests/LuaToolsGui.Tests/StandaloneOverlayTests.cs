@@ -311,9 +311,25 @@ public sealed class StandaloneOverlayTests
     {
         Assert.True(StandaloneOverlay.IsLibraryRoute("https://steamloopback.host/routes/"));
         Assert.True(StandaloneOverlay.IsLibraryRoute("https://steamloopback.host/routes/library/home"));
+        Assert.True(StandaloneOverlay.IsLibraryShellPage("https://steamloopback.host/index.html?x=1"));
+        Assert.False(StandaloneOverlay.IsLibraryShellPage("https://steamloopback.host.evil.com/index.html"));
         Assert.False(StandaloneOverlay.IsLibraryRoute("https://evil.example/routes/library/home"));
         Assert.False(StandaloneOverlay.IsLibraryRoute("https://steamloopback.host/routes/settings"));
         Assert.False(StandaloneOverlay.IsLibraryRoute("https://steamloopback.host.evil.com/routes/"));
+    }
+
+    [Fact]
+    public void SteamShellTargetAndSelectedAppRequireExpectedSteamMetadata()
+    {
+        using var tabs = System.Text.Json.JsonDocument.Parse("""
+            [
+              {"title":"Steam","url":"about:blank?createflags=18&browserType=4","type":"page"},
+              {"title":"tracker","url":"data:text/html,%3C!--tracking:abc:/library/app/105600--%3E"}
+            ]
+            """);
+        Assert.True(StandaloneOverlay.IsLibraryShellTarget(tabs.RootElement[0]));
+        Assert.False(StandaloneOverlay.IsLibraryShellTarget(tabs.RootElement[1]));
+        Assert.Equal(105600, StandaloneOverlay.ReadSelectedLibraryApp(tabs.RootElement));
     }
 
     [Fact]

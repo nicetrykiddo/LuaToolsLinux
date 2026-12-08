@@ -238,6 +238,27 @@ test('source buttons use checked server availability before queuing a download',
   assert.equal(action.sourceName,'source-one');
 });
 
+test('removal hides stale import sources until they are checked again', () => {
+  const game={AppId:1888660,Name:'Mini Pipes',LuaImported:true,
+    SteamInstallState:'Installed',Depots:[],Fixes:[],SavedBuilds:[]};
+  const source={Name:'source-one',Label:'Source One',CanDownload:true};
+  const completed={AppId:1888660,Phase:'completed',Message:'Steam download started.',
+    Busy:false,Progress:100,Sources:[source]};
+  const f=fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/',
+    [game],[completed]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Manage game').click();
+  findButton(root.shadow,'Add game').click();
+  f.evaluate([{...game,LuaImported:false}],[completed]);
+  assert.equal(findButton(root.shadow,'Add to LuaTools'),undefined);
+  assert.ok(findButton(root.shadow,'Find available sources'));
+  assert.equal(children(root.shadow).some(node=>
+    node.textContent.includes('Steam download started.')),false);
+  f.evaluate([{...game,LuaImported:false}],[{...completed,Phase:'ready',Message:null}]);
+  assert.ok(findButton(root.shadow,'Add to LuaTools'));
+});
+
 test('Steam and desktop versions use dated history without treating Build IDs as manifests', () => {
   const game={AppId:2406770,Name:'Bodycam',LuaImported:true,
     SteamInstallState:'Installed',SavedBuilds:[],Depots:[],Fixes:[],

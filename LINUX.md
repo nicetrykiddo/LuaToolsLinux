@@ -54,11 +54,14 @@ The Plugin page installs the store overlay into the user's Linux config director
 The packaged overlay starts when native Steam starts, after the session watcher has been activated. Initial browser setup is still required. Restart Steam after the first install, then open a **game Store page** and find the inline LuaTools section above the purchase area. There is no bottom-right popup. For manual troubleshooting, `luatools-linux --setup-overlay` and `luatools-linux --doctor` are available. The feature branch also offers a minimal Library selected-game panel in recognized
 Steam loopback Library detail views, with Install, Manage, Fixes, Downloads and
 Workshop actions. It does not replace Steam's native Library controls or touch the
-Shift+Tab in-game overlay. Steam's SharedJSContext route may host the Library
-DOM, so the isolated panel is strictly gated on finding a details container
-and a valid selected App ID; no React or SteamClient internals are modified. The panel is shown
-only if the current details view exposes a validated selected Steam App ID.
-Its placement and app ID detection require a live Steam client validation. The Store controls and desktop app share settings, Steam files, and saved Lua builds. They still have separate in-flight download queues.
+Shift+Tab in-game overlay. On the current Steam client the Library details DOM
+lives in the main Steam window, whose target URL is `about:blank`; the panel
+checks its actual `steamloopback.host/index.html` frame. It requires Steam's
+selected-app tracker to match the one visible game hero before showing actions.
+The Library panel was observed live on the Bodycam details page. Other Steam
+versions and Library layouts still need validation. No React or SteamClient
+internals are modified. The Store controls and desktop app share settings,
+Steam files, and saved Lua builds. They still have separate in-flight download queues.
 
 ## Overlay and desktop coverage
 
@@ -67,7 +70,7 @@ Its placement and app ID detection require a live Steam client validation. The S
 | Game Store page, source lookup, online manifest import and local Lua/ZIP import | Inline controls per game | Available |
 | Sync missing manifests for Steam-recorded installed depots | Available | Available |
 | Steam Library, Install and Play | SLSsteam install request with Steam progress check; Library and Play open Steam | Steam client actions where offered |
-| Fixes catalog and patch application | On-demand read-only catalog; download/apply opens desktop | Available where supported |
+| Fixes catalog and patch application | On-demand catalog; confirmed actions enter the desktop scheduler and install journal | Available where supported |
 | Revert a locally recorded fix | Available | Available |
 | Switch saved versions and presets | Available under Versions | Available |
 | Version and DNS settings | Shared from desktop settings | Available |
@@ -89,7 +92,10 @@ On SteamOS and other systems where `pacman` is read-only, do not alter the
 system keyring or disable the read-only root filesystem. Download the tagged
 **linux-x64** release archive and adjacent `.sha256` file into the same
 directory, then run `bash scripts/install-portable.sh /path/to/archive.tar.gz`
-from this repository. This installs under your home directory, creates a
+from this repository. After the first tagged release, download its
+`install-portable.sh` asset and run `bash install-portable.sh --latest` to fetch
+the stable archive and checksum without a checkout. A checksum is required
+for both paths. This installs under your home directory, creates a
 desktop launcher and a user-level systemd Steam session watcher without root.
 Run `~/.local/bin/luatools-linux --doctor`, then
 `~/.local/bin/luatools-linux --setup-overlay`. Steam and SLSsteam must still
@@ -117,8 +123,10 @@ validate SLSsteam, store embedding, downloads, game launch and uninstallation.
 
 The `linux-release.yml` workflow packages a full, self-contained **linux-x64**
 tarball including the pinned native depot helper. Manual dispatch publishes CI
-artifacts only. A signed version tag such as `v1.1.4` publishes to GitHub
-Releases with a SHA-256 checksum, and prerelease tags use a GitHub prerelease.
+artifacts only. A version tag such as `v1.1.4` publishes to GitHub
+Releases with versioned and stable-download archive names, SHA-256 files and
+the standalone installer. Prerelease tags use a GitHub prerelease. The workflow
+does not verify a tag signature, and no public release has been published yet.
 The tarball alone does not install systemd units or desktop launchers. Use
 the rootless install script above to configure those per-user integrations,
 or install the Arch package for system integration. The GitHub release workflow does not publish the AUR. Portable installs made through
