@@ -2,9 +2,23 @@
 
 A native Linux desktop port of [LuaTools](https://github.com/madoiscool/LuaTools), built with Avalonia and .NET 8. It provides Home, Add, Manage, Builds, Depots, Mode, Fixes, Downloads, Plugin, and Settings pages, plus 29 translations. The [feature and test record](LINUX.md) distinguishes implemented features from live verification.
 
-## Install on Arch Linux
+## Install on Arch Linux or CachyOS
 
-Use native Steam from your package manager. The AUR recipe is in this repository; it has **not** been published to AUR yet.
+These instructions are for x86_64 desktop installations of Arch Linux and CachyOS. Use the native Steam package (not Flatpak). The AUR recipe is in this repository; it has **not** been published to AUR yet.
+
+1. Open a terminal and install the build prerequisites (this also updates your system):
+
+```sh
+sudo pacman -Syu --needed base-devel git
+```
+
+If Steam is not already installed, install it from your package manager:
+
+```sh
+sudo pacman -S --needed steam
+```
+
+2. Clone, build and install LuaToolsLinux as your normal user. Do not run `makepkg` with sudo; it will request elevated permissions when needed.
 
 ```sh
 git clone https://github.com/nicetrykiddo/LuaToolsLinux.git
@@ -13,7 +27,7 @@ makepkg -si
 luatools-linux
 ```
 
-After `git pull`, run `makepkg -si` from `packaging/aur` again. The recipe builds the latest **committed** checkout revision. It does not package uncommitted working-tree changes. The build needs the .NET 10 SDK for the depot helper; the installed app runs on .NET 8. `makepkg` installs dependencies through pacman after the build.
+After `git pull`, run `makepkg -si` from `packaging/aur` again. The recipe builds the latest **committed** checkout revision. It does not package uncommitted working-tree changes. The build needs the .NET 10 SDK for the depot helper; the installed app runs on .NET 8. `makepkg -si` installs the declared build and runtime dependencies through pacman as needed. `base-devel` must already be installed. SteamOS/Steam Deck is not covered by these desktop installation instructions.
 
 For development without installing a package:
 
