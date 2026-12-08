@@ -54,20 +54,25 @@
   }
   const game = games.find(g => g.AppId === appId);
   if (!game) { removeStalePanel(); return null; }
-  const anchor = shell ? details.firstElementChild :
+  // Steam groups its game links in a visible region before the activity feed.
+  const links = shell && [...details.querySelectorAll(':scope > .Panel > div > [role="region"]')]
+    .find(region => region.getClientRects().length && region.querySelector('[role="link"]'));
+  const anchor = links || (shell ? details.firstElementChild :
     details.querySelector('[class*="appdetails_Header"]') ||
     details.querySelector('[class*="appdetails_PlayBar"]') ||
-    details.querySelector('[class*="appdetails_Gamelogo"]');
-  if (!anchor) { removeStalePanel(); return null; }
+    details.querySelector('[class*="appdetails_Gamelogo"]'));
+  const parent = anchor?.parentElement;
+  if (!parent) { removeStalePanel(); return null; }
 
   let root = document.getElementById('luatools-library-controls');
   if (!root) {
     root = document.createElement('section');
     root.id = 'luatools-library-controls';
+    root.setAttribute('aria-label','LuaTools');
     root.attachShadow({mode:'open'});
   }
-  if (root.parentElement !== details) details.insertBefore(root,anchor.nextSibling);
-  const sig = JSON.stringify([game.LuaImported,game.SteamInstallState,game.Name]);
+  if (anchor.nextSibling !== root) parent.insertBefore(root,anchor.nextSibling);
+  const sig = JSON.stringify([game.LuaImported,game.SteamInstallState]);
   if (state.appId !== appId) {
     state.busy = null;
     state.appId = appId;
@@ -81,9 +86,7 @@
     state.busy = null;
   const next = globalThis.luatoolsStoreActions?.shift() ?? null;
   const shadow = root.shadowRoot;
-  const statusText = globalThis.luatoolsLibraryStatus ??
-    (game.SteamInstallState === 'Installed' ? 'Installed in Steam' :
-     game.LuaImported ? 'Lua imported' : 'Not imported');
+  const statusText = globalThis.luatoolsLibraryStatus ?? '';
   if (state.lastStatus !== statusText && state.lastStatus != null && state.busy)
     state.busy = null;
   state.lastStatus = statusText;
@@ -96,19 +99,24 @@
   shadow.replaceChildren();
   const style = document.createElement('style');
   style.textContent = `
-    :host{display:block;max-width:100%}
-    .lt{padding:10px 12px;margin:8px 0;background:#202b37;color:#eee;
-        font:13px system-ui,sans-serif;border-radius:8px;border:1px solid #455d76}
-    .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-    button{padding:7px 10px;background:#344d64;border:1px solid #6a8097;
-        border-radius:4px;color:#eee;cursor:pointer}
-    button:hover{background:#42637f}
-    button:disabled{opacity:.7;cursor:wait}
-    .spin{width:12px;height:12px;border:2px solid #a7cce4;
-        border-top-color:transparent;border-radius:50%;display:inline-block;
-        margin-left:6px;animation:rotate .7s linear infinite}
-    .status{margin-top:6px;opacity:.9}
+    /* Steam paints the game artwork's blur above unpositioned content here. */
+    :host{display:block;position:relative;z-index:1;max-width:100%;color:#c5ccd4;font-size:13px}
+    .lt{margin:0 22px 8px;border-top:1px solid #ffffff14;padding-top:5px}
+    .bar{display:flex;gap:2px 4px;align-items:center;flex-wrap:wrap}
+    strong{color:#d7e0e9;font-weight:600;margin:0 8px 0 4px;line-height:30px}
+    button{font:inherit;color:inherit;border:0;background:transparent;border-radius:3px;
+           min-height:30px;padding:4px 8px;cursor:pointer}
+    button.primary{color:#def1ff;background:#84b9e127}
+    button:hover:not(:disabled),button:focus-visible{background:#ffffff18;color:#fff}
+    button:focus-visible{outline:1px solid #a4d6ff;outline-offset:-1px}
+    button:disabled{opacity:.65;cursor:default}
+    button[aria-busy="true"]::after{content:'';display:inline-block;margin-left:7px;
+        width:8px;height:8px;border:1px solid currentColor;border-top-color:transparent;
+        border-radius:50%;animation:rotate .7s linear infinite}
+    .status{margin:0 4px;color:#accde5;line-height:1.4;overflow-wrap:anywhere}
+    .status:not(:empty){padding:2px 0 4px}
     @keyframes rotate{to{transform:rotate(360deg)}}
+    @media (prefers-reduced-motion:reduce){button[aria-busy="true"]::after{animation:none}}
   `;
   const panel = document.createElement('div');
   panel.className = 'lt';
@@ -117,22 +125,16 @@
   bar.className = 'bar';
   panel.append(bar);
   const header = document.createElement('strong');
-  header.textContent = 'LuaTools · ' + game.Name;
+  header.textContent = 'LuaTools';
   bar.append(header);
 
   const command = (title,action) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = title;
-    const isBusy = state.busy === action;
+    if (action === 'install-game') button.className = 'primary';
     button.disabled = Boolean(state.busy);
-    if (isBusy) {
-      button.setAttribute('aria-busy','true');
-      const spinner = document.createElement('span');
-      spinner.className = 'spin';
-      spinner.setAttribute('aria-hidden','true');
-      button.append(spinner);
-    }
+    if (state.busy === action) button.setAttribute('aria-busy','true');
     button.addEventListener('click', event => {
       if (!event.isTrusted || state.busy) return;
       globalThis.luatoolsStoreActions ??= [];
@@ -143,17 +145,13 @@
       state.busyAt = Date.now();
       button.disabled = true;
       button.setAttribute('aria-busy','true');
-      const spinner = document.createElement('span');
-      spinner.className = 'spin';
-      spinner.setAttribute('aria-hidden','true');
-      button.append(spinner);
     });
     bar.append(button);
   };
   if (game.LuaImported && game.SteamInstallState !== 'Installed' &&
       !['Downloading','Staging'].includes(game.SteamInstallState))
     command('Install with LuaTools','install-game');
-  command('Manage','desktop-builds');
+  command('Manage builds','desktop-builds');
   command('Fixes','fixes');
   command('Downloads','desktop-downloads');
   command('Back up saves','desktop-saves');

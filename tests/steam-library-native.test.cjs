@@ -27,8 +27,13 @@ class Node {
   closest(selector){return selector==='.Panel'?this.panel??null:null;}
   addEventListener(k,v){(this.events[k]??=[]).push(v);}
   click(){for(const h of this.events.click??[])h({isTrusted:true});}
+  querySelectorAll(selector){
+    if(selector===':scope > .Panel > div > [role="region"]')return this.regions??[];
+    return [];
+  }
   querySelector(selector){
     if(selector==='[data-appid]')return this.selected??null;
+    if(selector==='[role="link"]')return this.link??null;
     if(selector.startsWith('[class*="appdetails_'))return this.header??null;
     return null;
   }
@@ -131,4 +136,32 @@ test('Steam shell rejects missing tracker or hidden details',()=>{
   hidden.hero.visible=false;
   assert.equal(hidden.evaluate(),null);
   assert.equal(hidden.details.children.some(n=>n.id==='luatools-library-controls'),false);
+});
+
+test('Library tools sit immediately below the visible Steam links and keep their actions',()=>{
+  const game={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'Installed'};
+  const f=run('https://steamloopback.host/index.html',game,true,105600);
+  const content=new Node('div'), links=new Node('div'), activity=new Node('div');
+  links.link=new Node('a');
+  f.details.regions=[links];
+  f.details.append(content);
+  content.append(links,activity);
+  f.evaluate();
+  const root=links.nextSibling;
+  assert.equal(root.id,'luatools-library-controls');
+  assert.equal(root.nextSibling,activity);
+  assert.equal(root.getAttribute('aria-label'),'LuaTools');
+  const bar=root.shadowRoot.children[1].children[0];
+  const buttons=bar.children.filter(n=>n.tagName==='button');
+  assert.deepEqual(buttons.map(b=>b.textContent),
+    ['Manage builds','Fixes','Downloads','Back up saves','Workshop']);
+  buttons[0].click();
+  const action=f.evaluate();
+  assert.equal(action.action,'desktop-builds');
+  assert.equal(action.appId,105600);
+  assert.equal(links.nextSibling,root);
+
+  links.visible=false;
+  assert.equal(f.evaluate(),null);
+  assert.equal(root.parentElement,f.details);
 });
