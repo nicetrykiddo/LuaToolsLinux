@@ -139,6 +139,9 @@
   };
   const staleAddFailure = game.LuaImported && !add?.SteamInstallAttempt &&
     ['failed','cancelled'].includes(add?.Phase);
+  const staleAddResult = !game.LuaImported && add?.Phase === 'completed';
+  const sourcesReady = add?.Phase === 'ready' && !add.Busy;
+  if (!sourcesReady) state.pendingSource = null;
   if (state.luaImportedBefore === false && game.LuaImported) {
     state.message = '';
     state.pendingSource = null;
@@ -268,7 +271,7 @@
       const controls = element('div','buttons',null,content);
       workingButton(add?.Busy ? 'Working…' : 'Find available sources',
         'lookup-sources',controls,'primary',Boolean(add?.Busy));
-      if (add?.Sources?.length) {
+      if (sourcesReady && add.Sources?.length) {
         const sourceList = element('div','list',null,content);
         for (const source of add.Sources) {
           const sourceRow = element('div','row',null,sourceList);
@@ -278,7 +281,7 @@
             element('small','', ' · ' + source.Hint,provider);
           const pick = button(source.CanDownload ? 'Add to LuaTools' : 'Unavailable',
             'source:' + source.Name,sourceRow);
-          pick.disabled = add.Busy || !source.CanDownload;
+          pick.disabled = !source.CanDownload;
           actionHandlers['source:' + source.Name] = () => {
             state.pendingSource = source;
             render(true);
@@ -303,13 +306,14 @@
           render(true);
         };
       }
-      if (add?.Progress !== null && add?.Progress !== undefined) {
+      if (!staleAddResult && add?.Progress !== null && add?.Progress !== undefined) {
         const progress = element('div','progress',null,content);
         element('div','bar',null,progress).style.width = add.Progress + '%';
       }
       if (add?.Phase === 'downloading')
         button('Cancel download','cancel-import-download',controls);
-      if (add?.Message && !staleAddFailure) element('p','note',add.Message,content);
+      if (add?.Message && !staleAddFailure && !staleAddResult)
+        element('p','note',add.Message,content);
       const dlcActions = element('div','buttons',null,content);
       button('Generate DLC metadata','start-dlc',dlcActions,'subtle');
       actionHandlers['start-dlc'] = () => { state.confirmDlc = true; render(true); };
