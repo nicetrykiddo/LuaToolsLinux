@@ -83,17 +83,22 @@
     state.appId = appId;
     state.lastRender = null;
     globalThis.luatoolsLibraryStatus = null;
+    globalThis.luatoolsLibraryStatusAction = null;
   } else if (state.lastState && state.lastState !== sig) {
     state.busy = null;
   }
   state.lastState = sig;
-  if (Date.now() - state.busyAt > 5000)
+  if (Date.now() - state.busyAt > 7000)
     state.busy = null;
+  globalThis.luatoolsNavigationFinished = (action, completedAppId) => {
+    if (state.appId === completedAppId && state.busy === action) state.busy = null;
+  };
   const next = globalThis.luatoolsStoreActions?.shift() ?? null;
   const shadow = root.shadowRoot;
   const serviceStatus = globalThis.luatoolsLibraryStatus;
   if (state.installRequest) {
-    if (serviceStatus || state.installRequest.snapshot !== installSnapshot)
+    if ((serviceStatus && globalThis.luatoolsLibraryStatusAction === 'install-game') ||
+        state.installRequest.snapshot !== installSnapshot)
       state.installRequest = null;
     else if (Date.now() - state.installRequest.at > 15000) {
       state.installRequest = null;
@@ -126,15 +131,18 @@
            min-height:30px;padding:4px 8px;cursor:pointer}
     button.primary{color:#def1ff;background:#84b9e127}
     button:hover:not(:disabled),button:focus-visible{background:#ffffff18;color:#fff}
+    button:active:not(:disabled){transform:scale(.96)}
     button:focus-visible{outline:1px solid #a4d6ff;outline-offset:-1px}
     button:disabled{opacity:.65;cursor:default}
+    button[aria-busy="true"]{background:#ffffff12;color:#d3e0e9;cursor:progress;opacity:1}
     button[aria-busy="true"]::after{content:'';display:inline-block;margin-left:7px;
         width:8px;height:8px;border:1px solid currentColor;border-top-color:transparent;
         border-radius:50%;animation:rotate .7s linear infinite}
     .status{margin:0 4px;color:#accde5;line-height:1.4;overflow-wrap:anywhere}
     .status:not(:empty){padding:2px 0 4px}
     @keyframes rotate{to{transform:rotate(360deg)}}
-    @media (prefers-reduced-motion:reduce){button[aria-busy="true"]::after{animation:none}}
+    @media (prefers-reduced-motion:reduce){button[aria-busy="true"]::after{animation:none}
+      button:active:not(:disabled){transform:none}}
   `;
   const panel = document.createElement('div');
   panel.className = 'lt';
@@ -155,7 +163,7 @@
     if (state.busy === action || (action === 'install-game' && installBusy))
       button.setAttribute('aria-busy','true');
     button.addEventListener('click', event => {
-      if (!event.isTrusted || button.disabled ||
+      if (!event.isTrusted || button.disabled || !button.isConnected ||
           (action === 'install-game' ? state.installRequest : state.busy)) return;
       globalThis.luatoolsStoreActions ??= [];
       if (globalThis.luatoolsStoreActions.some(x =>
@@ -165,6 +173,7 @@
         state.installRequest = {snapshot:installSnapshot,at:Date.now()};
         state.installTimeout = null;
         globalThis.luatoolsLibraryStatus = null;
+        globalThis.luatoolsLibraryStatusAction = null;
       } else {
         state.busy = action;
         state.busyAt = Date.now();

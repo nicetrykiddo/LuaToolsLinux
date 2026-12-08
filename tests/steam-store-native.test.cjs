@@ -58,6 +58,7 @@ class Node {
     for (const handler of this.events.click ?? []) handler({isTrusted: true});
   }
   setAttribute(key, value) { this.attrs[key] = value; }
+  getAttribute(key) { return this.attrs[key] ?? null; }
   querySelectorAll(selector) {
     const out = [];
     function walk(node) {
@@ -143,7 +144,7 @@ test('adds LuaTools controls before the Steam purchase block only on game pages'
   assert.ok(findButton(control.shadow, 'Add with LuaTools'));
   assert.equal(children(control.shadow).filter(node => node.attrs.role === 'tab').length,0);
   findButton(control.shadow, 'Add with LuaTools').click();
-  assert.ok(findButton(control.shadow, 'Find available sources'));
+  assert.ok(findButton(control.shadow, 'Checking available sources…'));
   assert.equal(children(control.shadow).filter(node => node.attrs.role === 'tab').length,6);
   f.evaluate();
   assert.equal(f.product.children.filter(node => node.id === 'luatools-store-controls').length,1);
@@ -465,6 +466,8 @@ test('DLC metadata generation requires confirmation and sends the Store App ID',
   findButton(root.shadow,'Add with LuaTools').click();
   assert.equal(f.evaluate().action,'lookup-sources');
   assert.equal(findButton(root.shadow,'Confirm DLC generation'),undefined);
+  assert.equal(findButton(root.shadow,'Generate DLC metadata').disabled,true);
+  f.evaluate([],[{AppId:1888660,Phase:'ready',Busy:false,Sources:[]}]);
   findButton(root.shadow,'Generate DLC metadata').click();
   assert.ok(findButton(root.shadow,'Confirm DLC generation'));
   findButton(root.shadow,'Cancel').click();
@@ -527,8 +530,10 @@ test('source lookup immediately disables its button until the service acknowledg
   f.evaluate();
   const root=f.document.getElementById('luatools-store-controls');
   findButton(root.shadow,'Add with LuaTools').click();
-  const lookup=findButton(root.shadow,'Find available sources');
+  const lookup=findButton(root.shadow,'Checking available sources…');
   assert.equal(lookup.disabled,true);
+  assert.equal(lookup.attrs['aria-busy'],'true');
+  assert.ok(lookup.children.some(child=>child.className==='spinner'));
   lookup.click();
   assert.equal(f.evaluate().action,'lookup-sources');
   assert.equal(f.evaluate(),null);
@@ -677,4 +682,39 @@ test('Store keeps working desktop shortcuts but omits Library navigation for an 
   findButton(shadow,'Fixes').click();
   findButton(shadow,'Open full Fixes catalog in desktop').click();
   assert.equal(f.evaluate().action,'fixes');
+});
+
+test('desktop queue controls show pending feedback for the specific operation',()=>{
+  const f=fixture('https://store.steampowered.com/app/105600/');
+  const settings={DesktopQueueActive:true,DesktopJobs:[
+    {AppId:105600,Id:'a'.repeat(32),Title:'Depot',Kind:'Depot',Status:'Downloading'}
+  ]};
+  f.evaluate([],[],[],settings);
+  const shadow=f.document.getElementById('luatools-store-controls').shadow;
+  findButton(shadow,'More LuaTools options').click();
+  findButton(shadow,'Downloads').click();
+  const pause=findButton(shadow,'Pause');
+  pause.click();
+  pause.click();
+  assert.equal(pause.disabled,true);
+  assert.equal(pause.attrs['aria-busy'],'true');
+  const request=f.evaluate([],[],[],settings);
+  assert.equal(request.action,'desktop-queue-control');
+  assert.equal(request.operation,'pause');
+  assert.equal(request.itemId,'a'.repeat(32));
+  assert.equal(f.evaluate([],[],[],settings),null);
+});
+
+test('the Store unlocks a navigation button only for the matching handoff',()=>{
+  const f=fixture('https://store.steampowered.com/app/105600/');
+  f.evaluate();
+  const shadow=f.document.getElementById('luatools-store-controls').shadow;
+  findButton(shadow,'More LuaTools options').click();
+  findButton(shadow,'Account').click();
+  findButton(shadow,'All settings').click();
+  assert.equal(f.evaluate().action,'desktop-settings');
+  f.context.luatoolsNavigationFinished('desktop-settings',2406770);
+  assert.equal(findButton(shadow,'All settings').disabled,true);
+  f.context.luatoolsNavigationFinished('desktop-settings',105600);
+  assert.notEqual(findButton(shadow,'All settings').disabled,true);
 });

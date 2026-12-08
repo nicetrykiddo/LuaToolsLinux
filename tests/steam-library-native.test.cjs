@@ -16,10 +16,11 @@ class Node {
     if(i>=0)this.parentElement.children.splice(i,1);this.parentElement=null;}
   get nextSibling(){if(!this.parentElement)return null;
     return this.parentElement.children[this.parentElement.children.indexOf(this)+1]??null;}
+  get isConnected(){return this.tagName==='body'||Boolean(this.parentElement?.isConnected);}
   get firstElementChild(){return this.children[0]??null;}
   insertBefore(node,before){if(node.parentElement)node.remove();
     const i=this.children.indexOf(before);this.children.splice(i<0?this.children.length:i,0,node);node.parentElement=this;}
-  attachShadow(){this.shadowRoot=new Node('shadow');return this.shadowRoot;}
+  attachShadow(){this.shadowRoot=new Node('shadow');this.shadowRoot.parentElement=this;return this.shadowRoot;}
   replaceChildren(...nodes){for(const c of this.children)c.parentElement=null;this.children=[];this.append(...nodes);}
   setAttribute(k,v){this.attrs[k]=v;}
   getAttribute(k){return this.attrs[k]??null;}

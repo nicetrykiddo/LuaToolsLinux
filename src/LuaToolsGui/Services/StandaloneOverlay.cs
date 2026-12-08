@@ -316,7 +316,7 @@ internal static class StandaloneOverlay
                                         result = "Removal failed: " + ex.Message;
                                     }
                                 }
-                                await connection.ShowStatusAsync(result, stop.Token);
+                                await connection.ShowStatusAsync(result, stop.Token, "remove-luatools");
                                 continue;
                             }
                             if (action is { Action: "load-build-history" } historyRequest)
@@ -389,10 +389,10 @@ internal static class StandaloneOverlay
                             if (action is { Action: "install-game" } install)
                             {
                                 if (!games.Any(game => game.AppId == install.AppId && game.LuaImported))
-                                    await connection.ShowStatusAsync("Import a Lua file first.", stop.Token);
+                                    await connection.ShowStatusAsync("Import a Lua file first.", stop.Token, "install-game");
                                 else if (!storeAdds.StartInstall(install.AppId))
                                     await connection.ShowStatusAsync(
-                                        "An import or install request is already running for this game.", stop.Token);
+                                        "An import or install request is already running for this game.", stop.Token, "install-game");
                                 continue;
                             }
                             if (action is { Action: "generate-dlc" } generate)
@@ -521,6 +521,8 @@ internal static class StandaloneOverlay
                                 Console.Error.WriteLine("Steam action: " + ex.Message);
                                 await connection.ShowStatusAsync("Steam did not accept that request: " + ex.Message, stop.Token);
                             }
+                            if (action is not null)
+                                await connection.FinishNavigationAsync(action.Action, action.AppId, stop.Token);
                         }
                     }
                     foreach (var uri in connections.Keys.Where(uri => !current.Contains(uri)).ToArray())
@@ -911,7 +913,7 @@ internal static class StandaloneOverlay
                 value.TryGetProperty("value", out var settingValue) && settingValue.ValueKind == JsonValueKind.String)
                 return new OverlayRequest("set-overlay-setting", Setting: setting.GetString(),
                     SettingValue: settingValue.GetString());
-            if (action.GetString() is "replace-lua" or "cancel-import" or "sign-in" or "cancel-sign-in" or "open-downloads")
+            if (action.GetString() is "replace-lua" or "cancel-import" or "sign-in" or "cancel-sign-in")
                 return new OverlayRequest(action.GetString()!);
             if (!value.TryGetProperty("appId", out var appId) || !appId.TryGetInt64(out long numericId))
                 return null;
@@ -978,15 +980,26 @@ internal static class StandaloneOverlay
             }
         }
 
-        internal async Task ShowStatusAsync(string status, CancellationToken ct)
+        internal async Task ShowStatusAsync(string status, CancellationToken ct, string? action = null)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(2));
+            string actionJson = JsonSerializer.Serialize(action);
+            await EvaluateAsync(
+                $"if (location.origin === '{StoreOrigin}') " +
+                $"globalThis.luatoolsShowStatus?.({JsonSerializer.Serialize(status)}, {actionJson}); " +
+                $"else if (location.origin === '{LibraryOrigin}') {{ " +
+                $"globalThis.luatoolsLibraryStatus = {JsonSerializer.Serialize(status)}; " +
+                $"globalThis.luatoolsLibraryStatusAction = {actionJson}; }}",
+                timeout.Token);
+        }
+
+        internal async Task FinishNavigationAsync(string action, long appId, CancellationToken ct)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(2));
             await EvaluateAsync(
-                $"if (location.origin === '{StoreOrigin}') " +
-                $"globalThis.luatoolsShowStatus?.({JsonSerializer.Serialize(status)}); " +
-                $"else if (location.origin === '{LibraryOrigin}') " +
-                $"globalThis.luatoolsLibraryStatus = {JsonSerializer.Serialize(status)};",
+                $"globalThis.luatoolsNavigationFinished?.({JsonSerializer.Serialize(action)}, {appId});",
                 timeout.Token);
         }
 
