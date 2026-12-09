@@ -435,7 +435,7 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
         ApplyFilter(); // rebuild the (filtered) grid in one pass. Reliable virtualized refresh
     }
 
-    public async Task LoadAsync()
+    public async Task LoadAsync(bool keepSelection = false)
     {
         if (IsLoading) return;
         IsLoading = true;
@@ -474,11 +474,30 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
                     .OrderByDescending(t => t.AddedAt)
                     .ToList());
 
+            if (keepSelection)
+            {
+                var previous = _all.ToDictionary(tile => tile.AppId);
+                for (int i = 0; i < tiles.Count; i++)
+                {
+                    var fresh = tiles[i];
+                    if (!previous.TryGetValue(fresh.AppId, out var old)) continue;
+                    if (old.FilePath == fresh.FilePath && old.AddedAt == fresh.AddedAt)
+                        tiles[i] = old;
+                    else
+                        fresh.IsSelected = old.IsSelected;
+                }
+                if (SelectedTile is { } detail)
+                {
+                    var current = tiles.FirstOrDefault(tile => tile.AppId == detail.AppId);
+                    if (current is null) CloseDetail();
+                    else SelectedTile = current;
+                }
+            }
             foreach (var t in tiles) t.SelectionChanged = RecountSelection;
             _all = tiles;
-            SelectedCount = 0; // fresh scan clears any prior selection
+            RecountSelection();
             PopulateFilterOptions();
-            ApplyFilter();
+            ApplyFilter(resetPage: !keepSelection);
             if (_all.Count == 0) SetEmpty(Resources.Strings.Manage_Empty_NoLuas);
 
             StartCoverPrefetch(_all);

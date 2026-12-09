@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -21,6 +22,11 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _protocolTimer = new() { Interval = TimeSpan.FromMilliseconds(700) };
     private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private bool _handlingProtocol;
+    private bool _refreshingSharedState;
+    private DateTime? _settingsWrite;
+    private DateTime? _authWrite;
+    private (string? Directory, DateTime Modified)? _importDirectory;
+    private (long AppId, DateTime Lua, DateTime Index)? _activeBuildFiles;
     private EventHandler<RoutedEventArgs>? _toastClick;
 
     public MainWindow(MainViewModel viewModel, IServiceProvider services, SettingsService settings)
@@ -47,6 +53,7 @@ public partial class MainWindow : Window
             if (_handlingProtocol) return;
             string? url = ProtocolService.TryReadPending();
             if (url is not null) await HandleProtocolAsync(url);
+            else if (OperatingSystem.IsLinux()) await RefreshSharedStateAsync();
         };
 
         Loaded += async (_, _) =>
@@ -72,6 +79,66 @@ public partial class MainWindow : Window
             }
         };
         Closed += (_, _) => { _protocolTimer.Stop(); _toastTimer.Stop(); };
+    }
+
+    private async Task RefreshSharedStateAsync()
+    {
+        if (_refreshingSharedState) return;
+        _refreshingSharedState = true;
+        try
+        {
+            var page = PageHost.Content;
+            DateTime settingsWrite = File.GetLastWriteTimeUtc(Path.Combine(AppPaths.DataDir, "settings.json"));
+            DateTime authWrite = File.GetLastWriteTimeUtc(Path.Combine(AppPaths.DataDir, "auth.dat"));
+            if (_settingsWrite is { } oldSettings && settingsWrite != oldSettings)
+            {
+                _settings.Reload();
+                if (page is SettingsView) _services.GetRequiredService<SettingsViewModel>().ReloadSharedSettings();
+            }
+            if (_authWrite is { } oldAuth && authWrite != oldAuth)
+                _services.GetRequiredService<AuthService>().ReloadSavedSession();
+            _settingsWrite = settingsWrite;
+            _authWrite = authWrite;
+
+            var vault = _services.GetRequiredService<LuaVault>();
+            var builds = page is BuildsView ? _services.GetRequiredService<BuildsViewModel>() : null;
+            var manage = page is ManageView ? _services.GetRequiredService<ManageViewModel>() : null;
+            var activeBuild = builds?.ActiveGame;
+            if (activeBuild is not null)
+            {
+                string? lua = vault.LivePath(activeBuild.AppId);
+                var files = (activeBuild.AppId, lua is null ? DateTime.MinValue : File.GetLastWriteTimeUtc(lua),
+                    File.GetLastWriteTimeUtc(vault.IndexPath(activeBuild.AppId)));
+                if (_activeBuildFiles is { } previous && previous.AppId == activeBuild.AppId && previous != files)
+                    builds!.RefreshExternalApp();
+                _activeBuildFiles = files;
+            }
+            else _activeBuildFiles = null;
+
+            string? importDirectory = _services.GetRequiredService<SteamService>().StPlugInDir;
+            var importStamp = (importDirectory, importDirectory is null ? DateTime.MinValue : Directory.GetLastWriteTimeUtc(importDirectory));
+            // A page load or an editor already in progress gets priority. Check again next tick.
+            if (manage?.IsLoading == true || builds is { IsLoading: true } ||
+                builds is { IsEditing: true } || builds is { IsRenaming: true }) return;
+            bool importsChanged = _importDirectory is { } previousImport && previousImport != importStamp;
+            _importDirectory = importStamp;
+            if (!importsChanged) return;
+            switch (page)
+            {
+                case HomeView:
+                    await _services.GetRequiredService<HomeViewModel>().RefreshLibraryAsync();
+                    break;
+                case ManageView:
+                    await manage!.LoadAsync(keepSelection: true);
+                    break;
+                case BuildsView:
+                    await builds!.LoadAsync(keepSelection: true);
+                    break;
+            }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        finally { _refreshingSharedState = false; }
     }
 
     private async Task RunSmokeAsync()

@@ -180,13 +180,13 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
 
     private Task? _loading;
 
-    public Task LoadAsync()
+    public Task LoadAsync(bool keepSelection = false)
     {
         if (_loading is { IsCompleted: false }) return _loading;
-        return _loading = LoadCoreAsync();
+        return _loading = LoadCoreAsync(keepSelection);
     }
 
-    private async Task LoadCoreAsync()
+    private async Task LoadCoreAsync(bool keepSelection)
     {
         IsLoading = true;
         try
@@ -223,9 +223,19 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
                     .ToList();
             });
 
+            if (keepSelection)
+            {
+                var previous = _allGames.ToDictionary(game => game.AppId);
+                for (int i = 0; i < games.Count; i++)
+                {
+                    var fresh = games[i];
+                    if (previous.TryGetValue(fresh.AppId, out var old) && old.FilePath == fresh.FilePath)
+                        games[i] = old;
+                }
+            }
             _allGames = games;
             EmptyMessage = Resources.Strings.Manage_Empty_NoLuas;
-            ApplyGameFilter();
+            ApplyGameFilter(resetPage: !keepSelection);
             await RefreshBadgesAsync();
 
             if (ActiveGame is { } prev)
@@ -240,10 +250,10 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
         }
     }
 
-    private void ApplyGameFilter()
+    private void ApplyGameFilter(bool resetPage = true)
     {
         string q = SearchText.Trim();
-        SetFiltered(string.IsNullOrEmpty(q) ? _allGames : _allGames.Where(g => g.Matches(q)).ToList());
+        SetFiltered(string.IsNullOrEmpty(q) ? _allGames : _allGames.Where(g => g.Matches(q)).ToList(), resetPage);
     }
 
     private async Task RefreshBadgesAsync()
@@ -373,25 +383,40 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
 
     private bool _refreshingVariants;
 
-    private void RefreshVariants()
+    internal void RefreshExternalApp()
+    {
+        if (IsEditing || IsRenaming)
+        {
+            _toast.Show(Resources.Strings.Builds_Title,
+                "Steam changed this game while an editor is open. Review your draft before saving.");
+            return;
+        }
+        RefreshVariants(useExistingFiles: true);
+        _ = LoadDepotsAsync();
+    }
+
+    private void RefreshVariants(bool useExistingFiles = false)
     {
         if (_refreshingVariants) return;
         _refreshingVariants = true;
-        try { RefreshVariantsCore(); }
+        try { RefreshVariantsCore(useExistingFiles); }
         finally { _refreshingVariants = false; }
     }
 
-    private void RefreshVariantsCore()
+    private void RefreshVariantsCore(bool useExistingFiles)
     {
+        string? selectedHash = useExistingFiles ? SelectedVariant?.Variant.Hash : null;
         Variants.Clear();
         SelectedVariant = null;
 
         if (ActiveGame is not { } game) return;
 
-        _vault.SyncDefaultFromLive(game.AppId);
-        _vault.AdoptLooseBuildLuas(game.AppId);
-
-        _vault.ApplyBuildIfNothingLive(game.AppId);
+        if (!useExistingFiles)
+        {
+            _vault.SyncDefaultFromLive(game.AppId);
+            _vault.AdoptLooseBuildLuas(game.AppId);
+            _vault.ApplyBuildIfNothingLive(game.AppId);
+        }
 
         string? liveHash = _vault.GetActiveHash(game.AppId);
         var stored = _vault.GetVariants(game.AppId);
@@ -400,7 +425,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
         string? activeHash = ResolveActiveHash(liveHash, stored, editBase);
         string? pendingHash = activeHash != liveHash ? activeHash : null;
 
-        if (pendingHash is null && editBase is not null) _vault.SetEditBase(game.AppId, null);
+        if (!useExistingFiles && pendingHash is null && editBase is not null) _vault.SetEditBase(game.AppId, null);
 
         foreach (var v in stored)
             Variants.Add(new VariantRowViewModel(v)
@@ -409,7 +434,8 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
                 HasPendingEdit = v.Hash == pendingHash,
             });
 
-        SelectedVariant = Variants.FirstOrDefault(v => v.IsActive) ?? Variants.FirstOrDefault();
+        SelectedVariant = Variants.FirstOrDefault(v => v.Variant.Hash == selectedHash)
+            ?? Variants.FirstOrDefault(v => v.IsActive) ?? Variants.FirstOrDefault();
 
         string? badge = BadgeFor(game.AppId);
         foreach (var g in _allGames.Where(g => g.AppId == game.AppId)) g.VariantBadge = badge;
@@ -473,23 +499,36 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     private void CommitRename()
     {
         if (ActiveGame is { } game && SelectedVariant?.Variant is { } v)
+        {
+            var current = _vault.GetVariants(game.AppId).FirstOrDefault(variant => variant.Hash == v.Hash);
+            if (current is null || current.Label != v.Label)
+            {
+                ShowEditConflict();
+                return;
+            }
             _vault.Rename(game.AppId, v.Hash, RenameText);
+        }
         IsRenaming = false;
         RefreshVariants();
     }
 
     [RelayCommand]
-    private void CancelRename() => IsRenaming = false;
+    private void CancelRename()
+    {
+        IsRenaming = false;
+        RefreshVariants(useExistingFiles: true);
+    }
 
 
     [ObservableProperty] private bool _isEditing;
     [ObservableProperty] private string _editorText = "";
+    private string? _editorOriginal;
 
     [RelayCommand]
     private void Edit()
     {
         if (ActiveGame is not { } game) return;
-        EditorText = _vault.ReadLiveText(game.AppId);
+        EditorText = _editorOriginal = _vault.ReadLiveText(game.AppId);
         IsEditing = true;
     }
 
@@ -498,12 +537,18 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     {
         IsEditing = false;
         EditorText = "";
+        _editorOriginal = null;
     }
 
     [RelayCommand]
     private void SaveEdit()
     {
         if (ActiveGame is not { } game) return;
+        if (_editorOriginal != _vault.ReadLiveText(game.AppId))
+        {
+            ShowEditConflict();
+            return;
+        }
 
         RememberEditBase(game.AppId);
         if (!_vault.WriteLive(game.AppId, EditorText))
@@ -515,6 +560,10 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
         IsEditing = false;
         SaveInPlace();
     }
+
+    private void ShowEditConflict() => _toast.Show(Resources.Strings.Builds_Title,
+        "This item changed in Steam. Copy your draft, then close and reopen the editor before saving.",
+        error: true);
 
     [RelayCommand]
     private void SaveInPlace()

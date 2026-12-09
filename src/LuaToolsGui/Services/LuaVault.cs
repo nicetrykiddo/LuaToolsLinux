@@ -125,7 +125,7 @@ public class LuaVault
     public event Action<long>? VaultChanged;
 
     private string AppDir(long appId) => Path.Combine(_root, appId.ToString());
-    private string IndexPath(long appId) => Path.Combine(AppDir(appId), "index.json");
+    internal string IndexPath(long appId) => Path.Combine(AppDir(appId), "index.json");
     private string VariantPath(long appId, string hash) => Path.Combine(AppDir(appId), hash + ".lua");
 
     /// <summary>Steam's live copy for this game (config\stplug-in\&lt;appid&gt;.lua), or null if Steam
