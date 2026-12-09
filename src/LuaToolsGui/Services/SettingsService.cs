@@ -71,11 +71,11 @@ public class SettingsService
 
     public SettingsService() : this(AppPaths.ConfigRoot) { }
 
-    internal SettingsService(string configRoot)
+    internal SettingsService(string configRoot, bool preserveCorrupt = true)
     {
         _dir = Path.Combine(configRoot, "LuaToolsGui");
         _filePath = Path.Combine(_dir, "settings.json");
-        Load();
+        Load(preserveCorrupt);
     }
 
     /// <summary>User-chosen Steam folder. Null = auto-detect from registry. Persisted only when set.</summary>
@@ -217,13 +217,13 @@ public class SettingsService
     private string TmpPath => _filePath + ".tmp";
     private string BakPath => _filePath + ".bak";
 
-    private void Load()
+    private void Load(bool preserveCorrupt = true)
     {
         // Prefer the primary file; fall back to the last-good .bak. Crucially, NEVER silently reset a
         // corrupt-but-present file to defaults (a later Save would then overwrite it and lose real data).
         // Move it aside to .corrupt so it's preserved and can't be clobbered.
         if (TryLoad(_filePath)) return;
-        PreserveCorrupt(_filePath);
+        if (preserveCorrupt) PreserveCorrupt(_filePath);
         if (TryLoad(BakPath)) return;
         _settings = new AppSettings();
     }

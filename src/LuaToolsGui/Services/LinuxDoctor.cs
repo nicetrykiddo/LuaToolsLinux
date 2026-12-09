@@ -47,6 +47,49 @@ internal static class LinuxDoctor
         output.WriteLine("These checks do not verify download completion or game launch.");
     }
 
+    internal static void PrintApp(TextWriter output, long appId)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            output.WriteLine("Platform: this diagnostic is for Linux.");
+            return;
+        }
+
+        output.WriteLine($"Steam App ID: {appId}");
+        var steam = new SteamService(
+            new SettingsService(AppPaths.ConfigRoot, preserveCorrupt: false), new LinuxPlatformService());
+        if (steam.EffectivePath is null)
+        {
+            output.WriteLine("Steam location: not found. Check the Steam path in Settings.");
+            return;
+        }
+
+        var game = StandaloneOverlay.ReadGames(steam, new SteamLibraryService(steam), new LuaVault(steam))
+            .FirstOrDefault(game => game.AppId == appId);
+        if (game is null)
+        {
+            output.WriteLine("Lua metadata: not imported.");
+            output.WriteLine("Steam install: no local appmanifest was found for this app.");
+            return;
+        }
+
+        string metadataState = game switch
+        {
+            { LuaImported: false } => "not imported",
+            { LuaParsed: true } => "imported",
+            _ => "unreadable",
+        };
+        output.WriteLine($"Lua metadata: {metadataState}.");
+        output.WriteLine($"Steam install: {game.SteamInstallState}.");
+        if (game.BytesToDownload > 0)
+            output.WriteLine($"Download: {game.BytesDownloaded} of {game.BytesToDownload} bytes.");
+        output.WriteLine($"Pinned depot manifests: {game.ValidPinnedManifests} verified out of {game.PinnedManifests}.");
+        foreach (var depot in game.Depots.Where(depot => depot.CacheState is "Missing" or "Invalid"))
+            output.WriteLine($"Depot {depot.DepotId}, manifest {depot.CacheManifest}: {depot.CacheState}.");
+        output.WriteLine($"Stored builds: {game.SavedBuilds?.Length ?? 0}.");
+        output.WriteLine($"Recorded fixes: {game.Fixes.Length}.");
+    }
+
     private static string SlsConfigStatus()
     {
         string path = SlsManifestPinSync.ConfigPath;
