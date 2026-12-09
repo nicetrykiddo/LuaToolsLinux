@@ -30,6 +30,9 @@ public partial class MainWindow : Window
         _services = services;
         DataContext = viewModel;
         InitializeComponent();
+        string iconPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "icon.png");
+        if (System.IO.File.Exists(iconPath))
+            SidebarIcon.Source = new Avalonia.Media.Imaging.Bitmap(iconPath);
         Classes.Set("motionOn", DesktopMotion.Enabled);
         this.FindControl<OnboardingView>("OnboardingOverlay")!.DataContext = viewModel.Onboarding;
         WireNavigation();
@@ -103,7 +106,7 @@ public partial class MainWindow : Window
                     throw new InvalidOperationException("Fixes scroll viewport missing");
                 if (page == typeof(ManageView) &&
                     this.FindControl<ContentControl>("PageHost")?.Content is ManageView manage &&
-                    manage.FindControl<LuaToolsGui.Controls.SmoothScrollViewer>("TileScrollerViewport") is null)
+                    manage.FindControl<LuaToolsGui.Controls.SmoothScrollViewer>("GameListViewport") is null)
                     throw new InvalidOperationException("Manage scroll viewport missing");
                 await Task.Delay(100);
             }

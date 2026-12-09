@@ -4,99 +4,141 @@
              x:Class="LuaToolsGui.App"
              RequestedThemeVariant="Dark">
     <Application.Styles>
-        <FluentTheme />
+        <FluentTheme>
+            <FluentTheme.Palettes>
+                <ColorPaletteResources x:Key="Dark" Accent="#A48ADB" />
+            </FluentTheme.Palettes>
+        </FluentTheme>
         <Style Selector="Window">
-            <Setter Property="Background" Value="#181818" />
-            <Setter Property="Foreground" Value="#E9E9E9" />
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Background" Value="{DynamicResource WorkspaceBackdropBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="FontSize" Value="14" />
             <Setter Property="FontFamily" Value="avares://Avalonia.Fonts.Inter/Assets#Inter" />
         </Style>
         <Style Selector="Button">
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="CornerRadius" Value="7" />
-            <Setter Property="Padding" Value="12,6" />
-            <Setter Property="MinHeight" Value="30" />
-            <Setter Property="Background" Value="#292929" />
-            <Setter Property="BorderBrush" Value="#383838" />
+            <Setter Property="Padding" Value="13,6" />
+            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1,1,1,2" />
         </Style>
-        <!-- Motion is limited to interaction feedback; never animate layout or delay actions. -->
-        <Style Selector="Button">
-            <Setter Property="Transitions">
-                <Transitions>
-                    <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
-                </Transitions>
-            </Setter>
-        </Style>
-        <Style Selector="Button:pointerover">
+        <Style Selector="Button:pointerover:not(:disabled)">
             <Setter Property="Cursor" Value="Hand" />
         </Style>
-        <Style Selector="Button:pressed">
-            <Setter Property="Opacity" Value="0.78" />
+        <Style Selector="Button:disabled">
+            <Setter Property="Opacity" Value=".58" />
         </Style>
-        <Style Selector="Button /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Transitions">
-                <Transitions>
-                    <BrushTransition Property="Background" Duration="0:0:0.15" />
-                    <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
-                </Transitions>
-            </Setter>
+        <Style Selector="Button:pointerover:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlHoverStrokeBrush}" />
         </Style>
-        <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#343434" />
-            <Setter Property="BorderBrush" Value="#414141" />
-        </Style>
-        <Style Selector="Button:pressed /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#202020" />
-        </Style>
-        <Style Selector="Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#226DAE" />
-            <Setter Property="BorderBrush" Value="#226DAE" />
-        </Style>
-        <Style Selector="Button.accent:pressed /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#154D80" />
+        <Style Selector="Button:pressed:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource ControlPressedBrush}" />
+            <Setter Property="BorderThickness" Value="1,2,1,1" />
         </Style>
         <Style Selector="Button.accent">
-            <Setter Property="Background" Value="#175D9B" />
-            <Setter Property="Foreground" Value="#FFFFFF" />
-            <Setter Property="BorderBrush" Value="#175D9B" />
+            <Setter Property="Background" Value="{DynamicResource PrimaryActionBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrimaryActionStrokeBrush}" />
+        </Style>
+        <Style Selector="Button.accent /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource PrimaryActionBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrimaryActionStrokeBrush}" />
+        </Style>
+        <Style Selector="Button.accent:pointerover:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource PrimaryActionHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrimaryActionStrokeBrush}" />
+        </Style>
+        <Style Selector="Button.accent:pressed:not(:disabled) /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource PrimaryActionPressedBrush}" />
+        </Style>
+        <Style Selector="Button:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderBrush" Value="{DynamicResource FocusStrokeBrush}" />
+        </Style>
+        <Style Selector="Button.flatRow">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Padding" Value="8,7" />
+        </Style>
+        <Style Selector="Button.flatRow:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.flatRow:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentSurfaceBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Button.flatRow:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderBrush" Value="{DynamicResource FocusStrokeBrush}" />
+        </Style>
+        <Style Selector="Button.pill.selected">
+            <Setter Property="Background" Value="{DynamicResource AccentSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PrimaryActionStrokeBrush}" />
+        </Style>
+        <Style Selector="Button /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="ClipToBounds" Value="True" />
+        </Style>
+        <Style Selector="TextBlock[TextTrimming=CharacterEllipsis]">
+            <Setter Property="TextWrapping" Value="NoWrap" />
         </Style>
         <Style Selector="TextBox">
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="Background" Value="#202020" />
-            <Setter Property="BorderBrush" Value="#383838" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
             <Setter Property="CornerRadius" Value="7" />
-            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Padding" Value="11,7" />
+        </Style>
+        <Style Selector="TextBox:focus:not(:error) /template/ Border#PART_BorderElement">
+            <Setter Property="BorderBrush" Value="{DynamicResource FocusStrokeBrush}" />
         </Style>
         <Style Selector="ComboBox">
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="Background" Value="#242424" />
-            <Setter Property="BorderBrush" Value="#383838" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
         </Style>
         <Style Selector="TextBlock.pageTitle">
-            <Setter Property="FontSize" Value="24" />
+            <Setter Property="FontSize" Value="28" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style Selector="TextBlock.sectionTitle">
-            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontSize" Value="16" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style Selector="TextBlock.muted">
-            <Setter Property="Foreground" Value="#A4A4A4" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
         </Style>
-        <!-- Subtle render-only feedback; navigation selection remains immediate. -->
-        <Style Selector="Window.motionOn Button:not(.navItem)">
-            <Setter Property="RenderTransform" Value="scale(1)" />
-            <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+        <!-- Render transforms give a short press response without changing command timing. -->
+        <Style Selector="Window.motionOn Button /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Transitions">
                 <Transitions>
-                    <DoubleTransition Property="Opacity" Duration="0:0:0.10" />
-                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.14" Easing="CubicEaseOut" />
+                    <BrushTransition Property="Background" Duration="0:0:0.12" />
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.12" />
                 </Transitions>
             </Setter>
         </Style>
-        <Style Selector="Window.motionOn Button:not(.navItem):pressed">
-            <Setter Property="RenderTransform" Value="scale(0.97)" />
-            <Setter Property="Opacity" Value="0.88" />
+        <Style Selector="Window.motionOn Button">
+            <Setter Property="RenderTransform" Value="translate(0px,0px)" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.10" Easing="CubicEaseOut" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Window.motionOn Button:pressed:not(:disabled)">
+            <Setter Property="RenderTransform" Value="translate(0px,1px)" />
         </Style>
         <Style Selector="Window.motionOn TextBox /template/ Border#PART_BorderElement">
             <Setter Property="Transitions">
@@ -105,9 +147,6 @@
                     <BrushTransition Property="BorderBrush" Duration="0:0:0.16" />
                 </Transitions>
             </Setter>
-        </Style>
-        <Style Selector="Window.motionOn TextBox:focus:not(:error) /template/ Border#PART_BorderElement">
-            <Setter Property="BorderBrush" Value="#6B9CCE" />
         </Style>
         <Style Selector="Window.motionOn ToggleButton">
             <Setter Property="RenderTransform" Value="scale(1)" />
@@ -155,31 +194,41 @@
             <Setter Property="RenderTransform" Value="scale(0.97)" />
         </Style>
         <Style Selector="ToolTip">
-            <Setter Property="Background" Value="#292929" />
-            <Setter Property="Foreground" Value="#E9E9E9" />
+            <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
         </Style>
     </Application.Styles>
 
     <Application.Resources>
         <ResourceDictionary>
-            <!-- Brushes mirroring the WPF-UI theme keys the (ported) views reference. -->
-            <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="#EDEDED" />
-            <SolidColorBrush x:Key="TextFillColorSecondaryBrush" Color="#BDBDBD" />
-            <SolidColorBrush x:Key="TextFillColorTertiaryBrush" Color="#929292" />
-            <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#222222" />
-            <SolidColorBrush x:Key="CardBackgroundFillColorSecondaryBrush" Color="#1D1D1D" />
-            <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="#343434" />
-            <SolidColorBrush x:Key="CardStrokeColorDefaultSolidBrush" Color="#333333" />
-            <SolidColorBrush x:Key="ControlFillColorDefaultBrush" Color="#242424" />
-            <SolidColorBrush x:Key="ControlStrokeColorDefaultBrush" Color="#343434" />
-            <SolidColorBrush x:Key="SystemFillColorCautionBackgroundBrush" Color="#33111100" />
-            <SolidColorBrush x:Key="SystemFillColorCautionBrush" Color="#FFCC8800" />
-            <SolidColorBrush x:Key="SystemFillColorSuccessBrush" Color="#0DF7E17B" />
-            <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#4899DD" />
-            <SolidColorBrush x:Key="ControlFillColorSecondaryBrush" Color="#343434" />
-            <SolidColorBrush x:Key="SubtleFillColorSecondaryBrush" Color="#2A2A2A" />
-            <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#FFFFFF" />
-            <SolidColorBrush x:Key="DividerStrokeColorDefaultBrush" Color="#2A2A2A" />
+            <!-- Shared desktop colors, including keys used by the ported Fluent views. -->
+            <SolidColorBrush x:Key="WorkspaceBackdropBrush" Color="#171717" />
+            <SolidColorBrush x:Key="WorkspaceSurfaceBrush" Color="#1D1D1F" />
+            <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="#EBE9ED" />
+            <SolidColorBrush x:Key="TextFillColorSecondaryBrush" Color="#C2BEC6" />
+            <SolidColorBrush x:Key="TextFillColorTertiaryBrush" Color="#AAA6AF" />
+            <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#222224" />
+            <SolidColorBrush x:Key="CardBackgroundFillColorSecondaryBrush" Color="#1C1C1E" />
+            <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="#303032" />
+            <SolidColorBrush x:Key="CardStrokeColorDefaultSolidBrush" Color="#303032" />
+            <SolidColorBrush x:Key="ControlFillColorDefaultBrush" Color="#262627" />
+            <SolidColorBrush x:Key="ControlStrokeColorDefaultBrush" Color="#464549" />
+            <SolidColorBrush x:Key="ControlFillColorSecondaryBrush" Color="#303033" />
+            <SolidColorBrush x:Key="ControlHoverStrokeBrush" Color="#5B5960" />
+            <SolidColorBrush x:Key="ControlPressedBrush" Color="#1F1F21" />
+            <SolidColorBrush x:Key="SubtleFillColorSecondaryBrush" Color="#222224" />
+            <SolidColorBrush x:Key="DividerStrokeColorDefaultBrush" Color="#2F2E30" />
+            <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#BAA7EE" />
+            <SolidColorBrush x:Key="AccentSurfaceBrush" Color="#2B2535" />
+            <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#FCFAFF" />
+            <SolidColorBrush x:Key="FocusStrokeBrush" Color="#CBB9FA" />
+            <SolidColorBrush x:Key="PrimaryActionBrush" Color="#5D498B" />
+            <SolidColorBrush x:Key="PrimaryActionHoverBrush" Color="#6C559D" />
+            <SolidColorBrush x:Key="PrimaryActionPressedBrush" Color="#48376F" />
+            <SolidColorBrush x:Key="PrimaryActionStrokeBrush" Color="#9379C1" />
+            <SolidColorBrush x:Key="SystemFillColorCautionBackgroundBrush" Color="#3B3023" />
+            <SolidColorBrush x:Key="SystemFillColorCautionBrush" Color="#EEC789" />
+            <SolidColorBrush x:Key="SystemFillColorSuccessBrush" Color="#76D2A7" />
 
             <local:InverseBoolToVisibilityConverter x:Key="InverseBoolToVis" />
             <local:NullToCollapsedConverter x:Key="NullToCollapsed" />

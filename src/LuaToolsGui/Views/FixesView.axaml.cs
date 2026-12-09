@@ -1,9 +1,5 @@
-using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.VisualTree;
-using LuaToolsGui.Services;
 using LuaToolsGui.ViewModels;
 
 namespace LuaToolsGui.Views;
@@ -17,6 +13,12 @@ public partial class FixesView : UserControl
         InitializeComponent();
         DataContext = _viewModel = viewModel;
         _viewModel.ScrollToTop = ScrollGridToTop;
+        _viewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName != nameof(FixesViewModel.SelectedGame)) return;
+            FixDetailViewport.CancelMotion();
+            FixDetailViewport.ScrollToHome();
+        };
         Loaded += async (_, _) => await _viewModel.LoadAsync();
     }
 
@@ -25,19 +27,6 @@ public partial class FixesView : UserControl
         GameScrollerViewport.CancelMotion();
         GameScrollerViewport.ScrollToHome();
     }
-
-    private static T? FindDescendant<T>(Visual root) where T : Visual
-    {
-        foreach (var child in root.GetVisualChildren())
-        {
-            if (child is T match) return match;
-            if (FindDescendant<T>(child) is { } found) return found;
-        }
-        return null;
-    }
-
-    private void Scrim_Click(object? sender, PointerPressedEventArgs e) =>
-        _viewModel.CloseDetailCommand.Execute(null);
 
     private void Close_Click(object? sender, RoutedEventArgs e) =>
         _viewModel.CloseDetailCommand.Execute(null);

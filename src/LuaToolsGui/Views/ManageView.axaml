@@ -7,30 +7,6 @@
     xmlns:vm="clr-namespace:LuaToolsGui.ViewModels"
     xmlns:local="clr-namespace:LuaToolsGui">
 
-    <UserControl.Styles>
-        <Style Selector="Border.libraryTile">
-            <Setter Property="Transitions"><Transitions><BrushTransition Property="BorderBrush" Duration="0:0:0.15" /><BrushTransition Property="Background" Duration="0:0:0.15" /></Transitions></Setter>
-        </Style>
-        <Style Selector="Border.libraryTile:pointerover">
-            <Setter Property="BorderBrush" Value="#575757" />
-            <Setter Property="Background" Value="#292929" />
-        </Style>
-            <Style Selector="Window.motionOn Border.libraryTile">
-            <Setter Property="RenderTransform" Value="scale(1)" />
-            <Setter Property="RenderTransformOrigin" Value="50%,50%" />
-            <Setter Property="Transitions">
-                <Transitions>
-                    <BrushTransition Property="Background" Duration="0:0:0.15" />
-                    <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
-                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.19" Easing="CubicEaseOut" />
-                    <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
-                </Transitions>
-            </Setter>
-        </Style>
-        <Style Selector="Window.motionOn Border.libraryTile:pointerover">
-            <Setter Property="RenderTransform" Value="translate(0px,-2px) scale(1.012)" />
-        </Style>
-    </UserControl.Styles>
     <UserControl.Resources>
         
         <DataTemplate x:Key="FilterOptionTemplate">
@@ -40,7 +16,7 @@
         
     </UserControl.Resources>
 
-    <Grid x:Name="Root" Margin="28,28,28,20">
+    <Grid x:Name="Root" MaxWidth="1040" Margin="30,28,30,20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -85,11 +61,9 @@
         <Border ctrls:DesktopMotion.Reveal="True"
             Grid.Row="2"
             Margin="0,10,0,0"
-            Padding="14"
-            Background="#242424"
-            BorderBrush="#373737"
-            BorderThickness="1"
-            CornerRadius="8"
+            Padding="0,7,0,12"
+            BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+            BorderThickness="0,0,0,1"
             IsVisible="{Binding IsFilterPanelOpen, Converter={StaticResource BoolToVis}}">
             <StackPanel>
                 
@@ -101,27 +75,27 @@
 
                     <WrapPanel Orientation="Horizontal">
                         <StackPanel Margin="0,0,16,8">
-                            <TextBlock FontSize="11" Foreground="#A6A6A6" Text="{x:Static res:Strings.Manage_Filter_Type}" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{x:Static res:Strings.Manage_Filter_Type}" />
                             <ComboBox MinWidth="120" ItemTemplate="{StaticResource FilterOptionTemplate}" ItemsSource="{Binding TypeOptions}" SelectedItem="{Binding SelectedType}" />
                         </StackPanel>
                         <StackPanel Margin="0,0,16,8">
-                            <TextBlock FontSize="11" Foreground="#A6A6A6" Text="{x:Static res:Strings.Manage_Filter_Genre}" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{x:Static res:Strings.Manage_Filter_Genre}" />
                             <ComboBox MinWidth="140" ItemTemplate="{StaticResource FilterOptionTemplate}" ItemsSource="{Binding GenreOptions}" SelectedItem="{Binding SelectedGenre}" />
                         </StackPanel>
                         <StackPanel Margin="0,0,16,8">
-                            <TextBlock FontSize="11" Foreground="#A6A6A6" Text="{x:Static res:Strings.Manage_Filter_Year}" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{x:Static res:Strings.Manage_Filter_Year}" />
                             <ComboBox MinWidth="90" ItemTemplate="{StaticResource FilterOptionTemplate}" ItemsSource="{Binding YearOptions}" SelectedItem="{Binding SelectedYear}" />
                         </StackPanel>
                         <StackPanel Margin="0,0,16,8">
-                            <TextBlock FontSize="11" Foreground="#A6A6A6" Text="{x:Static res:Strings.Manage_Filter_Price}" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{x:Static res:Strings.Manage_Filter_Price}" />
                             <ComboBox MinWidth="90" ItemTemplate="{StaticResource FilterOptionTemplate}" ItemsSource="{Binding PriceOptions}" SelectedItem="{Binding SelectedPrice}" />
                         </StackPanel>
                         <StackPanel Margin="0,0,16,8">
-                            <TextBlock FontSize="11" Foreground="#A6A6A6" Text="{x:Static res:Strings.Manage_Filter_Content}" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{x:Static res:Strings.Manage_Filter_Content}" />
                             <ComboBox MinWidth="120" ItemTemplate="{StaticResource FilterOptionTemplate}" ItemsSource="{Binding ContentOptions}" SelectedItem="{Binding SelectedContent}" />
                         </StackPanel>
                         <StackPanel Margin="0,0,16,8">
-                            <TextBlock FontSize="11" Foreground="#A6A6A6" Text="{x:Static res:Strings.Manage_Filter_SortBy}" />
+                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{x:Static res:Strings.Manage_Filter_SortBy}" />
                             <ComboBox MinWidth="150" ItemTemplate="{StaticResource FilterOptionTemplate}" ItemsSource="{Binding SortOptions}" SelectedItem="{Binding SelectedSort}" />
                         </StackPanel>
                     </WrapPanel>
@@ -133,7 +107,7 @@
                         VerticalAlignment="Center"
                         Command="{Binding ClearFiltersCommand}"
                         Content="{x:Static res:Strings.Manage_ClearFilters}"
-                        FontSize="11.5"
+                        FontSize="12"
                         IsVisible="{Binding HasActiveFilters, Converter={StaticResource BoolToVis}}" />
                 </Grid>
 
@@ -149,123 +123,89 @@
                     <TextBlock
                         Margin="8,0,0,0"
                         VerticalAlignment="Center"
-                        FontSize="11.5"
-                        Foreground="#A6A6A6"
+                        FontSize="12"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                         Text="{Binding FilterPendingText}" />
                 </StackPanel>
             </StackPanel>
         </Border>
 
         
-        <ctrls:SmoothScrollViewer x:Name="TileScrollerViewport" Grid.Row="3" Margin="0,14,0,0"
+        <ctrls:SmoothScrollViewer x:Name="GameListViewport" Grid.Row="3" Margin="0,16,0,0"
                                   VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                   IsVisible="{Binding ShowItems, Converter={StaticResource BoolToVis}}">
-            <ItemsControl x:Name="TileScroller" ItemsSource="{Binding Items}">
-            
-            <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <WrapPanel Orientation="Horizontal" />
-                </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <Border
-                        x:Name="TileRoot" Classes="libraryTile"
-                        Width="220"
-                        Height="176"
-                        Margin="0,0,12,12"
-                        Background="#202020"
-                        BorderBrush="#303030"
-                        BorderThickness="1"
-                        Cursor="Hand"
-                        CornerRadius="10"
-                        PointerPressed="Tile_PointerPressed">
-                        <Border.ContextMenu>
-                            <ContextMenu>
-                                <MenuItem
-                                    Command="{Binding PlacementTarget.Tag.OpenDetailCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                    CommandParameter="{Binding}"
-                                    Header="{x:Static res:Strings.Manage_Action_ViewDetails}" />
-                                <MenuItem
-                                    Command="{Binding PlacementTarget.Tag.ManageBuildCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                    CommandParameter="{Binding}"
-                                    Header="{x:Static res:Strings.Manage_Action_ManageBuild}" />
-                                <Separator />
-                                <MenuItem
-                                    Command="{Binding PlacementTarget.Tag.UpdateCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                    CommandParameter="{Binding}"
-                                    Header="{x:Static res:Strings.Manage_Action_Update}" />
-                                <MenuItem
-                                    Command="{Binding PlacementTarget.Tag.RemoveDrmCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                    CommandParameter="{Binding}"
-                                    Header="{x:Static res:Strings.Manage_Action_RemoveDrm}" />
-                                <Separator />
-                                <MenuItem
-                                    Command="{Binding PlacementTarget.Tag.OpenStorePageCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                    CommandParameter="{Binding}"
-                                    Header="{x:Static res:Strings.Manage_Action_OpenStore}" />
-                                <MenuItem
-                                    Command="{Binding PlacementTarget.Tag.OpenInSteamCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                    CommandParameter="{Binding}"
-                                    Header="{x:Static res:Strings.Manage_Action_OpenInSteam}" />
-                                <MenuItem
-                                    Command="{Binding PlacementTarget.Tag.RevealFileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                    CommandParameter="{Binding}"
-                                    Header="{x:Static res:Strings.Manage_Action_Reveal}" />
-                                <MenuItem
-                                    Command="{Binding PlacementTarget.Tag.CopyAppIdCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                    CommandParameter="{Binding}"
-                                    Header="{x:Static res:Strings.Common_CopyAppId}" />
-                                <Separator />
-                                <MenuItem
-                                    Command="{Binding PlacementTarget.Tag.DeleteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                    CommandParameter="{Binding}"
-                                    Foreground="#f87171"
-                                    Header="{x:Static res:Strings.Manage_DeleteThisLua}" />
-                            </ContextMenu>
-                        </Border.ContextMenu>
-                        
-                        <Border.Tag>
-                            <Binding ElementName="Root" Path="DataContext" />
-                        </Border.Tag>
-                        <StackPanel>
-                            
-                            <Border
-                                Height="104"
-                                Background="#2A2A2A"
-                                CornerRadius="10,10,0,0"
-                                ClipToBounds="True">
-                                <Grid>
-                                    <Image Source="{Binding Cover}" Stretch="UniformToFill" />
-                                    
+            <ItemsControl ItemsSource="{Binding Items}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                            <Button Classes="flatRow" Margin="0,2" Padding="8,8" Click="GameRow_Click"
+                                    Tag="{Binding DataContext, ElementName=Root}" AutomationProperties.Name="{Binding Name}">
+                                <Button.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem
+                                            Command="{Binding PlacementTarget.Tag.OpenDetailCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                            CommandParameter="{Binding}"
+                                            Header="{x:Static res:Strings.Manage_Action_ViewDetails}" />
+                                        <MenuItem
+                                            Command="{Binding PlacementTarget.Tag.ManageBuildCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                            CommandParameter="{Binding}"
+                                            Header="{x:Static res:Strings.Manage_Action_ManageBuild}" />
+                                        <Separator />
+                                        <MenuItem
+                                            Command="{Binding PlacementTarget.Tag.UpdateCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                            CommandParameter="{Binding}"
+                                            Header="{x:Static res:Strings.Manage_Action_Update}" />
+                                        <MenuItem
+                                            Command="{Binding PlacementTarget.Tag.RemoveDrmCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                            CommandParameter="{Binding}"
+                                            Header="{x:Static res:Strings.Manage_Action_RemoveDrm}" />
+                                        <Separator />
+                                        <MenuItem
+                                            Command="{Binding PlacementTarget.Tag.OpenStorePageCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                            CommandParameter="{Binding}"
+                                            Header="{x:Static res:Strings.Manage_Action_OpenStore}" />
+                                        <MenuItem
+                                            Command="{Binding PlacementTarget.Tag.OpenInSteamCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                            CommandParameter="{Binding}"
+                                            Header="{x:Static res:Strings.Manage_Action_OpenInSteam}" />
+                                        <MenuItem
+                                            Command="{Binding PlacementTarget.Tag.RevealFileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                            CommandParameter="{Binding}"
+                                            Header="{x:Static res:Strings.Manage_Action_Reveal}" />
+                                        <MenuItem
+                                            Command="{Binding PlacementTarget.Tag.CopyAppIdCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                            CommandParameter="{Binding}"
+                                            Header="{x:Static res:Strings.Common_CopyAppId}" />
+                                        <Separator />
+                                        <MenuItem
+                                            Command="{Binding PlacementTarget.Tag.DeleteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                            CommandParameter="{Binding}"
+                                            Foreground="#f87171"
+                                            Header="{x:Static res:Strings.Manage_DeleteThisLua}" />
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                    <Border Width="90" Height="43" CornerRadius="4" ClipToBounds="True"
+                                            Background="{DynamicResource SubtleFillColorSecondaryBrush}" VerticalAlignment="Center">
+                                        <Image Source="{Binding Cover}" Stretch="UniformToFill" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Margin="14,0,10,0" Spacing="4" VerticalAlignment="Center">
+                                        <TextBlock FontSize="15" FontWeight="SemiBold" Text="{Binding Name}" TextWrapping="Wrap" />
+                                        <WrapPanel>
+                                            <TextBlock Margin="0,0,14,0" FontSize="13" FontWeight="Normal" Classes="muted"
+                                                       Text="{Binding AppId, StringFormat={x:Static res:Strings.Common_AppId}}" />
+                                            <TextBlock FontSize="13" FontWeight="Normal" Classes="muted"
+                                                       Text="{Binding AddedReleaseLabel}" TextWrapping="Wrap" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                    <Path Grid.Column="2" Width="6" Height="10" Stretch="Uniform" Data="M 1,0 L 6,5 L 1,10"
+                                          Stroke="{DynamicResource TextFillColorTertiaryBrush}" StrokeThickness="1.4" VerticalAlignment="Center" />
                                 </Grid>
-                            </Border>
-                            
-                            <StackPanel Margin="10,8,10,8">
-                                <TextBlock
-                                    Height="32"
-                                    FontSize="13"
-                                    FontWeight="SemiBold"
-                                    Text="{Binding Name}"
-                                    TextTrimming="CharacterEllipsis"
-                                    TextWrapping="Wrap" />
-                                <TextBlock
-                                    Margin="0,4,0,0"
-                                    FontSize="11.5"
-                                    Foreground="#9A9A9A"
-                                    Text="{Binding AppId, StringFormat={x:Static res:Strings.Common_AppId}}" />
-                                <TextBlock
-                                    Margin="0,2,0,0"
-                                    FontSize="11"
-                                    Foreground="#888888"
-                                    Text="{Binding AddedReleaseLabel}"
-                                    TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+                            </Button>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
         </ctrls:SmoothScrollViewer>
 
         
@@ -283,7 +223,7 @@
                 Margin="10,0,0,0"
                 VerticalAlignment="Center"
                 FontSize="13"
-                Foreground="#A6A6A6"
+                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                 Text="{x:Static res:Strings.Manage_LoadingGames}" />
         </StackPanel>
 
@@ -297,13 +237,13 @@
             <ctrls:SymbolIcon
                 HorizontalAlignment="Center"
                 FontSize="32"
-                Foreground="#888888"
+                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                 Glyph="&#xE80F;" />
             <TextBlock
                 Margin="0,10,0,0"
                 HorizontalAlignment="Center"
                 FontSize="13"
-                Foreground="#A6A6A6"
+                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                 Text="{Binding EmptyMessage}"
                 TextAlignment="Center"
                 TextWrapping="Wrap" />
@@ -317,8 +257,8 @@
             Padding="8,8,12,8"
             HorizontalAlignment="Center"
             VerticalAlignment="Bottom"
-            Background="#252525"
-            BorderBrush="#3B3B3B"
+            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
             BorderThickness="1"
             CornerRadius="12"
             IsVisible="{Binding IsSelecting, Converter={StaticResource BoolToVis}}">
@@ -328,7 +268,7 @@
                     VerticalAlignment="Center"
                     FontSize="13"
                     FontWeight="SemiBold"
-                    Foreground="#E9E9E9"
+                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                     Text="{Binding SelectionLabel}" />
                 <Button
                     Margin="0,0,8,0"
@@ -344,16 +284,17 @@
         
         <Grid
             Grid.Row="4"
+            ColumnDefinitions="*,Auto"
             Margin="0,12,0,2"
             IsVisible="{Binding ShowItems, Converter={StaticResource BoolToVis}}">
 
             
             <Grid
-                HorizontalAlignment="Center"
+                HorizontalAlignment="Left"
                 IsVisible="{Binding ShowPager, Converter={StaticResource BoolToVis}}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="320" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Button
@@ -399,14 +340,15 @@
 
             
             <StackPanel
+                Grid.Column="1"
                 HorizontalAlignment="Right"
                 VerticalAlignment="Center"
                 Orientation="Horizontal">
                 <TextBlock
                     Margin="0,0,8,0"
                     VerticalAlignment="Center"
-                    FontSize="11.5"
-                    Foreground="#A6A6A6"
+                    FontSize="12"
+                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                     Text="{x:Static res:Strings.Manage_ResultsPerPage}" />
                 <ComboBox
                     MinWidth="72"
@@ -428,8 +370,8 @@
             <Border
                 Width="380"
                 HorizontalAlignment="Right"
-                Background="#232323"
-                BorderBrush="#383838"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
                 BorderThickness="1,0,0,0">
                 <Grid Margin="20" DataContext="{Binding SelectedTile}">
                     <Grid.RowDefinitions>
@@ -449,7 +391,7 @@
                     <StackPanel Grid.Row="1" Margin="0,4,0,0">
                         <Border
                             Height="170"
-                            Background="#2A2A2A"
+                            Background="{DynamicResource SubtleFillColorSecondaryBrush}"
                             ClipToBounds="True"
                             CornerRadius="10">
                             <Image Source="{Binding Cover}" Stretch="UniformToFill" />
@@ -472,20 +414,20 @@
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock
                                     FontSize="12"
-                                    Foreground="#A6A6A6"
+                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                     Text="{Binding AppId, StringFormat={x:Static res:Strings.Common_AppId}}" />
                                 <ctrls:SymbolIcon
                                     Margin="6,0,0,0"
                                     VerticalAlignment="Center"
                                     FontSize="12"
-                                    Foreground="#9A9A9A"
+                                    Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                     Glyph="&#xE8C8;" />
                             </StackPanel>
                         </Button>
                         <TextBlock
                             Margin="0,2,0,0"
                             FontSize="12"
-                            Foreground="#9A9A9A"
+                            Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                             Text="{Binding AddedReleaseLabel}" />
                     </StackPanel>
 
@@ -507,12 +449,12 @@
                             <TextBlock
                                 FontSize="13"
                                 FontWeight="SemiBold"
-                                Foreground="#cdcdcd"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                 Text="{x:Static res:Strings.Manage_AboutHeader}" />
                             <TextBlock
                                 Margin="0,6,0,0"
                                 FontSize="12"
-                                Foreground="#A6A6A6"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                 LineHeight="17"
                                 Text="{Binding ShortDescription}"
                                 TextWrapping="Wrap"
@@ -525,13 +467,13 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock
-                                    FontSize="11.5"
-                                    Foreground="#9A9A9A"
+                                    FontSize="12"
+                                    Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                     Text="{x:Static res:Strings.Manage_Info_Developer}" />
                                 <TextBlock
                                     Grid.Column="1"
-                                    FontSize="11.5"
-                                    Foreground="#cdcdcd"
+                                    FontSize="12"
+                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                     Text="{Binding DeveloperLabel}"
                                     TextWrapping="Wrap" />
                             </Grid>
@@ -541,13 +483,13 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock
-                                    FontSize="11.5"
-                                    Foreground="#9A9A9A"
+                                    FontSize="12"
+                                    Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                     Text="{x:Static res:Strings.Manage_Info_Publisher}" />
                                 <TextBlock
                                     Grid.Column="1"
-                                    FontSize="11.5"
-                                    Foreground="#cdcdcd"
+                                    FontSize="12"
+                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                     Text="{Binding PublisherLabel}"
                                     TextWrapping="Wrap" />
                             </Grid>
@@ -570,7 +512,7 @@
                                             Background="#203449"
                                             CornerRadius="4">
                                             <TextBlock
-                                                FontSize="10.5"
+                                                FontSize="12"
                                                 FontWeight="SemiBold"
                                                 Foreground="#a1c9ec"
                                                 Text="{Binding}" />
@@ -587,7 +529,7 @@
                             Margin="0,0,0,8"
                             FontSize="13"
                             FontWeight="SemiBold"
-                            Foreground="#cdcdcd"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                             Text="{x:Static res:Strings.Manage_ActionsHeader}" />
 
                         

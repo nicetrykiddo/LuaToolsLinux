@@ -10,7 +10,7 @@
             <TextBlock Classes="muted" Text="Google Drive when connected, or local versioned backups. Powered by Ludusavi's native Linux and Proton save discovery." TextWrapping="Wrap"/>
             <TextBlock x:Name="Availability" Text="Checking save manager…" TextWrapping="Wrap"/>
         </StackPanel>
-        <Border Grid.Row="1" Margin="0,16,0,12" Padding="12" Background="#202020" BorderBrush="#383838" BorderThickness="1" CornerRadius="8">
+        <Border Grid.Row="1" Margin="0,16,0,12" Padding="12" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
             <StackPanel Spacing="8">
                 <TextBlock Classes="sectionTitle" Text="Storage and recovery"/>
                 <CheckBox x:Name="UseDrive" Content="Sync to configured cloud provider"/>
@@ -32,7 +32,7 @@
                 <Button x:Name="CancelButton" Content="Cancel preview" Click="Cancel_Click" IsEnabled="False"/>
             </StackPanel>
         </StackPanel>
-        <Border Grid.Row="3" Background="#1B1B1B" CornerRadius="8" Margin="0,12" Padding="10">
+        <Border Grid.Row="3" Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}" CornerRadius="8" Margin="0,12" Padding="10">
             <ctrls:SmoothScrollViewer VerticalScrollBarVisibility="Auto">
                 <SelectableTextBlock x:Name="Report" Text="Select a game and preview its saves." FontSize="12" TextWrapping="Wrap"/>
             </ctrls:SmoothScrollViewer>

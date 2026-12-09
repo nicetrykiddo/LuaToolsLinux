@@ -36,13 +36,13 @@
                                 <StackPanel>
                                     <TextBlock
                                         FontSize="12.5"
-                                        Foreground="#e5e5e5"
+                                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                                         Text="{Binding Title}"
                                         TextTrimming="CharacterEllipsis" />
                                     <TextBlock
                                         Margin="0,1,0,0"
-                                        FontSize="10.5"
-                                        Foreground="#999999"
+                                        FontSize="12"
+                                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                         Text="{Binding Meta}" />
                                 </StackPanel>
                                 <Border
@@ -54,7 +54,7 @@
                                     CornerRadius="4"
                                     IsVisible="{Binding IsDlc, Converter={StaticResource BoolToVis}}">
                                     <TextBlock
-                                        FontSize="9.5"
+                                        FontSize="12"
                                         FontWeight="SemiBold"
                                         Foreground="#a1c9ec"
                                         Text="DLC" />
@@ -68,7 +68,7 @@
                                     CornerRadius="4"
                                     IsVisible="{Binding IsShared, Converter={StaticResource BoolToVis}}">
                                     <TextBlock
-                                        FontSize="9.5"
+                                        FontSize="12"
                                         FontWeight="SemiBold"
                                         Foreground="#d6b36b"
                                         Text="{x:Static res:Strings.Confirm_Shared}" />
@@ -82,44 +82,16 @@
 
         
         <DataTemplate x:Key="FeaturedCardTemplate">
-            <Button
-                Width="190"
-                Margin="0,0,10,0"
-                Padding="0"
-                HorizontalContentAlignment="Stretch"
-                Background="Transparent"
-                BorderThickness="0"
-                Command="{Binding DataContext.SelectFeaturedCommand, ElementName=Root}"
-                CommandParameter="{Binding}"
-                Cursor="Hand"
-                ToolTip.Tip="{Binding Name}">
-                <Button.Template>
-                    <ControlTemplate TargetType="Button">
-                        <Border
-                            x:Name="Bd"
-                            Background="#202020"
-                            BorderBrush="#303030"
-                            BorderThickness="1"
-                            CornerRadius="8">
-                            <StackPanel>
-                                <Border CornerRadius="7,7,0,0">
-                                    <Image
-                                        Height="89"
-                                        Source="{Binding Image}"
-                                        Stretch="UniformToFill" />
-                                </Border>
-                                <TextBlock
-                                    Height="34"
-                                    Margin="8,6,8,8"
-                                    FontSize="12"
-                                    Foreground="#cdcdcd"
-                                    Text="{Binding Name}"
-                                    TextTrimming="CharacterEllipsis"
-                                    TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Border>
-                    </ControlTemplate>
-                </Button.Template>
+            <Button Classes="flatRow" Width="178" Margin="0,0,7,0" Padding="5"
+                    Command="{Binding DataContext.SelectFeaturedCommand, ElementName=Root}"
+                    CommandParameter="{Binding}" ToolTip.Tip="{Binding Name}">
+                <StackPanel Spacing="7">
+                    <Border Height="79" CornerRadius="5" ClipToBounds="True">
+                        <Image Source="{Binding Image}" Stretch="UniformToFill" />
+                    </Border>
+                    <TextBlock FontSize="13" Text="{Binding Name}" TextWrapping="Wrap"
+                               MaxLines="2" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
             </Button>
         </DataTemplate>
     </UserControl.Resources>
@@ -135,7 +107,7 @@
             <TextBlock
                 Margin="0,4,0,16"
                 FontSize="13"
-                Foreground="#a5a5a5"
+                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                 Text="{x:Static res:Strings.Add_Subtitle}" />
 
             
@@ -146,8 +118,8 @@
             
             <Border
                 Margin="0,6,0,0"
-                Background="#181818"
-                BorderBrush="#303030"
+                Background="{DynamicResource WorkspaceSurfaceBrush}"
+                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
                 BorderThickness="1"
                 CornerRadius="10"
                 IsVisible="{Binding IsResultsOpen, Converter={StaticResource BoolToVis}}">
@@ -181,8 +153,8 @@
                                     <TextBlock
                                         Grid.Column="2"
                                         VerticalAlignment="Center"
-                                        FontSize="11.5"
-                                        Foreground="#999999"
+                                        FontSize="12"
+                                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                         Text="{Binding AppId}" />
                                 </Grid>
                             </Button>
@@ -201,7 +173,7 @@
                     <TextBlock
                         FontSize="13"
                         FontWeight="SemiBold"
-                        Foreground="#cdcdcd"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                         Text="{x:Static res:Strings.Add_Featured_TopSellers}" />
                     <ctrls:SmoothScrollViewer
                         Margin="0,8,0,0"
@@ -227,7 +199,7 @@
                     <TextBlock
                         FontSize="13"
                         FontWeight="SemiBold"
-                        Foreground="#cdcdcd"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                         Text="{x:Static res:Strings.Add_Featured_NewReleases}" />
                     <ctrls:SmoothScrollViewer
                         Margin="0,8,0,0"
@@ -252,10 +224,6 @@
             
             <Border
                 Margin="0,14,0,0"
-                Background="#202020"
-                BorderBrush="#2b2b2b"
-                BorderThickness="1"
-                CornerRadius="8"
                 IsVisible="{Binding HasDetails, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
                     <Border
@@ -279,7 +247,7 @@
                                 CornerRadius="4"
                                 IsVisible="{Binding Details.IsDlc, Converter={StaticResource BoolToVis}}">
                                 <TextBlock
-                                    FontSize="10.5"
+                                    FontSize="12"
                                     FontWeight="SemiBold"
                                     Foreground="#80b5e6"
                                     Text="DLC" />
@@ -287,15 +255,15 @@
                         </StackPanel>
                         <TextBlock
                             Margin="0,3,0,0"
-                            FontSize="11.5"
-                            Foreground="#999999">
+                            FontSize="12"
+                            Foreground="{DynamicResource TextFillColorTertiaryBrush}">
                             <Run Text="{Binding Details.AppId, Mode=OneWay}" />
                             <Run Text=" · " />
                             <Run Text="{Binding GenresText, Mode=OneWay}" />
                         </TextBlock>
                         <TextBlock
-                            FontSize="11"
-                            Foreground="#909090"
+                            FontSize="12"
+                            Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                             Text="{Binding Details.ReleaseDate, StringFormat={x:Static res:Strings.Add_Released}}"
                             IsVisible="{Binding Details.ReleaseDate, Converter={StaticResource NullToCollapsed}}" />
                     </StackPanel>
@@ -316,8 +284,8 @@
                         FontWeight="Medium"
                         Text="{x:Static res:Strings.Add_FastFetch}" />
                     <TextBlock
-                        FontSize="11"
-                        Foreground="#999999"
+                        FontSize="12"
+                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                         Text="{x:Static res:Strings.Add_FastFetch_Hint}" />
                 </StackPanel>
                 <ToggleSwitch
@@ -396,8 +364,8 @@
                         <Border
                             Margin="0,0,0,8"
                             Padding="12,9"
-                            Background="#1d1d1d"
-                            BorderBrush="#2b2b2b"
+                            Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
+                            BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
                             BorderThickness="1"
                             CornerRadius="8">
                             <StackPanel>
@@ -438,7 +406,7 @@
                                             CornerRadius="4"
                                             IsVisible="{Binding StatsText, Converter={StaticResource NullToCollapsed}}">
                                             <TextBlock
-                                                FontSize="11"
+                                                FontSize="12"
                                                 FontWeight="SemiBold"
                                                 Foreground="#22c55e"
                                                 Text="{Binding StatsText}" />
@@ -451,12 +419,12 @@
                                             IsVisible="{Binding IsSupporter, Converter={StaticResource BoolToVis}}">
                                             <StackPanel Orientation="Horizontal">
                                                 <ctrls:SymbolIcon
-                                                    FontSize="10"
+                                                    FontSize="12"
                                                     Foreground="#f59e0b"
                                                     Glyph="&#xE734;" />
                                                 <TextBlock
                                                     Margin="3,0,0,0"
-                                                    FontSize="10"
+                                                    FontSize="12"
                                                     FontWeight="SemiBold"
                                                     Foreground="#f59e0b"
                                                     Text="{x:Static res:Strings.Add_Supporter}" />
@@ -477,7 +445,7 @@
                                             <Binding Converter="{StaticResource StatusToBrush}" Path="Status" />
                                         </Border.BorderBrush>
                                         <TextBlock
-                                            FontSize="10.5"
+                                            FontSize="12"
                                             FontWeight="SemiBold"
                                             Foreground="{Binding Status, Converter={StaticResource StatusToBrush}}"
                                             Text="{Binding StatusLabel}" />
@@ -489,7 +457,7 @@
                                         Padding="8,5"
                                         Command="{Binding OpenDiscordCommand}"
                                         Content="{x:Static res:Strings.Add_Discord}"
-                                        FontSize="11.5"
+                                        FontSize="12"
                                         ToolTip.Tip="{x:Static res:Strings.Add_JoinDiscord}"
                                         IsVisible="{Binding DiscordUrl, Converter={StaticResource NullToCollapsed}}" />
 
@@ -504,7 +472,7 @@
                                     <TextBlock
                                         Grid.Column="4"
                                         VerticalAlignment="Center"
-                                        FontSize="11.5"
+                                        FontSize="12"
                                         Foreground="#80b5e6"
                                         Text="{x:Static res:Strings.Add_NeedsHubcapKey}"
                                         ToolTip.Tip="{x:Static res:Strings.Add_NeedsHubcapKey_Tip}"
@@ -524,17 +492,17 @@
                                     Orientation="Horizontal"
                                     IsVisible="{Binding QueueItem.ShowProgress, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
                                     <TextBlock
-                                        FontSize="11"
+                                        FontSize="12"
                                         Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                         Text="{Binding QueueItem.SizeLabel}" />
                                     <TextBlock
                                         Margin="8,0,0,0"
-                                        FontSize="11"
+                                        FontSize="12"
                                         Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                         Text="{Binding QueueItem.RateLabel}" />
                                     <TextBlock
                                         Margin="8,0,0,0"
-                                        FontSize="11"
+                                        FontSize="12"
                                         Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                         Text="{Binding QueueItem.EtaLabel}" />
                                 </StackPanel>
@@ -542,7 +510,7 @@
                                 
                                 <TextBlock
                                     Margin="0,5,0,0"
-                                    FontSize="11"
+                                    FontSize="12"
                                     Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                     Text="{Binding QueueItem.StatusLabel}"
                                     IsVisible="{Binding QueueItem.CanReorder, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" />
@@ -559,8 +527,8 @@
                     <Border
                         Margin="0,0,4,0"
                         Padding="0,10"
-                        Background="#1d1d1d"
-                        BorderBrush="#2b2b2b"
+                        Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
+                        BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
                         BorderThickness="1"
                         CornerRadius="8">
                         <StackPanel HorizontalAlignment="Center">
@@ -571,16 +539,16 @@
                                 Foreground="#80b5e6"
                                 Text="{Binding DlcInfo.DepotCount}" />
                             <TextBlock
-                                FontSize="11"
-                                Foreground="#999999"
+                                FontSize="12"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                 Text="{x:Static res:Strings.Add_Depots}" />
                         </StackPanel>
                     </Border>
                     <Border
                         Margin="4,0"
                         Padding="0,10"
-                        Background="#1d1d1d"
-                        BorderBrush="#2b2b2b"
+                        Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
+                        BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
                         BorderThickness="1"
                         CornerRadius="8">
                         <StackPanel HorizontalAlignment="Center">
@@ -591,16 +559,16 @@
                                 Foreground="#22c55e"
                                 Text="{Binding DlcInfo.HaveCount}" />
                             <TextBlock
-                                FontSize="11"
-                                Foreground="#999999"
+                                FontSize="12"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                 Text="{x:Static res:Strings.Add_Available}" />
                         </StackPanel>
                     </Border>
                     <Border
                         Margin="4,0,0,0"
                         Padding="0,10"
-                        Background="#1d1d1d"
-                        BorderBrush="#2b2b2b"
+                        Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
+                        BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
                         BorderThickness="1"
                         CornerRadius="8">
                         <StackPanel HorizontalAlignment="Center">
@@ -611,8 +579,8 @@
                                 Foreground="#f97316"
                                 Text="{Binding DlcInfo.MissingCount}" />
                             <TextBlock
-                                FontSize="11"
-                                Foreground="#999999"
+                                FontSize="12"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                 Text="{x:Static res:Strings.Add_Missing}" />
                         </StackPanel>
                     </Border>
@@ -653,12 +621,12 @@
                                     <TextBlock
                                         Grid.Column="1"
                                         Margin="0,0,10,0"
-                                        FontSize="11"
-                                        Foreground="#999999"
+                                        FontSize="12"
+                                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                         Text="{Binding Meta}" />
                                     <TextBlock
                                         Grid.Column="2"
-                                        FontSize="10.5"
+                                        FontSize="12"
                                         FontWeight="Bold"
                                         Foreground="#f97316"
                                         Text="{x:Static res:Strings.Add_NoKey}"
@@ -684,8 +652,8 @@
                 <TextBlock
                     Margin="0,8,0,0"
                     HorizontalAlignment="Center"
-                    FontSize="11.5"
-                    Foreground="#999999"
+                    FontSize="12"
+                    Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                     Text="{x:Static res:Strings.Add_DlcHint}"
                     TextAlignment="Center"
                     TextWrapping="Wrap" />
@@ -696,7 +664,7 @@
                 Margin="0,24,0,0"
                 FontSize="13"
                 FontWeight="SemiBold"
-                Foreground="#cdcdcd"
+                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                 Text="{x:Static res:Strings.Add_AlreadyHaveFiles}" />
             <views:DropZone Margin="0,8,0,0" DataContext="{Binding Drop}" />
         </StackPanel>
@@ -712,8 +680,8 @@
             Margin="24"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
-            Background="#232323"
-            BorderBrush="#414141"
+            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
             BorderThickness="1"
             CornerRadius="12">
             <Grid Margin="20">
@@ -733,7 +701,7 @@
                     Grid.Row="1"
                     Margin="0,4,0,0"
                     FontSize="12"
-                    Foreground="#a5a5a5"
+                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                     Text="{x:Static res:Strings.Confirm_ReviewChanges}" />
 
                 <ctrls:SmoothScrollViewer
@@ -745,7 +713,7 @@
                         
                         <TextBlock
                             FontSize="12.5"
-                            Foreground="#999999"
+                            Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                             Text="{Binding ConfirmNoChanges}"
                             TextWrapping="Wrap"
                             IsVisible="{Binding ConfirmNoChanges, Converter={StaticResource NullToCollapsed}}" />

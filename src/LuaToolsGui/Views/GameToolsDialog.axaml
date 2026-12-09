@@ -15,12 +15,12 @@
                     <ListBox x:Name="AchievementList" Grid.Row="1">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <Border Padding="7" BorderBrush="#343434" BorderThickness="0,0,0,1">
+                                <Border Padding="7" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
                                     <StackPanel Spacing="3">
                                         <CheckBox Content="{Binding Title}" IsChecked="{Binding Unlocked, Mode=TwoWay}"
                                                   IsEnabled="{Binding CanEdit}"/>
-                                        <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" Classes="muted" FontSize="11"/>
-                                        <TextBlock Text="{Binding ApiName}" Classes="muted" FontSize="11"/>
+                                        <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" Classes="muted" FontSize="12"/>
+                                        <TextBlock Text="{Binding ApiName}" Classes="muted" FontSize="12"/>
                                     </StackPanel>
                                 </Border>
                             </DataTemplate>
@@ -34,11 +34,11 @@
                     <ListBox x:Name="StatList" Grid.Row="1">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <Border Padding="7" BorderBrush="#343434" BorderThickness="0,0,0,1">
+                                <Border Padding="7" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
                                     <Grid ColumnDefinitions="*,190">
                                         <StackPanel Spacing="3">
                                             <TextBlock Text="{Binding Title}" FontWeight="Medium"/>
-                                            <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="11" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="12" TextWrapping="Wrap"/>
                                         </StackPanel>
                                         <TextBox Grid.Column="1" Text="{Binding ValueText, Mode=TwoWay}"
                                                  IsEnabled="{Binding CanEdit}" VerticalAlignment="Center"/>

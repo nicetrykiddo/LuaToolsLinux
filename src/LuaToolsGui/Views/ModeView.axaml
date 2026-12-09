@@ -30,7 +30,7 @@
                         <TextBlock
                             Margin="0,2,0,0"
                             FontSize="13"
-                            Foreground="#a5a5a5"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                             Text="{Binding Subtitle}" />
                     </StackPanel>
                     <Button
@@ -47,18 +47,16 @@
                         <DataTemplate>
                             <Border
                                 Margin="0,0,0,12"
-                                Padding="18"
-                                Background="#202020"
-                                BorderBrush="#303030"
-                                BorderThickness="1"
-                                CornerRadius="10">
+                                Padding="0,12"
+                                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                                BorderThickness="0,0,0,1">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel>
-                                        <StackPanel Orientation="Horizontal">
+                                        <WrapPanel>
                                             <ctrls:SymbolIcon
                                                 VerticalAlignment="Center"
                                                 Foreground="#80b5e6"
@@ -80,13 +78,13 @@
                                                 <StackPanel Orientation="Horizontal">
                                                     <ctrls:SymbolIcon
                                                         VerticalAlignment="Center"
-                                                        FontSize="11"
+                                                        FontSize="12"
                                                         Foreground="#4ade80"
                                                         Glyph="&#xE73E;" />
                                                     <TextBlock
                                                         Margin="4,0,0,0"
                                                         VerticalAlignment="Center"
-                                                        FontSize="10.5"
+                                                        FontSize="12"
                                                         FontWeight="SemiBold"
                                                         Foreground="#4ade80"
                                                         Text="{x:Static res:Strings.Mode_Active}" />
@@ -103,13 +101,13 @@
                                                 <StackPanel Orientation="Horizontal">
                                                     <ctrls:SymbolIcon
                                                         VerticalAlignment="Center"
-                                                        FontSize="10"
+                                                        FontSize="12"
                                                         Foreground="#60a5fa"
                                                         Glyph="&#xE735;" />
                                                     <TextBlock
                                                         Margin="4,0,0,0"
                                                         VerticalAlignment="Center"
-                                                        FontSize="10.5"
+                                                        FontSize="12"
                                                         FontWeight="SemiBold"
                                                         Foreground="#60a5fa"
                                                         Text="{x:Static res:Strings.Mode_Recommended}" />
@@ -126,13 +124,13 @@
                                                 <StackPanel Orientation="Horizontal">
                                                     <ctrls:SymbolIcon
                                                         VerticalAlignment="Center"
-                                                        FontSize="10"
+                                                        FontSize="12"
                                                         Foreground="#fbbf24"
                                                         Glyph="&#xE7BA;" />
                                                     <TextBlock
                                                         Margin="4,0,0,0"
                                                         VerticalAlignment="Center"
-                                                        FontSize="10.5"
+                                                        FontSize="12"
                                                         FontWeight="SemiBold"
                                                         Foreground="#fbbf24"
                                                         Text="{x:Static res:Strings.Mode_Experimental}" />
@@ -149,29 +147,29 @@
                                                 <StackPanel Orientation="Horizontal">
                                                     <ctrls:SymbolIcon
                                                         VerticalAlignment="Center"
-                                                        FontSize="10"
+                                                        FontSize="12"
                                                         Foreground="#a1c9ec"
                                                         Glyph="&#xE753;" />
                                                     <TextBlock
                                                         Margin="4,0,0,0"
                                                         VerticalAlignment="Center"
-                                                        FontSize="10.5"
+                                                        FontSize="12"
                                                         FontWeight="SemiBold"
                                                         Foreground="#a1c9ec"
                                                         Text="{x:Static res:Strings.Mode_CloudRedirectSupport}" />
                                                 </StackPanel>
                                             </Border>
-                                        </StackPanel>
+                                        </WrapPanel>
                                         <TextBlock
                                             Margin="0,6,0,0"
                                             FontSize="12"
-                                            Foreground="#9d9d9d"
+                                            Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                             Text="{Binding Description}"
                                             TextWrapping="Wrap" />
                                         <TextBlock
                                             Margin="0,6,0,0"
                                             FontSize="12.5"
-                                            Foreground="#a5a5a5"
+                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                             Text="{Binding StatusText}"
                                             TextWrapping="Wrap" />
                                     </StackPanel>
@@ -201,18 +199,14 @@
         <StackPanel Grid.Row="1" MaxWidth="760" Margin="8,0,16,16">
 
                 <!-- Divider between the scrolling mode cards and the docked add-on. -->
-                <Border Height="1" Margin="0,0,0,14" Background="#303030"
+                <Border Height="1" Margin="0,0,0,14" Background="{DynamicResource ControlFillColorSecondaryBrush}"
                         IsVisible="{Binding ShowCloudRedirectPanel}" />
 
                 <!-- CloudRedirect add-on: a feature of the Nightly BST build. Locked (dimmed, buttons
                       disabled) unless BetterSteamTools Nightly is the active mode. -->
                 <Border
                     Margin="0,0,0,0"
-                    Padding="18"
-                    Background="#202020"
-                    BorderBrush="#303030"
-                    BorderThickness="1"
-                    CornerRadius="10"
+                    Padding="12,0"
                     IsVisible="{Binding ShowCloudRedirectPanel}">
                     <!-- TODO(port): Original had DataTrigger on CloudRedirectUnlocked=False setting Opacity=0.55.
                          WPF DataTrigger removed per rules; bind Opacity directly if needed. -->
@@ -237,13 +231,13 @@
                             <TextBlock
                                 Margin="0,6,0,0"
                                 FontSize="12"
-                                Foreground="#9d9d9d"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                 Text="{x:Static res:Strings.Mode_CloudRedirect_AddonDesc}"
                                 TextWrapping="Wrap" />
                             <TextBlock
                                 Margin="0,6,0,0"
                                 FontSize="12.5"
-                                Foreground="#a5a5a5"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                 Text="{Binding CloudRedirectStatusText}"
                                 TextWrapping="Wrap" />
                         </StackPanel>
@@ -298,8 +292,8 @@
                 Padding="20"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
-                Background="#232323"
-                BorderBrush="#414141"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
                 BorderThickness="1"
                 CornerRadius="12">
                 <StackPanel>
@@ -311,7 +305,7 @@
                     <TextBlock
                         Margin="0,8,0,0"
                         FontSize="12.5"
-                        Foreground="#a5a5a5"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                         Text="{x:Static res:Strings.Mode_Confirm_Body}"
                         TextWrapping="Wrap" />
                     <StackPanel

@@ -9,159 +9,110 @@
     xmlns:vm="clr-namespace:LuaToolsGui.ViewModels">
 
     <UserControl.Styles>
-        <Style Selector="Button.quiet">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Foreground" Value="#ADADAD" />
-            <Setter Property="Padding" Value="8,4" />
+        <Style Selector="Border.homeStatus">
+            <Setter Property="Grid.Row" Value="1" />
+            <Setter Property="Margin" Value="0,22,0,0" />
         </Style>
-        <Style Selector="Button.statusRow">
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Padding" Value="8,6" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-        </Style>
-        <Style Selector="Button.recentGame /template/ Border#Card">
-            <Setter Property="Transitions">
-                <Transitions>
-                    <BrushTransition Property="Background" Duration="0:0:0.15" />
-                    <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
-                </Transitions>
-            </Setter>
-        </Style>
-        <Style Selector="Button.recentGame:pointerover /template/ Border#Card">
-            <Setter Property="Background" Value="#2D2D2D" />
-            <Setter Property="BorderBrush" Value="#545454" />
-        </Style>
-            <Style Selector="Window.motionOn Button.recentGame">
-            <Setter Property="RenderTransform" Value="scale(1)" />
-            <Setter Property="RenderTransformOrigin" Value="50%,50%" />
-            <Setter Property="Transitions">
-                <Transitions>
-                    <BrushTransition Property="Background" Duration="0:0:0.15" />
-                    <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
-                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.19" Easing="CubicEaseOut" />
-                    <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
-                </Transitions>
-            </Setter>
-        </Style>
-        <Style Selector="Window.motionOn Button.recentGame:pointerover">
-            <Setter Property="RenderTransform" Value="translate(0px,-2px) scale(1.012)" />
-        </Style>
-        <Style Selector="Window.motionOn Button.recentGame:pressed">
-            <Setter Property="RenderTransform" Value="scale(0.975)" />
+        <Style Selector="UserControl.wide Border.homeStatus">
+            <Setter Property="Grid.Row" Value="0" />
+            <Setter Property="Grid.Column" Value="1" />
+            <Setter Property="Width" Value="260" />
+            <Setter Property="Margin" Value="24,0,0,0" />
         </Style>
     </UserControl.Styles>
 
     <Grid>
-    <ctrls:SmoothScrollViewer x:Name="Root" VerticalScrollBarVisibility="Auto">
-        <StackPanel MaxWidth="820" Margin="32,44,32,36">
-            <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,6">
-                <TextBlock Classes="pageTitle" FontSize="30" Text="{x:Static res:Strings.Home_Welcome}" VerticalAlignment="Center" />
-                <Button Grid.Column="1" Classes="quiet" Command="{Binding OpenManageCommand}" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="{Binding GameCount}" FontWeight="SemiBold" />
-                        <TextBlock Text="{x:Static res:Strings.Home_LuasOnBoard}" />
-                        <TextBlock Text="›" />
-                    </StackPanel>
-                </Button>
-            </Grid>
-            <TextBlock Classes="muted" Text="Manage your Steam library and local files." TextWrapping="Wrap" />
-            <views:DropZone Margin="0,24,0,0" DataContext="{Binding Drop}" />
-            <!-- Recently added -->
-            <StackPanel Margin="0,28,0,0" IsVisible="{Binding HasRecent, Converter={StaticResource BoolToVis}}">
-                <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Classes="sectionTitle" Text="{x:Static res:Strings.Home_RecentlyAdded}" VerticalAlignment="Center" />
-                    <Button Grid.Column="1" Classes="quiet" Command="{Binding OpenManageCommand}" Content="{x:Static res:Strings.Nav_Manage}" />
-                </Grid>
-                <ItemsControl Margin="0,12,0,0" ItemsSource="{Binding Recent}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <WrapPanel Orientation="Horizontal" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Button Classes="recentGame"
-                                Margin="0,0,12,12"
-                                Padding="0"
-                                Command="{Binding DataContext.OpenGameCommand, ElementName=Root}"
-                                CommandParameter="{Binding}"
-                                Cursor="Hand"
-                                ToolTip.Tip="{x:Static res:Strings.Home_ViewDetails}">
-                                <Button.Template>
-                                    <ControlTemplate TargetType="Button">
-                                        <Border
-                                            x:Name="Card"
-                                            Width="176"
-                                            Background="#202020"
-                                            BorderBrush="#2B2B2B"
-                                            BorderThickness="1"
-                                            CornerRadius="7">
-                                            <StackPanel>
-                                                <Border
-                                                    Height="84"
-                                                    Background="#2A2A2A"
-                                                    ClipToBounds="True"
-                                                    CornerRadius="7,7,0,0">
+        <ctrls:SmoothScrollViewer x:Name="Root" VerticalScrollBarVisibility="Auto">
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto"
+                  MaxWidth="1110" Margin="32,35,32,32">
+                <StackPanel>
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                        <TextBlock Classes="pageTitle" FontSize="34" FontWeight="SemiBold"
+                                   Text="{x:Static res:Strings.Home_Welcome}" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Classes="flatRow" HorizontalAlignment="Right" Command="{Binding OpenManageCommand}"
+                                VerticalAlignment="Center" ToolTip.Tip="{x:Static res:Strings.Nav_Manage}">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <TextBlock Text="{Binding GameCount}" FontWeight="SemiBold" />
+                                <TextBlock Text="{x:Static res:Strings.Home_LuasOnBoard}" />
+                                <Path Width="6" Height="10" Stretch="Uniform" Data="M 1,0 L 6,5 L 1,10"
+                                      Stroke="{DynamicResource TextFillColorTertiaryBrush}" StrokeThickness="1.4"
+                                      VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                    <views:DropZone Margin="0,22,0,0" DataContext="{Binding Drop}" />
+                    <StackPanel Margin="0,26,0,0" IsVisible="{Binding HasRecent}">
+                        <TextBlock Classes="sectionTitle" Text="{x:Static res:Strings.Home_RecentlyAdded}" />
+                        <ItemsControl Margin="0,10,0,0" ItemsSource="{Binding Recent}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                                        <Button Classes="flatRow" Margin="0,2"
+                                                Command="{Binding DataContext.OpenGameCommand, ElementName=Root}"
+                                                CommandParameter="{Binding}" AutomationProperties.Name="{Binding Name}">
+                                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                                <Border Width="76" Height="36" ClipToBounds="True" CornerRadius="4"
+                                                        Background="{DynamicResource SubtleFillColorSecondaryBrush}">
                                                     <Image Source="{Binding Cover}" Stretch="UniformToFill" />
                                                 </Border>
-                                                <TextBlock
-                                                    Margin="10,9,10,9"
-                                                    FontSize="12.5"
-                                                    FontWeight="Medium"
-                                                    Text="{Binding Name}"
-                                                    TextTrimming="CharacterEllipsis" />
-                                            </StackPanel>
-                                        </Border>
-                                    </ControlTemplate>
-                                </Button.Template>
-                            </Button>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </StackPanel>
+                                                <TextBlock Grid.Column="1" Margin="12,0" Text="{Binding Name}"
+                                                           TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                <Path Grid.Column="2" Width="6" Height="10" Stretch="Uniform" Data="M 1,0 L 6,5 L 1,10"
+                                                      Stroke="{DynamicResource TextFillColorTertiaryBrush}" StrokeThickness="1.4"
+                                                      VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Button>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
 
-            <Border Margin="0,24,0,0" BorderBrush="#303030" BorderThickness="0,1,0,0" Padding="0,20,0,0">
-                <StackPanel Spacing="4">
-                    <TextBlock Classes="sectionTitle" Margin="0,0,0,8" Text="Workspace status" />
-                    <Grid ColumnDefinitions="*,Auto">
-                        <Button Classes="statusRow" Command="{Binding OpenPluginCommand}">
-                            <Grid ColumnDefinitions="30,*,Auto">
-                                <Ellipse Width="7" Height="7" Fill="{Binding PluginStatusColor}" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="1" Text="{x:Static res:Strings.Home_PluginStatus}" VerticalAlignment="Center"/>
-                                <TextBlock Grid.Column="2" Classes="muted" Text="{Binding PluginStatusText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <Border Classes="homeStatus" Padding="0,10,0,0" VerticalAlignment="Top">
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="sectionTitle" Margin="6,0,0,9" Text="Workspace status" />
+                        <Button Classes="flatRow" Command="{Binding OpenPluginCommand}">
+                            <Grid ColumnDefinitions="22,*" RowDefinitions="Auto,Auto">
+                                <Ellipse Width="7" Height="7" Fill="{Binding PluginStatusColor}"
+                                         HorizontalAlignment="Left" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{x:Static res:Strings.Home_PluginStatus}" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Classes="muted"
+                                           Text="{Binding PluginStatusText}" TextWrapping="Wrap" FontSize="13" />
                             </Grid>
                         </Button>
-                        <Button Grid.Column="1" Classes="accent" Margin="8,0,0,0" Command="{Binding InstallPluginCommand}" Content="{x:Static res:Strings.Plugin_Btn_Install}"
-                                IsEnabled="{Binding NotInstallingPlugin}" IsVisible="{Binding ShowPluginInstall, Converter={StaticResource BoolToVis}}" />
-                    </Grid>
-                    <Button Classes="statusRow" Command="{Binding OpenSettingsCommand}">
-                        <Grid ColumnDefinitions="30,*">
-                            <Ellipse Width="7" Height="7" Fill="{Binding SteamStatusColor}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Text="{Binding SteamStatus}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                        </Grid>
-                    </Button>
-                    <Button Classes="statusRow" Command="{Binding OpenSettingsCommand}">
-                        <Grid ColumnDefinitions="30,*">
-                            <Path Width="14" Height="14" Stretch="Uniform" Stroke="#A4A4A4" StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round" Data="M 10,2 A 4,4 0 1 0 10,10 A 4,4 0 1 0 10,2 M 2,19 C 2,10 18,10 18,19" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Text="{Binding AccountStatus}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                        </Grid>
-                    </Button>
-                    <Button Classes="statusRow" Command="{Binding OpenModeCommand}">
-                        <Grid ColumnDefinitions="30,*">
-                            <Path Width="14" Height="14" Stretch="Uniform" Stroke="#A4A4A4" StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round" Data="M 2,5 L 18,5 M 2,10 L 18,10 M 2,15 L 18,15 M 6,2 L 6,8 M 14,7 L 14,13 M 9,12 L 9,18" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Text="{Binding ModeStatus}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                        </Grid>
-                    </Button>
-                </StackPanel>
-            </Border>
-        </StackPanel>
-    </ctrls:SmoothScrollViewer>
+                        <Button Classes="accent" Margin="27,1,0,5" HorizontalAlignment="Left"
+                                Command="{Binding InstallPluginCommand}" Content="{x:Static res:Strings.Plugin_Btn_Install}"
+                                IsEnabled="{Binding NotInstallingPlugin}" IsVisible="{Binding ShowPluginInstall}" />
+                        <Button Classes="flatRow" Command="{Binding OpenSettingsCommand}" ToolTip.Tip="{Binding SteamStatus}">
+                            <Grid ColumnDefinitions="22,*">
+                                <Ellipse Width="7" Height="7" Fill="{Binding SteamStatusColor}"
+                                         HorizontalAlignment="Left" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{Binding SteamStatus}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+                        <Button Classes="flatRow" Command="{Binding OpenSettingsCommand}">
+                            <Grid ColumnDefinitions="22,*">
+                                <Path Width="14" Height="14" Stretch="Uniform" Stroke="{DynamicResource TextFillColorTertiaryBrush}"
+                                      StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round" HorizontalAlignment="Left"
+                                      Data="M 10,2 A 4,4 0 1 0 10,10 A 4,4 0 1 0 10,2 M 2,19 C 2,10 18,10 18,19" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{Binding AccountStatus}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+                        <Button Classes="flatRow" Command="{Binding OpenModeCommand}">
+                            <Grid ColumnDefinitions="22,*">
+                                <Path Width="14" Height="14" Stretch="Uniform" Stroke="{DynamicResource TextFillColorTertiaryBrush}"
+                                      StrokeThickness="1.4" StrokeLineCap="Round" StrokeJoin="Round" HorizontalAlignment="Left"
+                                      Data="M 2,5 L 18,5 M 2,10 L 18,10 M 2,15 L 18,15 M 6,2 L 6,8 M 14,7 L 14,13 M 9,12 L 9,18" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{Binding ModeStatus}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </ctrls:SmoothScrollViewer>
 
-    <!-- Drag-and-drop overwrite confirm (the DropZone's own flow), page-spanning. -->
-    <views:ConfirmOverlay DataContext="{Binding Drop}" />
+        <!-- Drag-and-drop overwrite confirm (the DropZone's own flow), page-spanning. -->
+        <views:ConfirmOverlay DataContext="{Binding Drop}" />
     </Grid>
 </UserControl>

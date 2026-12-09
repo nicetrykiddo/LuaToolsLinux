@@ -11,11 +11,7 @@
         <!-- Feature highlight row on the About card. -->
         <Style Selector="Border.featureRow">
             <Setter Property="Margin" Value="0,0,0,8" />
-            <Setter Property="Padding" Value="14,12" />
-            <Setter Property="Background" Value="#202020" />
-            <Setter Property="BorderBrush" Value="#303030" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="0,8" />
         </Style>
     </UserControl.Styles>
 
@@ -31,24 +27,22 @@
                 <TextBlock
                     Margin="0,2,0,0"
                     FontSize="13"
-                    Foreground="#a5a5a5"
+                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                     Text="{Binding Subtitle}"
                     TextWrapping="Wrap" />
 
                 <!-- Status card -->
                 <Border
                     Margin="0,18,0,0"
-                    Padding="18"
-                    Background="#202020"
-                    BorderBrush="#303030"
-                    BorderThickness="1"
-                    CornerRadius="10">
+                    Padding="0,16"
+                    BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                    BorderThickness="0,1">
                     <StackPanel>
 
                         <StackPanel Orientation="Horizontal">
                             <ctrls:SymbolIcon
                                 VerticalAlignment="Center"
-                                Foreground="#38bdf8"
+                                Foreground="{DynamicResource AccentFillColorDefaultBrush}"
                                 Glyph="&#xE74C;" />
                             <TextBlock
                                 Margin="10,0,0,0"
@@ -64,7 +58,7 @@
                                 CornerRadius="4"
                                 IsVisible="{Binding IsInstalled, Converter={StaticResource BoolToVis}}">
                                 <TextBlock
-                                    FontSize="10.5"
+                                    FontSize="12"
                                     FontWeight="SemiBold"
                                     Foreground="#a1c9ec"
                                     Text="{x:Static res:Strings.Plugin_Status_Installed}" />
@@ -77,7 +71,7 @@
                                 CornerRadius="4"
                                 IsVisible="{Binding UpdateAvailable, Converter={StaticResource BoolToVis}}">
                                 <TextBlock
-                                    FontSize="10.5"
+                                    FontSize="12"
                                     FontWeight="SemiBold"
                                     Foreground="#fbbf24"
                                     Text="{x:Static res:Strings.Plugin_Badge_UpdateAvailable}" />
@@ -88,7 +82,7 @@
                         <Grid Margin="0,16,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="26" />
-                                <ColumnDefinition Width="140" />
+                                <ColumnDefinition Width="2*" MaxWidth="240" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
@@ -98,38 +92,38 @@
                             </Grid.RowDefinitions>
 
                             <!-- Version -->
-                            <ctrls:SymbolIcon Grid.Row="0" Grid.Column="0" Margin="0,4" VerticalAlignment="Center" FontSize="16" Foreground="#9d9d9d" Glyph="&#xE7B6;" />
-                            <TextBlock Grid.Row="0" Grid.Column="1" Margin="0,4" VerticalAlignment="Center" FontSize="12.5" Foreground="#9d9d9d" Text="{x:Static res:Strings.Plugin_Row_InstalledVersion}" />
-                            <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,4" VerticalAlignment="Center" Orientation="Horizontal">
-                                <TextBlock FontSize="12.5" FontWeight="SemiBold" Foreground="#e5e5e5" Text="{Binding InstalledVersion}" />
+                            <ctrls:SymbolIcon Grid.Row="0" Grid.Column="0" Margin="0,4" VerticalAlignment="Center" FontSize="16" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Glyph="&#xE7B6;" />
+                            <TextBlock Grid.Row="0" Grid.Column="1" Margin="0,4,16,4" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="{x:Static res:Strings.Plugin_Row_InstalledVersion}" />
+                            <WrapPanel Grid.Row="0" Grid.Column="2" Margin="0,4" VerticalAlignment="Center">
+                                <TextBlock FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding InstalledVersion}" TextWrapping="Wrap" />
                                 <!-- Update available: arrow to the newer tag, amber. -->
                                 <StackPanel Orientation="Horizontal" IsVisible="{Binding UpdateAvailable, Converter={StaticResource BoolToVis}}">
-                                    <TextBlock Margin="7,0,7,0" FontSize="12.5" Foreground="#9d9d9d" Text="&#x2192;" />
+                                    <TextBlock Margin="7,0,7,0" FontSize="12.5" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="&#x2192;" />
                                     <TextBlock FontSize="12.5" FontWeight="SemiBold" Foreground="#fbbf24" Text="{Binding LatestVersion}" />
                                 </StackPanel>
                                 <!-- Up to date pill, green. -->
                                 <Border Margin="8,0,0,0" Padding="6,1" Background="#2022c55e" CornerRadius="4"
                                         IsVisible="{Binding ShowUpToDate, Converter={StaticResource BoolToVis}}">
-                                    <TextBlock FontSize="10.5" FontWeight="SemiBold" Foreground="#4ade80" Text="{x:Static res:Strings.Plugin_Status_UpToDate}" />
+                                    <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="#4ade80" Text="{x:Static res:Strings.Plugin_Status_UpToDate}" />
                                 </Border>
-                            </StackPanel>
+                            </WrapPanel>
 
                             <!-- Frontend -->
                             <Grid Grid.Row="1" Grid.Column="0" Margin="0,4" VerticalAlignment="Center">
                                 <ctrls:SymbolIcon FontSize="16" Foreground="#4ade80" Glyph="&#xE73E;" IsVisible="{Binding FrontendInstalled, Converter={StaticResource BoolToVis}}" />
-                                <ctrls:SymbolIcon FontSize="16" Foreground="#9d9d9d" Glyph="&#xE711;" IsVisible="{Binding FrontendInstalled, Converter={StaticResource InverseBoolToVis}}" />
+                                <ctrls:SymbolIcon FontSize="16" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Glyph="&#xE711;" IsVisible="{Binding FrontendInstalled, Converter={StaticResource InverseBoolToVis}}" />
                             </Grid>
-                            <TextBlock Grid.Row="1" Grid.Column="1" Margin="0,4" VerticalAlignment="Center" FontSize="12.5" Foreground="#9d9d9d" Text="{x:Static res:Strings.Plugin_Row_Frontend}" />
-                            <TextBlock Grid.Row="1" Grid.Column="2" Margin="0,4" VerticalAlignment="Center" FontSize="12.5" Foreground="#e5e5e5" Text="{Binding FrontendStatus}" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Margin="0,4,16,4" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="{x:Static res:Strings.Plugin_Row_Frontend}" />
+                            <TextBlock Grid.Row="1" Grid.Column="2" Margin="0,4" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding FrontendStatus}" />
 
                             <!-- Loader (winmm.dll) -->
                             <Grid Grid.Row="2" Grid.Column="0" Margin="0,4" VerticalAlignment="Center">
                                 <ctrls:SymbolIcon FontSize="16" Foreground="#4ade80" Glyph="&#xE73E;" IsVisible="{Binding DllOk, Converter={StaticResource BoolToVis}}" />
                                 <ctrls:SymbolIcon FontSize="16" Foreground="#fbbf24" Glyph="&#xE7BA;" IsVisible="{Binding DllOutOfDate, Converter={StaticResource BoolToVis}}" />
-                                <ctrls:SymbolIcon FontSize="16" Foreground="#9d9d9d" Glyph="&#xE711;" IsVisible="{Binding DllNotInstalled, Converter={StaticResource BoolToVis}}" />
+                                <ctrls:SymbolIcon FontSize="16" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Glyph="&#xE711;" IsVisible="{Binding DllNotInstalled, Converter={StaticResource BoolToVis}}" />
                             </Grid>
-                            <TextBlock Grid.Row="2" Grid.Column="1" Margin="0,4" VerticalAlignment="Center" FontSize="12.5" Foreground="#9d9d9d" Text="{Binding LoaderLabel}" />
-                            <TextBlock Grid.Row="2" Grid.Column="2" Margin="0,4" VerticalAlignment="Center" FontSize="12.5" Foreground="#e5e5e5" Text="{Binding DllStatus}" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" Margin="0,4,16,4" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="{Binding LoaderLabel}" />
+                            <TextBlock Grid.Row="2" Grid.Column="2" Margin="0,4" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding DllStatus}" />
                         </Grid>
 
                         <!-- Millennium coexisting info -->
@@ -140,7 +134,7 @@
                             CornerRadius="6"
                             IsVisible="{Binding MillenniumCoexisting, Converter={StaticResource BoolToVis}}">
                             <TextBlock
-                                FontSize="11.5"
+                                FontSize="12"
                                 Foreground="#93c5fd"
                                 Text="{Binding MillenniumText}"
                                 TextWrapping="Wrap" />
@@ -198,9 +192,9 @@
                 <!-- "What this does". Fills the page and explains the plugin at a glance. -->
                 <TextBlock
                     Margin="2,26,0,0"
-                    FontSize="11"
+                    FontSize="12"
                     FontWeight="SemiBold"
-                    Foreground="#999999"
+                    Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                     Text="{x:Static res:Strings.Plugin_About_Header}" />
 
                 <StackPanel Margin="0,10,0,0">
@@ -209,7 +203,7 @@
                             <Border Width="34" Height="34" VerticalAlignment="Center" Background="#203449" CornerRadius="8">
                                 <ctrls:SymbolIcon FontSize="18" Foreground="#80b5e6" Glyph="&#xE710;" />
                             </Border>
-                            <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12.5" Foreground="#c9c9c9" Text="{x:Static res:Strings.Plugin_Feature_StoreButton}" TextWrapping="Wrap" />
+                            <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{x:Static res:Strings.Plugin_Feature_StoreButton}" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
 
@@ -218,7 +212,7 @@
                             <Border Width="34" Height="34" VerticalAlignment="Center" Background="#203449" CornerRadius="8">
                                 <ctrls:SymbolIcon FontSize="18" Foreground="#80b5e6" Glyph="&#xE945;" />
                             </Border>
-                            <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12.5" Foreground="#c9c9c9" Text="{x:Static res:Strings.Plugin_Feature_AutoUpdate}" TextWrapping="Wrap" />
+                            <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{x:Static res:Strings.Plugin_Feature_AutoUpdate}" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
 
@@ -227,15 +221,15 @@
                             <Border Width="34" Height="34" VerticalAlignment="Center" Background="#203449" CornerRadius="8">
                                 <ctrls:SymbolIcon FontSize="18" Foreground="#80b5e6" Glyph="&#xE74C;" />
                             </Border>
-                            <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12.5" Foreground="#c9c9c9" Text="{x:Static res:Strings.Plugin_Feature_Millennium}" TextWrapping="Wrap" />
+                            <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{x:Static res:Strings.Plugin_Feature_Millennium}" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
                 </StackPanel>
 
                 <TextBlock
                     Margin="2,10,0,0"
-                    FontSize="11.5"
-                    Foreground="#999999"
+                    FontSize="12"
+                    Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                     Text="{Binding Footer}"
                     TextWrapping="Wrap" />
 
