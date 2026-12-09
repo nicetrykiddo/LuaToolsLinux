@@ -407,6 +407,14 @@ public sealed class StandaloneOverlayTests
             Assert.Equal(new StandaloneOverlay.FixState("sample-fix", "2026-12-03T00:00:00Z", 1),
                 Assert.Single(installed.Fixes));
             Assert.DoesNotContain("private-key", System.Text.Json.JsonSerializer.Serialize(installed));
+            var details = new StandaloneOverlay.GameDetailCache();
+            var tracked = Assert.Single(new SteamLibraryService(steam).EnumerateTracked());
+            var now = DateTimeOffset.UtcNow;
+            Assert.Single(details.Read(100, false, true, tracked, null, now).Fixes);
+            File.Delete(Path.Combine(fixes, "fix.json"));
+            Assert.Single(details.Read(100, false, true, tracked, null, now.AddSeconds(1)).Fixes);
+            Assert.Empty(details.Read(100, true, true, tracked, null, now.AddSeconds(1)).Fixes);
+
             var pending = Assert.Single(games, g => g.AppId == 200);
             Assert.False(pending.SteamFilesPresent);
             Assert.Equal("NotStarted", pending.SteamInstallState);
