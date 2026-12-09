@@ -141,25 +141,50 @@ public abstract partial class PagedListViewModel<T> : ObservableObject
         OnPropertyChanged(nameof(ShowPager));
         if (CurrentPage > TotalPages) CurrentPage = TotalPages; // still suppressed → no slice here
         _suppressPageSlice = false;
-        ApplyPageSlice();
+        ApplyPageSlice(preserveRows: !resetPage);
     }
 
     /// <summary>Render the current page from <see cref="_filtered"/> into <see cref="Items"/>. With page
     /// size "All" this shows the whole filtered list. Re-slices only (never re-filters), so it's cheap
     /// to call on page changes.</summary>
-    private void ApplyPageSlice()
+    private void ApplyPageSlice(bool preserveRows = false)
     {
         var slice = PageSize == 0
             ? _filtered
             : _filtered.Skip((CurrentPage - 1) * PageSize).Take(PageSize).ToList();
 
-        Items = new ObservableCollection<T>(slice);
+        if (preserveRows)
+            UpdateVisibleRows(slice);
+        else
+            Items = new ObservableCollection<T>(slice);
         RebuildPageNumbers();
+        OnPropertyChanged(nameof(HasItems));
+        OnPropertyChanged(nameof(ShowItems));
+        OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(CanGoPrev));
         OnPropertyChanged(nameof(CanGoNext));
         OnPropertyChanged(nameof(PageLabel));
-        ScrollToTop?.Invoke();
+        if (!preserveRows) ScrollToTop?.Invoke();
         OnPageSliced(slice);
+    }
+
+    private void UpdateVisibleRows(List<T> slice)
+    {
+        var visible = slice.ToHashSet();
+        for (int index = Items.Count - 1; index >= 0; index--)
+            if (!visible.Contains(Items[index])) Items.RemoveAt(index);
+
+        for (int index = 0; index < slice.Count; index++)
+        {
+            T item = slice[index];
+            if (index < Items.Count && EqualityComparer<T>.Default.Equals(Items[index], item)) continue;
+            int existing = index + 1;
+            while (existing < Items.Count && !EqualityComparer<T>.Default.Equals(Items[existing], item))
+                existing++;
+            if (existing >= Items.Count) Items.Insert(index, item);
+            else Items.Move(existing, index);
+        }
+        while (Items.Count > slice.Count) Items.RemoveAt(Items.Count - 1);
     }
 
     /// <summary>Build the windowed page-number list for the pager (0 = ellipsis gap). Shows every page

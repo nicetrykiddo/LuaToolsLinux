@@ -435,10 +435,13 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
         ApplyFilter(); // rebuild the (filtered) grid in one pass. Reliable virtualized refresh
     }
 
+    private bool _loadingGames;
+
     public async Task LoadAsync(bool keepSelection = false)
     {
-        if (IsLoading) return;
-        IsLoading = true;
+        if (_loadingGames) return;
+        _loadingGames = true;
+        if (!keepSelection || !HasItems) IsLoading = true;
         try
         {
             string? steamPath = _steam.EffectivePath;
@@ -504,6 +507,7 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
         }
         finally
         {
+            _loadingGames = false;
             IsLoading = false;
         }
     }
