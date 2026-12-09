@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using LuaToolsGui.Controls;
 using LuaToolsGui.Services;
 using LuaToolsGui.Services.AppInfo;
@@ -177,6 +178,23 @@ public partial class MainWindow : Window
                     throw new InvalidOperationException("Manage scroll viewport missing");
                 await Task.Delay(100);
             }
+            var notes = new FixNotes
+            {
+                Markdown = "# Test instructions\n\n1. Check " + new string('x', 300) + "\n2. Continue."
+            };
+            var noteWindow = new Window { Width = 360, Height = 260, Content = new ScrollViewer
+            {
+                Content = notes,
+                HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled
+            } };
+            noteWindow.Show();
+            noteWindow.UpdateLayout();
+            var noteText = notes.GetVisualDescendants().OfType<SelectableTextBlock>().ToArray();
+            if (noteText.Length != 3 || !noteText.Any(block => block.TextLayout.TextLines.Count > 1) ||
+                noteText.Any(block => block.TextLayout.Width > block.Bounds.Width + 1))
+                throw new InvalidOperationException("Fix notes did not wrap inside the available width.");
+            noteWindow.Close();
+
             // Instantiate and lay out the parity editor inside Xvfb, without editing Steam files.
             var toolsDialog = new GameToolsDialog(
                 _services.GetRequiredService<Services.GameData.GameStatsService>(),
@@ -205,7 +223,7 @@ public partial class MainWindow : Window
             launchDialog.Close();
             await launchClosed;
 
-            Console.WriteLine("Full GUI smoke passed: " + pages.Length + " pages plus game-data and Launch Options dialogs");
+            Console.WriteLine("Full GUI smoke passed: " + pages.Length + " pages, wrapping fix notes, and game-data and Launch Options dialogs");
             Environment.Exit(0);
         }
         catch (Exception ex)

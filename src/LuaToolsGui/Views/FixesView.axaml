@@ -253,6 +253,9 @@
                         <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{x:Static res:Strings.Common_Loading}" />
                     </StackPanel>
 
+                    <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding FixDetailsMessage}"
+                               IsVisible="{Binding FixDetailsMessage, Converter={StaticResource NullToCollapsed}}" />
+
                     <!-- Per-game tag filter (only when this game's fixes span multiple tags) -->
                     <ItemsControl
                         Margin="0,0,0,10"

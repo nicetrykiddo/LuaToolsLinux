@@ -109,7 +109,8 @@
   const installBusy = Boolean(state.installRequest || add?.Busy);
   const steamDownloading = ['Downloading','Staging'].includes(game.SteamInstallState);
   const steamInstallStatus = steamDownloading ? 'Steam download in progress.' :
-    game.SteamInstallState === 'Installed' && add?.SteamInstallAttempt ?
+    game.SteamInstallState === 'Installed' && (add?.SteamInstallAttempt ||
+      globalThis.luatoolsLibraryStatusAction === 'install-game' || state.installTimeout) ?
       'Steam reports the game is installed.' : '';
   const statusText = steamInstallStatus || (state.installRequest ? 'Requesting Steam installation…' :
     serviceStatus || (state.installTimeout ? 'No update from the overlay service. Check Steam Downloads before retrying.' :

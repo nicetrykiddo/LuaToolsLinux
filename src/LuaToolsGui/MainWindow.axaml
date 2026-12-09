@@ -216,9 +216,10 @@
                                 <TextBlock Classes="navLabel" Text="{x:Static res:Strings.Nav_SignInDiscord}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <TextBlock Classes="navLabel" Text="{Binding SignInError}"
-                                   TextWrapping="Wrap"
-                                   IsVisible="{Binding SignInError, Converter={StaticResource NullToCollapsed}}" />
+                        <ScrollViewer Classes="navLabel" MaxHeight="90" HorizontalScrollBarVisibility="Disabled"
+                                      IsVisible="{Binding SignInError, Converter={StaticResource NullToCollapsed}}">
+                            <TextBlock Text="{Binding SignInError}" TextWrapping="Wrap" />
+                        </ScrollViewer>
                         <TextBlock Classes="navLabel" Text="{Binding FooterStatus}" Margin="8,0"
                                    FontSize="12"
                                    TextTrimming="CharacterEllipsis"
@@ -241,7 +242,9 @@
                 CornerRadius="8">
             <StackPanel Spacing="5">
                 <TextBlock x:Name="ToastTitle" FontWeight="Bold" TextWrapping="Wrap" />
-                <TextBlock x:Name="ToastMessage" TextWrapping="Wrap" />
+                <ScrollViewer MaxHeight="150" HorizontalScrollBarVisibility="Disabled">
+                    <TextBlock x:Name="ToastMessage" TextWrapping="Wrap" />
+                </ScrollViewer>
                 <Button x:Name="ToastAction" IsVisible="False" HorizontalAlignment="Left" />
             </StackPanel>
         </Border>

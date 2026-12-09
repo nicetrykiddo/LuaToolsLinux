@@ -216,6 +216,8 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
     public bool IsDetailOpen => SelectedGame is not null;
     public ObservableCollection<FixItemVm> Fixes { get; } = [];
     [ObservableProperty] private bool _isLoadingFixes;
+    [ObservableProperty] private string? _fixDetailsMessage;
+    private int _fixRequest;
 
     // Per-game tag filter (only meaningful when this game's fixes span multiple tags).
     private List<FixItemVm> _allFixes = [];
@@ -354,7 +356,9 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
     [RelayCommand]
     private async Task OpenGame(FixGameCardVm game)
     {
+        int request = ++_fixRequest;
         SelectedGame = game;
+        FixDetailsMessage = null;
         _ = game.EnsureCoverAsync(covers); // ensure the flyout header image is cached too
         Fixes.Clear();
         _allFixes = [];
@@ -364,15 +368,18 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         try
         {
             var data = await api.GetDenuvoFixesAsync(game.AppId);
+            if (request != _fixRequest) return;
             if (data is not null)
             {
-                _allFixes = data.Fixes.Select(f => new FixItemVm(f)).ToList();
+                var fixes = data.Fixes.Select(f => new FixItemVm(f)).ToList();
 
                 // Is the game on disk? GetInstallDir walks libraryfolders.vdf + appmanifest_*.acf, so
                 // it's file I/O — off the UI thread. Resolved once here rather than per fix row.
                 string? installDir = long.TryParse(game.AppId, out long gameAppId)
                     ? await Task.Run(() => library.GetInstallDir(gameAppId))
                     : null;
+                if (request != _fixRequest) return;
+                _allFixes = fixes;
                 foreach (var f in _allFixes)
                 {
                     f.GameInstalled = installDir is not null;
@@ -391,10 +398,18 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
 
                 OnPropertyChanged(nameof(HasFixTags));
                 ApplyFixFilter();
+                if (fixes.Count == 0) FixDetailsMessage = Resources.Strings.Fixes_Empty_None;
             }
+            else FixDetailsMessage = Resources.Strings.Fixes_Err_Load;
         }
-        catch { /* leave empty. Flyout shows "no fixes" */ }
-        finally { IsLoadingFixes = false; }
+        catch
+        {
+            if (request == _fixRequest) FixDetailsMessage = Resources.Strings.Fixes_Err_Load;
+        }
+        finally
+        {
+            if (request == _fixRequest) IsLoadingFixes = false;
+        }
     }
 
     [RelayCommand]
@@ -414,7 +429,12 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
     }
 
     [RelayCommand]
-    private void CloseDetail() => SelectedGame = null;
+    private void CloseDetail()
+    {
+        _fixRequest++;
+        SelectedGame = null;
+        IsLoadingFixes = false;
+    }
 
     // ── Downloads ────────────────────────────────────────────────────
 
