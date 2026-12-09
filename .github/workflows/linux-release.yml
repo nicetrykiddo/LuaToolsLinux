@@ -21,17 +21,10 @@ jobs:
           set -euo pipefail
           dotnet test tests/LuaToolsGui.Tests/LuaToolsGui.Tests.csproj -c Release
           node --test tests/steam-store-native.test.cjs tests/steam-library-native.test.cjs
-      - name: Build pinned native depot helper
-        run: bash scripts/build-linux-depot-helper.sh
       - name: Publish self-contained desktop and overlay
         run: |
           set -euo pipefail
-          dotnet publish src/LuaToolsGui/LuaToolsGui.csproj -c Release -r linux-x64 \
-            --self-contained true -o publish/linux-x64
-          test -x publish/linux-x64/LuaTools
-          test -x publish/linux-x64/tools/depotdownloader/DepotDownloaderMod
-          test -f publish/linux-x64/Assets/store-native.js
-          test -f publish/linux-x64/Assets/library-native.js
+          bash scripts/publish-linux-x64.sh publish/linux-x64
           cp LICENSE publish/linux-x64/LICENSE
           cp scripts/install-portable.sh publish/linux-x64/install-portable.sh
           cat > publish/linux-x64/README-LINUX-PORTABLE.txt <<'EOF'

@@ -16,8 +16,13 @@ printf '#!/bin/sh\nexit 0\n' > "$root/payload/tools/depotdownloader/DepotDownloa
 touch "$root/payload/Assets/store-native.js" "$root/payload/Assets/icon.png"
 cp scripts/install-portable.sh "$root/payload/install-portable.sh"
 chmod +x "$root/payload/LuaTools" "$root/payload/tools/depotdownloader/DepotDownloaderMod"
-tar -C "$root/payload" -czf "$root/release.tar.gz" .
-(cd "$root" && sha256sum release.tar.gz > release.tar.gz.sha256)
+if [[ $# -gt 0 ]]; then
+  cp "$1" "$root/release.tar.gz"
+  cp "$1.sha256" "$root/release.tar.gz.sha256"
+else
+  tar -C "$root/payload" -czf "$root/release.tar.gz" .
+  (cd "$root" && sha256sum release.tar.gz > release.tar.gz.sha256)
+fi
 export HOME="$root/home"
 export XDG_DATA_HOME="$root/home/share"
 export XDG_CONFIG_HOME="$root/home/config"

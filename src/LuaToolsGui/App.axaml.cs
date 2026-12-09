@@ -61,11 +61,13 @@ public partial class App : Application
                 services.AddHostedService(sp => sp.GetRequiredService<Services.Downloads.DownloadQueue>());
                 services.AddSingleton<Services.Downloads.ManifestJobFactory>();
                 services.AddHostedService<DesktopQueueCommandService>();
-                services.AddSingleton<PluginAddService>();
-                services.AddSingleton<HttpServerService>();
-                services.AddHostedService(sp => sp.GetRequiredService<HttpServerService>());
                 services.AddSingleton<CefInjectorService>();
-                services.AddHostedService(sp => sp.GetRequiredService<CefInjectorService>());
+                if (!OperatingSystem.IsLinux())
+                {
+                    services.AddSingleton<PluginAddService>();
+                    services.AddHostedService<HttpServerService>();
+                    services.AddHostedService(sp => sp.GetRequiredService<CefInjectorService>());
+                }
                 services.AddSingleton<DownloadViewModel>();
                 services.AddSingleton<SettingsViewModel>();
                 services.AddSingleton<ManageViewModel>();
