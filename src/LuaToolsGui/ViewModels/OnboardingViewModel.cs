@@ -48,7 +48,7 @@ public partial class OnboardingViewModel : ObservableObject
     [ObservableProperty] private bool _isSigningIn;
 
     // The two yes/no choices: both default to "yes".
-    [ObservableProperty] private bool _applyRecommended = true;
+    [ObservableProperty] private bool _applyRecommended = !OperatingSystem.IsLinux();
     [ObservableProperty] private bool _installPlugin = true;
 
     [ObservableProperty]
@@ -97,7 +97,7 @@ public partial class OnboardingViewModel : ObservableObject
             {
                 var sls = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share", "SLSsteam");
                 bool slsPresent = File.Exists(Path.Combine(sls, "path", "steam")) && File.Exists(Path.Combine(sls, "SLSsteam.so"));
-                lines.Add(slsPresent ? "SLSsteam — files detected (optional)" : "SLSsteam — not detected (optional)");
+                lines.Add(slsPresent ? "SLSsteam — existing files detected (user-managed; compatibility not verified)" : "SLSsteam — not detected (optional; no automatic installation)");
                 bool packaged = OverlayAutoStart.IsPackaged && File.Exists("/usr/lib/systemd/user/luatools-steam-session.path") && File.Exists("/usr/lib/systemd/user/luatools-steam-session.service");
                 lines.Add(packaged ? "Steam-session watcher — packaged" : "Steam-session watcher — missing (install the packaged build)");
                 lines.Add(File.Exists("/usr/bin/systemctl") ? "systemd — available" : "systemd — unavailable");
@@ -189,7 +189,7 @@ public partial class OnboardingViewModel : ObservableObject
                 installPlugin = false;
             }
 
-            if ((applyRecommended || installPlugin) && SteamService.IsSteamRunning())
+            if (((applyRecommended && !OperatingSystem.IsLinux()) || installPlugin) && SteamService.IsSteamRunning())
             {
                 SetupMessage = "Closing Steam for setup…";
                 _restartPending = true;

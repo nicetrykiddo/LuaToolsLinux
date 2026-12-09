@@ -52,13 +52,13 @@ Steam remains responsible for account access, game installation and launching. T
 
 For diagnostics only, use `luatools-linux --doctor` or `luatools-linux --setup-overlay`. Neither command is needed for everyday imports.
 
-The Linux **Mode** page supports slsteam-moon integration and leaves SteamFlipper installations untouched. Steam Store integration and a complete game launch were manually verified with an earlier external backend; the independent SLSsteam handoff still needs a fresh live install test.
+The Linux **Mode** page detects existing user-managed SLSsteam installations and leaves their native files untouched. This migration branch does not download or install slsteam-moon. Upstream SLSsteam compatibility, including manifest pinning and auto-update behavior, is not established.
 
 1. Start Steam and sign in with the account you intend to use.
 2. Start `luatools-linux` from the application menu or terminal. Use **Settings** to confirm the detected Steam directory.
 3. Use **Add** to search for an app or import a supported local file. The result banner tells you whether the file download and import succeeded. **Manage** shows files managed by LuaTools; an entry there alone does not prove a Steam install will work.
 4. Use **Downloads** to follow jobs. Pause and Resume apply to supported depot jobs; other jobs can be cancelled or removed.
-5. If you use an optional Linux Steam integration, configure it on **Mode** and restart Steam through its managed launcher. **Plugin** configures the optional store-page overlay. The Steam account still needs access to an app for a normal Steam install.
+5. If you use an optional Linux Steam integration, review its status on **Mode**. SLSsteam installation and updates are user-managed on this branch. **Plugin** configures the optional store-page overlay. The Steam account still needs access to an app for a normal Steam install.
 
 Run `luatools-linux --doctor` for a **read-only** report of the Steam path, integration files, and whether a known integration module is loaded in the running Steam process. It does not change Steam or test account access. See [Linux setup, paths, and troubleshooting](LINUX.md).
 
@@ -68,7 +68,7 @@ This port includes the full desktop client, a local Arch package recipe, a Linux
 
 ## Current limits
 
-- The SLSsteam-native installer has API, configuration, safety and UI tests. A new end-to-end live install using only this backend is still pending. SLSsteam itself, Steam and working depot metadata remain required. This project does not bundle third-party native plugins.
+- The SLSsteam-native installer has API, configuration, safety and UI tests. A new end-to-end live install using only this backend is still pending. A compatible externally configured SLSsteam build, Steam and working depot metadata remain required. Upstream SLSsteam is not yet a validated replacement for Moon-specific functionality. This project does not bundle third-party native plugins.
 - The AUR recipe is local; no `yay -S` package exists until it is submitted.
 - CloudRedirect is hidden on Linux. Wine is needed for Windows-only helper programs.
 - The published folder has no automatic in-place updater. See [LINUX.md](LINUX.md) for the detailed record.

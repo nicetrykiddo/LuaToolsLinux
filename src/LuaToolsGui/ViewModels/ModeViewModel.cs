@@ -394,8 +394,7 @@ public partial class ModeViewModel : ObservableObject
             //  Steam itself, but stopping first is harmless and keeps all modes consistent.)
             bool wasRunning = SteamService.IsSteamRunning();
             bool needsRestart = mode != UnlockerMode.Custom &&
-                !(mode == UnlockerMode.SlsSteam &&
-                  (await _unlocker.GetStateAsync(mode)).Status == ModeStatus.UpToDate);
+                !(OperatingSystem.IsLinux() && mode == UnlockerMode.SlsSteam);
             if (needsRestart && wasRunning) await Task.Run(_steam.StopSteam);
 
             var result = await _unlocker.InstallAsync(mode, prog);
