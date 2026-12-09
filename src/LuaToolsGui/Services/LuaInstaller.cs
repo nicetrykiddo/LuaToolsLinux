@@ -85,7 +85,7 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     /// Home/Manage library views refresh (this is the single chokepoint every lua install passes through).</summary>
     private void RecordLoaded(long appId)
     {
-        try { cache.SaveLoadedAppIds(cache.GetLoadedAppIds().Append(appId)); }
+        try { cache.RecordLoadedAppId(appId); }
         catch { /* the notification is cosmetic */ }
         try { Installed?.Invoke(appId); }
         catch { /* a subscriber blowing up must never fail an install */ }

@@ -206,21 +206,12 @@ public class SettingsService
     private void Update(Action<AppSettings> change)
     {
         Directory.CreateDirectory(_dir);
-        using var gate = OpenWriteGate();
+        using var gate = JsonFileWriteGate.Open(_filePath);
         // Steam’s overlay and the desktop app write the same file. Merge the field being
         // changed into the latest settings so an older in-memory copy cannot overwrite it.
         Load();
         change(_settings);
         Save();
-    }
-
-    private FileStream OpenWriteGate()
-    {
-        for (int attempt = 0; ; attempt++)
-        {
-            try { return new FileStream(_filePath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-            catch (IOException) when (attempt < 12) { Thread.Sleep(20); }
-        }
     }
 
     private string TmpPath => _filePath + ".tmp";

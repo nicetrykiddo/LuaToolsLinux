@@ -97,16 +97,19 @@ public class DownloadQueue : IHostedService
 
         await UiThread.InvokeAsync(() =>
         {
+            List<DownloadHistoryRecord> interrupted = [];
             foreach (var item in active)
             {
                 if (!item.IsActive) continue;
                 item.Message ??= Resources.Strings.Downloads_Err_Interrupted;
                 item.Status = DownloadStatus.Cancelled;
-                History.Insert(0, new DownloadHistoryEntry(
-                    DownloadHistoryEntry.From(item, DownloadStatus.Cancelled)));
+                var record = DownloadHistoryEntry.From(item, DownloadStatus.Cancelled);
+                interrupted.Add(record);
+                History.Insert(0, new DownloadHistoryEntry(record));
                 item.SettleCompletion(null);
             }
-            PersistHistory();
+            if (interrupted.Count > 0)
+                PersistHistory(cache => cache.RecordDownloadHistory(interrupted));
         });
 
         if (_pump is not null)
@@ -264,13 +267,13 @@ public class DownloadQueue : IHostedService
     public void ClearHistory() => UiThread.Invoke(() =>
     {
         History.Clear();
-        PersistHistory();
+        PersistHistory(cache => cache.ClearDownloadHistory());
     });
 
     /// <summary>Drop one finished download from the history. Nothing on disk is touched.</summary>
     public void RemoveHistory(DownloadHistoryEntry entry) => UiThread.Invoke(() =>
     {
-        if (History.Remove(entry)) PersistHistory();
+        if (History.Remove(entry)) PersistHistory(cache => cache.RemoveDownloadHistory(entry.Id));
     });
 
     private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -479,9 +482,10 @@ public class DownloadQueue : IHostedService
         // result (which carries it) happens further down.
         item.RecordInstalledPath(result?.InstalledPath);
 
-        History.Insert(0, new DownloadHistoryEntry(DownloadHistoryEntry.From(item, status)));
+        var record = DownloadHistoryEntry.From(item, status);
+        History.Insert(0, new DownloadHistoryEntry(record));
         while (History.Count > 100) History.RemoveAt(History.Count - 1);
-        PersistHistory();
+        PersistHistory(cache => cache.RecordDownloadHistory([record]));
 
         item.SettleCompletion(result);
 
@@ -514,9 +518,9 @@ public class DownloadQueue : IHostedService
         catch (Exception ex) { _log.LogDebug(ex, "Auto-dismiss failed"); }
     }
 
-    private void PersistHistory()
+    private void PersistHistory(Action<CacheService> update)
     {
-        try { _cache.SaveDownloadHistory(History.Select(h => h.Record)); }
+        try { update(_cache); }
         catch (Exception ex) { _log.LogDebug(ex, "Persisting download history failed"); }
     }
 
