@@ -51,6 +51,20 @@ public sealed class SteamInstallRequestProbeTests
             () => (SteamLibraryService.InstallState.Installed, 0L),
             0, CancellationToken.None, checks: 10, retryAfter: 3, pollEvery: TimeSpan.Zero);
         Assert.Equal(SteamInstallRequestProbe.Outcome.AlreadyInstalled, result);
+        Assert.Equal(0, sends);
+    }
+
+    [Fact]
+    public async Task SlowSteamPreparationDoesNotTriggerAnEarlyRetry()
+    {
+        int sends = 0, observations = 0;
+        var result = await SteamInstallRequestProbe.ExecuteAsync(
+            () => sends++,
+            () => (++observations >= 54 ? SteamLibraryService.InstallState.Downloading :
+                SteamLibraryService.InstallState.NotStarted, 0L),
+            0, CancellationToken.None, pollEvery: TimeSpan.Zero);
+
+        Assert.Equal(SteamInstallRequestProbe.Outcome.DownloadStarted, result);
         Assert.Equal(1, sends);
     }
 }

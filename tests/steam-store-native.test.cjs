@@ -334,6 +334,21 @@ test('Steam install failure remains visible after Lua import', () => {
   assert.ok(findButton(root.shadow,'Install with LuaTools'));
 });
 
+test('current Steam download state replaces an earlier install timeout', () => {
+  const game={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'Downloading',
+    Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
+  const add={AppId:105600,Phase:'failed',Busy:false,SteamInstallAttempt:true,
+    Message:'Steam has not reported download progress yet.',Sources:[]};
+  const f=fixture('https://store.steampowered.com/app/105600/Terraria/',[game],[add]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'More LuaTools options').click();
+  children(root.shadow).find(node=>node.attrs.role==='tab' && node.textContent==='Add game').click();
+  const text=children(root.shadow).map(node=>node.textContent).join(' ');
+  assert.ok(text.includes('Steam download started.'));
+  assert.ok(!text.includes(add.Message));
+});
+
 test('old native installation failures never return to the Store panel', () => {
   const game={AppId:105600,Name:'Terraria',LuaImported:true,
     SteamInstallState:'Installed',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};

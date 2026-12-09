@@ -10,13 +10,19 @@ internal static class SteamInstallRequestProbe
     internal static async Task<Outcome> ExecuteAsync(Action send,
         Func<(SteamLibraryService.InstallState State, long Bytes)> inspect,
         long before, CancellationToken ct,
-        Action? onRetry = null, int checks = 40, int retryAfter = 16,
+        Action? onRetry = null, int checks = 120, int retryAfter = 60,
         TimeSpan? pollEvery = null)
     {
         if (checks < 1 || retryAfter < 1 || retryAfter >= checks)
             throw new ArgumentOutOfRangeException(nameof(retryAfter));
         if (pollEvery is { } interval && interval < TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(pollEvery));
+        var (initialState, _) = inspect();
+        if (initialState is SteamLibraryService.InstallState.Downloading or SteamLibraryService.InstallState.Staging)
+            return Outcome.DownloadStarted;
+        if (initialState == SteamLibraryService.InstallState.Installed)
+            return Outcome.AlreadyInstalled;
+
         send();
         for (int attempt = 0; attempt < checks; attempt++)
         {

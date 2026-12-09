@@ -144,7 +144,15 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     /// <summary>Copy a bare &lt;appid&gt;.lua into stplug-in (overwrites). Used for DLC unlocks.
     /// <paramref name="forceLocked"/> keeps manifest pins (for Denuvo fixes). The build id is read from
     /// <paramref name="luaPath"/>'s own name, so a &lt;appid&gt;_&lt;buildid&gt;.lua is vaulted as that build.</summary>
-    public InstallResult InstallLua(string luaPath, long appId, bool forceLocked = false, string? source = null, bool allowOverwrite = true)
+    public InstallResult InstallLua(string luaPath, long appId, bool forceLocked = false, string? source = null, bool allowOverwrite = true) =>
+        InstallLua(luaPath, Path.GetFileName(luaPath), appId, forceLocked, source, allowOverwrite);
+
+    internal InstallResult InstallDownloadedLua(DownloadedFile file, long appId, bool forceLocked = false,
+        string? source = null, bool allowOverwrite = true) =>
+        InstallLua(file.FilePath, file.FileName, appId, forceLocked, source, allowOverwrite);
+
+    private InstallResult InstallLua(string luaPath, string originalName, long appId, bool forceLocked,
+        string? source, bool allowOverwrite)
     {
         string? dir = steam.StPlugInDir;
         if (dir is null) return InstallResult.Fail(Resources.Strings.Err_SteamNotFound);
@@ -155,12 +163,12 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
                 LuaFileParser.Parse(luaPath, appId) is not { } parsed ||
                 !parsed.Entries.Any(e => e.Id == appId))
                 return InstallResult.Fail("Lua file does not declare the requested app ID, or is too large.");
-            long? namedId = AppIdFromFileName(luaPath);
+            long? namedId = AppIdFromFileName(originalName);
             if (namedId is not null && namedId != appId)
                 return InstallResult.Fail("Lua filename does not match the requested app ID.");
             Directory.CreateDirectory(dir);
             string dest = Path.Combine(dir, $"{appId}.lua");
-            string? buildId = BuildIdFromFileName(luaPath);
+            string? buildId = BuildIdFromFileName(originalName);
 
             WriteLua(luaPath, dest, KeepPinsFor(buildId, forceLocked), allowOverwrite);
             CaptureInstalled(appId, dest, buildId, source); // exactly what Steam now reads → the active build

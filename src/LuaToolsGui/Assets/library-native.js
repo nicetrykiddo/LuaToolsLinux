@@ -107,9 +107,13 @@
   }
   if (state.installTimeout !== installSnapshot) state.installTimeout = null;
   const installBusy = Boolean(state.installRequest || add?.Busy);
-  const statusText = state.installRequest ? 'Requesting Steam installation…' :
+  const steamDownloading = ['Downloading','Staging'].includes(game.SteamInstallState);
+  const steamInstallStatus = steamDownloading ? 'Steam download in progress.' :
+    game.SteamInstallState === 'Installed' && add?.SteamInstallAttempt ?
+      'Steam reports the game is installed.' : '';
+  const statusText = steamInstallStatus || (state.installRequest ? 'Requesting Steam installation…' :
     serviceStatus || (state.installTimeout ? 'No update from the overlay service. Check Steam Downloads before retrying.' :
-      add?.SteamInstallAttempt ? add.Message : '') || '';
+      add?.SteamInstallAttempt ? add.Message : '') || '');
   if (state.lastStatus !== statusText && state.lastStatus != null && state.busy)
     state.busy = null;
   state.lastStatus = statusText;

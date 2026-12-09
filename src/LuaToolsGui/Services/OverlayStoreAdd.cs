@@ -122,11 +122,9 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                     Volatile.Write(ref entry.Current, new View(appId, "downloading",
                         "Downloading manifest bundle…", prior.Sources, percent));
                 });
-                var file = hubcapSource
-                    ? await new HubcapService().DownloadManifestAsync(appId.ToString(),
-                        settings.HubcapApiKey ?? "", progress, cancellation.Token)
-                    : await api.DownloadManifestAsync(appId.ToString(), source, null,
-                        progress, cancellation.Token);
+                var file = await ManifestImportPipeline.DownloadAsync(
+                    api, new HubcapService(), settings, appId, source, null, hubcapSource,
+                    progress, cancellation.Token);
                 staged = file.FilePath;
                 Volatile.Write(ref entry.Current, new View(appId, "installing",
                     "Importing Lua and depot manifests…", prior.Sources));
@@ -135,7 +133,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                 {
                     var installer = new LuaInstaller(steam, settings, new CacheService(), new LuaVault(steam));
                     await using var installLock = await SharedDownloadLock.AcquireInstallAsync(cancellation.Token);
-                    InstallResult result = ManifestImportPipeline.Import(installer, staged, appId,
+                    InstallResult result = ManifestImportPipeline.Import(installer, file, appId,
                         allowOverwrite: false, source: "Steam Store");
                     string? error = result.Error ?? (result.AnyFailed
                         ? "Some manifest files could not be installed." : null);
@@ -276,7 +274,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                     "Steam download started. Track it in Steam Downloads.",
                 SteamInstallRequestProbe.Outcome.AlreadyInstalled =>
                     "Steam reports this game is already installed.",
-                _ => "Steam showed no download progress after two spaced requests. Check Steam Downloads and SLSsteam logs."
+                _ => "Steam has not reported download progress yet. Check Steam Downloads before retrying."
             };
             Volatile.Write(ref entry.Current, new View(appId, phase, message, sources,
                 phase == "completed" ? 100 : null, true));
@@ -350,7 +348,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                         cancellation.Token);
                     var installer = new LuaInstaller(steam, settings, new CacheService(),
                         new LuaVault(steam));
-                    var result = ManifestImportPipeline.Import(installer, staged, appId,
+                    var result = ManifestImportPipeline.Import(installer, file, appId,
                         allowOverwrite: false, source: "Steam Store DLC");
                     bool ok = result.LuaInstalled && !result.AnyFailed;
                     Volatile.Write(ref entry.Current, new View(appId,

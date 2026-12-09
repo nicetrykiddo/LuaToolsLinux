@@ -45,9 +45,8 @@ public class ManifestJobFactory(
             title,
             SourceMeta.Get(sourceName).DisplayName ?? sourceName,
             covers.GetLocalPath(appId),
-            (_, progress, ct) => needsKey
-                ? hubcap.DownloadManifestAsync(appId.ToString(), settings.HubcapApiKey ?? "", progress, ct)
-                : api.DownloadManifestAsync(appId.ToString(), sourceName, gameName, progress, ct),
+            (_, progress, ct) => ManifestImportPipeline.DownloadAsync(
+                api, hubcap, settings, appId, sourceName, gameName, needsKey, progress, ct),
             (file, _, _) => Task.FromResult(InstallManifest(file, appId, title)),
             confirm,
             onFinished,
@@ -458,7 +457,7 @@ public class ManifestJobFactory(
     {
         try
         {
-            var result = ManifestImportPipeline.Import(installer, file.FilePath, appId,
+            var result = ManifestImportPipeline.Import(installer, file, appId,
                 allowOverwrite: true);
 
             if (result.Error is not null) return new JobResult(false, result.Error);
@@ -499,7 +498,7 @@ public class ManifestJobFactory(
             // The base-game path already checks the bytes; fixes need the same rule.
             var result = IsZip(file.FilePath)
                 ? installer.InstallZip(file.FilePath, appId, forceLocked: true)
-                : installer.InstallLuaFile(file.FilePath, appId, forceLocked: true);
+                : installer.InstallDownloadedLua(file, appId, forceLocked: true);
 
             if (result.AnyFailed || (!result.LuaInstalled && result.ManifestCount == 0))
             {

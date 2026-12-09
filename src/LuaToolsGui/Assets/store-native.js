@@ -200,8 +200,10 @@
     globalThis.luatoolsStoreActions.push({action, appId, ...extra});
     return true;
   };
-  const staleAddFailure = game.LuaImported && !add?.SteamInstallAttempt &&
-    ['failed','cancelled'].includes(add?.Phase);
+  const steamDownloading = ['Downloading','Staging'].includes(game.SteamInstallState);
+  const steamInstallKnown = steamDownloading || game.SteamInstallState === 'Installed';
+  const staleAddFailure = game.LuaImported && ['failed','cancelled'].includes(add?.Phase) &&
+    (!add?.SteamInstallAttempt || steamInstallKnown);
   const staleAddResult = !game.LuaImported && add?.Phase === 'completed';
   const sourcesReady = add?.Phase === 'ready' && !add.Busy;
   const importBusy = () => Boolean(add?.Busy || state.filePending || pending('lookup-sources') ||
@@ -351,12 +353,15 @@
   function renderAdd(content) {
     if (game.LuaImported) {
       element('p','note','Lua imported. Manage versions, depots and fixes with LuaTools.',content);
-      if (add?.Message && !staleAddFailure && !pending('install-game'))
+      if (game.SteamInstallState === 'Installed')
+        element('p','note','Steam reports the game is installed.',content);
+      else if (steamDownloading)
+        element('p','note','Steam download started. Track it in Steam Downloads.',content);
+      else if (add?.Message && !staleAddFailure && !pending('install-game'))
         element('p','note',add.Message,content);
       if (add?.Busy) activity(content);
       if (game.SteamInstallState !== 'Installed') {
         const installControls = element('div','buttons',null,content);
-        const steamDownloading = ['Downloading','Staging'].includes(game.SteamInstallState);
         workingButton(steamDownloading ? 'Steam download in progress…' :
           add?.SteamInstallAttempt && add.Busy ? 'Starting Steam download…' :
           'Install with LuaTools','install-game',installControls,'primary',
