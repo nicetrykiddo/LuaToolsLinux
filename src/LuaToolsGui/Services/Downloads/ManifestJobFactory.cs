@@ -74,7 +74,7 @@ public class ManifestJobFactory(
             OnReveal: onReveal);
     }
 
-    internal static string DenuvoJobKey(string fixId, string slot) => $"denuvo:{fixId}:{slot}";
+    internal static string DenuvoJobKey(long appId, string fixId, string slot) => $"denuvo:{appId}:{fixId}:{slot}";
 
     /// <summary>
     /// A Denuvo fix slot. "manifest" installs force-locked into Steam (fixes must stay version-pinned);
@@ -88,7 +88,7 @@ public class ManifestJobFactory(
         bool isManifestSlot = slot == "manifest";
         return new DownloadJob(
             isManifestSlot ? DownloadKind.DenuvoManifest : DownloadKind.DenuvoFix,
-            DenuvoJobKey(fixId, slot),
+            DenuvoJobKey(appId, fixId, slot),
             appId,
             gameName,
             fixTitle,
@@ -626,14 +626,15 @@ public class ManifestJobFactory(
 
             // ── Phase 3: apply, recording what really happened rather than what was planned. ───────
             var applied = new List<DenuvoFixRecordEntry>(plan.Count);
+            var createdBackups = new List<string>();
 
             foreach (var (relPath, dest, bakRel, entry) in plan)
             {
+                DenuvoFixRecordEntry recordEntry;
                 try
                 {
                     if (ResolvePatchFile(installDir, relPath) != dest)
                         throw new IOException("The patch destination changed.");
-                    DenuvoFixRecordEntry recordEntry;
                     if (bakRel is not null)
                     {
                         string bakAbs = ResolveInside(fixDir, bakRel)
@@ -645,6 +646,7 @@ public class ManifestJobFactory(
                             Directory.CreateDirectory(Path.GetDirectoryName(bakAbs)!);
                             ReplaceFile(bakAbs, staged => File.Copy(dest, staged, overwrite: false),
                                 overwrite: false, expectedHash: originalHash);
+                            createdBackups.Add(bakAbs);
                         }
                         if (!FileHash.Matches(bakAbs, originalHash))
                             throw new IOException("The patch backup does not match the original game file.");
@@ -665,14 +667,29 @@ public class ManifestJobFactory(
                     Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
                     ReplaceFile(dest, staged => entry.ExtractToFile(staged, overwrite: false),
                         overwrite: bakRel is not null);
-
-                    // Hash what we just wrote. This is what a later revert checks the file against to
-                    // prove nothing has replaced it since — another fix layered on top, a game update, a
-                    // hand-edit. Set after the extract so it describes the file as it really landed.
-                    recordEntry.HashAfter = FileHash.Sha256(dest);
-                    applied.Add(recordEntry);
                 }
-                catch { failed++; } // entry stays OUT of `applied`, so the settled record won't claim it
+                catch { failed++; continue; }
+
+                // A revert checks the file against this hash before replacing it.
+                recordEntry.HashAfter = FileHash.Sha256(dest);
+                applied.Add(recordEntry);
+            }
+
+            if (applied.Count == 0)
+            {
+                // Every destination write failed. Clear the journal so this fix can be retried.
+                // If removing it fails, leave its backups in place for recovery.
+                string error = string.Format(Resources.Strings.Fixes_Toast_PartiallyApplied_Body, failed);
+                try
+                {
+                    File.Delete(recordPath);
+                    foreach (var backup in createdBackups) File.Delete(backup);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    throw new IOException($"{error} {ex.Message}", ex);
+                }
+                throw new IOException(error);
             }
 
             // ── Phase 4: settle. Replace the promise with the facts. ───────────────────────────────

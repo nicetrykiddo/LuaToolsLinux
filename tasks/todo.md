@@ -437,9 +437,19 @@ feature ref was fetched and is an ancestor of the local candidate.
 
 The core branch changes are ready for merge review. Keep uncached historical
 manifest acquisition, an in-place Bodycam rollback, live cloud sync and
-achievements, browser sign-in and online fix apply/revert, and additional
-Linux environments open. This run stopped the Bodycam transfer after
-verification and preserved the test machine's account and runtime configuration.
+achievements, browser sign-in, and additional Linux environments open. This run
+stopped the Bodycam transfer after verification and preserved the test machine's
+account and runtime configuration.
+
+### Online fix apply and revert
+
+Live Steam loaded the Bodycam catalog on the first visit to **Fixes**. The
+manifest action was available and **Install game to apply fix** was disabled
+while Bodycam was uninstalled. The signed download, automatic apply, retry
+after a failed write, and revert passed against a stub HTTP service and
+disposable files. Steam overlay tests covered pending controls, duplicate clicks,
+and status scoped to the selected game. A real third-party package and a live
+authenticated download are still unverified.
 
 ## Past work to keep covered
 

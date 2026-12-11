@@ -388,35 +388,33 @@ internal static class StandaloneOverlay
                             if (action is { Action: "desktop-queue-fix", FixId: { } selectedFixId,
                                 Operation: { } slot } requestFix)
                             {
+                                string statusAction = $"desktop-queue-fix:{selectedFixId}:{slot}";
+                                var game = games.FirstOrDefault(item => item.AppId == requestFix.AppId);
                                 var available = fixCatalog.Snapshot().FirstOrDefault(
                                     item => item.AppId == requestFix.AppId && item.Phase == "ready");
                                 var listed = available?.Fixes.FirstOrDefault(item => item.Id == selectedFixId &&
                                     (slot == "fix" ? item.HasFix : slot == "manifest" && item.HasManifest));
+                                string status;
                                 if (listed is null)
+                                    status = "Refresh the fix listing first.";
+                                else if (slot == "fix" && game?.SteamInstallState != "Installed")
+                                    status = "Finish installing the game before applying a fix.";
+                                else if (!AuthService.HasSavedSession)
+                                    status = "Sign in to LuaTools in the Account tab, then retry.";
+                                else
                                 {
-                                    await connection.ShowStatusAsync("Refresh the fix listing first.", stop.Token);
-                                    continue;
+                                    string filename = (slot == "fix" ? listed.FixFilename :
+                                        listed.ManifestFilename) ?? $"{selectedFixId}-{slot}.zip";
+                                    if (Path.GetFileName(filename) != filename) filename = "fix-download.zip";
+                                    string name = game?.Name ?? requestFix.AppId.ToString();
+                                    var command = new DesktopQueueBridge.Command(
+                                        "queue-fix", "", AppId: requestFix.AppId, FixId: selectedFixId, Slot: slot,
+                                        GameName: name[..Math.Min(200, name.Length)],
+                                        FixTitle: listed.Title[..Math.Min(200, listed.Title.Length)],
+                                        FileName: filename[..Math.Min(200, filename.Length)]);
+                                    status = await QueueOnlineFixAsync(command, stop.Token);
                                 }
-                                if (!DesktopQueueSnapshot.IsAlive())
-                                {
-                                    await OpenGameActionAsync($"luatools://fix/{requestFix.AppId}", stop.Token);
-                                    await connection.ShowStatusAsync(
-                                        "Desktop Fixes opened. Select the listed item there.", stop.Token);
-                                    continue;
-                                }
-                                string filename = (slot == "fix" ? listed.FixFilename :
-                                    listed.ManifestFilename) ?? $"{selectedFixId}-{slot}.zip";
-                                if (Path.GetFileName(filename) != filename) filename = "fix-download.zip";
-                                string name = games.FirstOrDefault(item => item.AppId == requestFix.AppId)?.Name
-                                    ?? requestFix.AppId.ToString();
-                                bool queued = DesktopQueueBridge.Send(new DesktopQueueBridge.Command(
-                                    "queue-fix", "", AppId: requestFix.AppId, FixId: selectedFixId, Slot: slot,
-                                    GameName: name[..Math.Min(200, name.Length)],
-                                    FixTitle: listed.Title[..Math.Min(200, listed.Title.Length)],
-                                    FileName: filename[..Math.Min(200, filename.Length)]));
-                                await connection.ShowStatusAsync(queued
-                                    ? "Fix request sent to desktop. Check Downloads for its status."
-                                    : "Could not queue fix download.", stop.Token);
+                                await connection.ShowStatusAsync(status, stop.Token, statusAction, requestFix.AppId);
                                 continue;
                             }
                             if (action is { Action: "lookup-fixes" } fixLookup)
@@ -556,7 +554,7 @@ internal static class StandaloneOverlay
                                         library, index, selected.AppId, fixId, selected.Name), stop.Token);
                                     status = result.Message ?? (result.Ok ? "Fix reverted." : "Could not revert the fix.");
                                 }
-                                await connection.ShowStatusAsync(status, stop.Token);
+                                await connection.ShowStatusAsync(status, stop.Token, "revert-fix", revert.AppId);
                                 continue;
                             }
                             string? steamUri = action is { Action: "open-downloads" } ? "steam://open/downloads" : null;
@@ -844,6 +842,32 @@ internal static class StandaloneOverlay
         return uri is not null;
     }
 
+    private static async Task<string> QueueOnlineFixAsync(DesktopQueueBridge.Command command,
+        CancellationToken ct)
+    {
+        try
+        {
+            bool startingDesktop = !DesktopQueueSnapshot.IsAlive();
+            if (startingDesktop)
+                await OpenGameActionAsync($"luatools://fix/{command.AppId}", ct);
+
+            TimeSpan? receiptTimeout = startingDesktop ? TimeSpan.FromSeconds(5) : null;
+            return await DesktopQueueBridge.SendFixAsync(command, ct, timeout: receiptTimeout) switch
+            {
+                DesktopQueueBridge.FixDispatch.Queued => "Fix queued. Follow its progress in Downloads.",
+                DesktopQueueBridge.FixDispatch.AlreadyQueued => "This fix is already in Downloads.",
+                DesktopQueueBridge.FixDispatch.Unconfirmed => "The desktop did not confirm the request. Check Downloads before retrying.",
+                _ => "The desktop could not queue this fix. Check the selected game and try again.",
+            };
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+            or OperationCanceledException or System.ComponentModel.Win32Exception)
+        {
+            return "Could not open the desktop download manager: " + ex.Message;
+        }
+    }
+
     private static async Task OpenGameActionAsync(string uri, CancellationToken ct,
         bool forwardToSteam = false)
     {
@@ -1042,15 +1066,16 @@ internal static class StandaloneOverlay
             }
         }
 
-        internal async Task ShowStatusAsync(string status, CancellationToken ct, string? action = null)
+        internal async Task ShowStatusAsync(string status, CancellationToken ct, string? action = null,
+            long? appId = null)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(2));
             string actionJson = JsonSerializer.Serialize(action);
             await EvaluateAsync(
                 $"if (location.origin === '{StoreOrigin}') " +
-                $"globalThis.luatoolsShowStatus?.({JsonSerializer.Serialize(status)}, {actionJson}); " +
-                $"else if (location.origin === '{LibraryOrigin}') {{ " +
+                $"globalThis.luatoolsShowStatus?.({JsonSerializer.Serialize(status)}, {actionJson}, {JsonSerializer.Serialize(appId)}); " +
+                $"else if ({(appId is null ? "true" : "false")} && location.origin === '{LibraryOrigin}') {{ " +
                 $"globalThis.luatoolsLibraryStatus = {JsonSerializer.Serialize(status)}; " +
                 $"globalThis.luatoolsLibraryStatusAction = {actionJson}; }}",
                 timeout.Token);

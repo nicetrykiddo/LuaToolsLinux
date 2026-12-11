@@ -713,8 +713,12 @@ test('in-Steam fix catalog loads per game and renders titles without risky insta
   findButton(root.shadow,'More LuaTools options').click();
   children(root.shadow).find(node=>node.attrs.role==='tab' &&
     node.textContent==='Fixes').click();
-  findButton(root.shadow,'Find online fixes').click();
+  const lookup = findButton(root.shadow,'Checking available fixes…');
+  assert.equal(lookup.disabled,true);
+  assert.equal(lookup.attrs['aria-busy'],'true');
+  lookup.click();
   assert.equal(f.evaluate().action,'lookup-fixes');
+  assert.equal(f.evaluate(),null);
   const catalog=[{AppId:105600,Phase:'ready',Message:null,
     Fixes:[{Id:'x',Title:'Community patch',Description:'Optional patch',
       HasManifest:true,HasFix:false,CreatedAt:'2026-12-01'}]}];
@@ -772,6 +776,51 @@ test('online fix actions require confirmation and send explicit fix id and slot'
   assert.equal(action.action,'desktop-queue-fix');
   assert.equal(action.fixId,'safe-id');
   assert.equal(action.slot,'fix');
+  assert.equal(findButton(root.shadow,'Queueing…').attrs['aria-busy'],'true');
+  assert.notEqual(findButton(root.shadow,'Download manifest').disabled,true);
+  f.context.luatoolsShowStatus('Unrelated reply','desktop-queue-fix:safe-id:fix',2406770);
+  assert.equal(findButton(root.shadow,'Queueing…').disabled,true);
+  f.context.luatoolsShowStatus('Fix queued.','desktop-queue-fix:safe-id:fix',105600);
+  assert.notEqual(findButton(root.shadow,'Download & apply fix').disabled,true);
+  assert.ok(children(root.shadow).some(node=>node.attrs.role==='status' && node.textContent==='Fix queued.'));
+});
+
+test('online fixes distinguish a missing installation from work in progress',()=>{
+  const game={AppId:105600,LuaImported:true,SteamInstallState:'Downloading'};
+  const catalog=[{AppId:105600,Phase:'ready',Fixes:[{Id:'safe-id',Title:'Patch',HasFix:true,HasManifest:true}]}];
+  const f=fixture('https://store.steampowered.com/app/105600/',[game]);
+  f.evaluate([game],[],[],{FixCatalog:catalog});
+  const shadow=f.document.getElementById('luatools-store-controls').shadow;
+  findButton(shadow,'Manage game').click();
+  findButton(shadow,'Fixes').click();
+  const apply=findButton(shadow,'Install game to apply fix');
+  assert.equal(apply.disabled,true);
+  assert.equal(apply.attrs['aria-busy'],undefined);
+  assert.notEqual(findButton(shadow,'Download manifest').disabled,true);
+  f.evaluate([{...game,SteamInstallState:'Installed'}],[],[],{FixCatalog:catalog});
+  assert.notEqual(findButton(shadow,'Download & apply fix').disabled,true);
+});
+
+test('revert requires confirmation and blocks repeats until the service responds',()=>{
+  const game={AppId:105600,LuaImported:true,SteamInstallState:'Installed',Fixes:[{Id:'safe-id'}]};
+  const settings={FixCatalog:[{AppId:105600,Phase:'ready',Fixes:[]}]};
+  const f=fixture('https://store.steampowered.com/app/105600/',[game]);
+  f.evaluate([game],[],[],settings);
+  const shadow=f.document.getElementById('luatools-store-controls').shadow;
+  findButton(shadow,'Manage game').click();
+  findButton(shadow,'Fixes').click();
+  findButton(shadow,'Revert fix').click();
+  assert.equal(f.evaluate([game],[],[],settings),null);
+  findButton(shadow,'Restore backup').click();
+  findButton(shadow,'Reverting…').click();
+  const request=f.evaluate([game],[],[],settings);
+  assert.equal(request.action,'revert-fix');
+  assert.equal(request.fixId,'safe-id');
+  assert.equal(f.evaluate([game],[],[],settings),null);
+  f.context.luatoolsShowStatus('Reverted.','revert-fix',105600);
+  f.evaluate([{...game,Fixes:[]}],[],[],settings);
+  assert.equal(findButton(shadow,'Revert fix'),undefined);
+  assert.ok(children(shadow).some(node=>node.attrs.role==='status' && node.textContent==='Reverted.'));
 });
 
 test('Store shows a sign-in failure received from the service',()=>{
@@ -811,6 +860,7 @@ test('Store keeps working desktop shortcuts but omits Library navigation for an 
   findButton(shadow,'Open save backup manager').click();
   assert.equal(f.evaluate().action,'desktop-saves');
   findButton(shadow,'Fixes').click();
+  assert.equal(f.evaluate().action,'lookup-fixes');
   findButton(shadow,'Open full Fixes catalog in desktop').click();
   assert.equal(f.evaluate().action,'fixes');
 });

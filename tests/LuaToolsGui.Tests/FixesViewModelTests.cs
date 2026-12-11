@@ -87,7 +87,7 @@ public sealed class FixesViewModelTests
         var manifest = MakeItem(DownloadKind.DenuvoManifest, "manifest");
         var patch = MakeItem(DownloadKind.DenuvoFix, "fix");
 
-        FixesViewModel.RestoreFixDownloads([fix], [manifest, patch]);
+        FixesViewModel.RestoreFixDownloads(101, [fix], [manifest, patch]);
         Assert.Same(manifest, fix.ManifestItem);
         Assert.Same(patch, fix.FixItem);
         Assert.False(fix.CanDownloadManifest);
@@ -95,7 +95,7 @@ public sealed class FixesViewModelTests
 
         manifest.Status = DownloadStatus.Failed;
         patch.Status = DownloadStatus.Completed;
-        FixesViewModel.RestoreFixDownloads([fix], [manifest, patch]);
+        FixesViewModel.RestoreFixDownloads(101, [fix], [manifest, patch]);
         Assert.Null(fix.ManifestItem);
         Assert.Null(fix.FixItem);
         Assert.True(fix.CanDownloadManifest);
@@ -104,7 +104,7 @@ public sealed class FixesViewModelTests
     }
 
     private static DownloadItem MakeItem(DownloadKind kind, string slot) => new(new DownloadJob(kind,
-        ManifestJobFactory.DenuvoJobKey("7", slot), 101, "", "", null,
+        ManifestJobFactory.DenuvoJobKey(101, "7", slot), 101, "", "", null,
         (_, _, _) => throw new InvalidOperationException(), (_, _, _) => throw new InvalidOperationException()));
 
     private static FixesViewModel CreateView(DirectoryInfo root,

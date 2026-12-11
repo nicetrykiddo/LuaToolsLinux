@@ -473,18 +473,19 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
     private void RefreshFixDownloads()
     {
         if (_allFixes.Count == 0 || !long.TryParse(SelectedGame?.AppId, out long appId)) return;
-        RestoreFixDownloads(_allFixes, queue.Items.Where(item => item.AppId == appId));
+        RestoreFixDownloads(appId, _allFixes, queue.Items);
     }
 
-    internal static void RestoreFixDownloads(IReadOnlyList<FixItemVm> fixes, IEnumerable<DownloadItem> items)
+    internal static void RestoreFixDownloads(long appId, IReadOnlyList<FixItemVm> fixes,
+        IEnumerable<DownloadItem> items)
     {
-        var active = items.Where(item => item.IsActive)
+        var active = items.Where(item => item.AppId == appId && item.IsActive)
             .ToDictionary(item => item.Job.DedupeKey, StringComparer.OrdinalIgnoreCase);
         foreach (var fix in fixes)
         {
             if (fix.FixItem?.Status == DownloadStatus.Completed) fix.IsApplied = true;
-            fix.ManifestItem = active.GetValueOrDefault(ManifestJobFactory.DenuvoJobKey(fix.Id, "manifest"));
-            fix.FixItem = active.GetValueOrDefault(ManifestJobFactory.DenuvoJobKey(fix.Id, "fix"));
+            fix.ManifestItem = active.GetValueOrDefault(ManifestJobFactory.DenuvoJobKey(appId, fix.Id, "manifest"));
+            fix.FixItem = active.GetValueOrDefault(ManifestJobFactory.DenuvoJobKey(appId, fix.Id, "fix"));
         }
     }
 

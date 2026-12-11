@@ -159,7 +159,7 @@
     'desktop-add','desktop-mode','desktop-plugin','desktop-settings','desktop-saves',
     'steam-launch-options','desktop-launch-options','desktop-queue-control','desktop-queue-fix']);
   const longActions = new Set(['install-game','lookup-sources','lookup-fixes','download-from-source',
-    'generate-dlc','fetch-manifests','load-build-history','sign-in']);
+    'generate-dlc','fetch-manifests','load-build-history','sign-in','revert-fix','desktop-queue-fix']);
   const signature = action => {
     if (['install-game','lookup-sources','download-from-source','generate-dlc'].includes(action))
       return JSON.stringify([add?.Phase,add?.Message,add?.Progress,add?.InstallRequests,game.SteamInstallState]);
@@ -171,7 +171,7 @@
   };
   for (const [action,pending] of Object.entries(state.pendingActions)) {
     // The host polls every three seconds and may have other tabs to process.
-    if (Date.now() - pending.at > (longActions.has(action) ? 15000 : 7000) ||
+    if (Date.now() - pending.at > (longActions.has(action.split(':',1)[0]) ? 15000 : 7000) ||
         (pending.signature !== null && pending.signature !== signature(action)))
       delete state.pendingActions[action];
   }
@@ -298,7 +298,7 @@
       state.message = '';
       render(true);
     },
-    'lookup-fixes':() => { enqueue('lookup-fixes'); state.message = 'Checking available fixes…'; render(true); },
+    'lookup-fixes':() => { if (enqueue('lookup-fixes')) render(true); },
     'open-downloads':() => enqueue('open-downloads'),
     'play':() => enqueue('play'),
     'library':() => enqueue('library'),
@@ -700,7 +700,7 @@
       for (const fix of fixes) {
         const item = element('div','row',null,list);
         element('span','row-title',fix.Id,item);
-        button('Revert fix','revert:' + fix.Id,item);
+        button(pending('revert-fix') ? 'Reverting…' : 'Revert fix','revert:' + fix.Id,item,'','revert-fix');
         actionHandlers['revert:' + fix.Id] = () => {
           state.pendingRevert = fix.Id;
           render(true);
@@ -711,10 +711,10 @@
         element('h3','','Confirm fix rollback',confirmation);
         element('p','','Close the game first. Restore backups for ' + state.pendingRevert + '?',confirmation);
         const actions = element('div','buttons',null,confirmation);
-        button('Restore backup','confirm-revert',actions,'primary');
+        workingButton('Restore backup','confirm-revert',actions,'primary',pending('revert-fix'));
         button('Cancel','cancel-revert',actions);
         actionHandlers['confirm-revert'] = () => {
-          enqueue('revert-fix',{fixId:state.pendingRevert});
+          if (!enqueue('revert-fix',{fixId:state.pendingRevert})) return;
           state.pendingRevert = null;
           state.message = 'Reverting fix…';
           render(true);
@@ -726,9 +726,10 @@
       }
     } else element('p','note','No local fix records for this game.',content);
     const actions = element('div','buttons',null,content);
-    workingButton(catalog?.Phase === 'checking' ? 'Checking available fixes…' :
+    const checking = catalog?.Phase === 'checking' || pending('lookup-fixes');
+    workingButton(checking ? 'Checking available fixes…' :
       catalog?.Phase === 'ready' ? 'Refresh online fixes' : 'Find online fixes',
-      'lookup-fixes',actions,'',catalog?.Phase === 'checking' || pending('lookup-fixes'));
+      'lookup-fixes',actions,'',checking);
     if (catalog?.Phase === 'ready') {
       if (!catalog.Fixes.length) element('p','note','No online fixes listed for this game.',content);
       for (const fix of catalog.Fixes) {
@@ -743,8 +744,14 @@
         const fixActions = element('div','buttons',null,content);
         const chooseFix = (title,slot) => {
           const action = 'online-fix:' + fix.Id + ':' + slot;
-          button(title,action,fixActions,'subtle');
+          const request = {fixId:fix.Id,slot};
+          const busy = pending(requestKey('desktop-queue-fix',request));
+          const needsInstall = slot === 'fix' && game.SteamInstallState !== 'Installed';
+          const control = workingButton(busy ? 'Queueing…' : needsInstall ? 'Install game to apply fix' : title,
+            action,fixActions,'subtle',busy);
+          if (needsInstall) control.disabled = true;
           actionHandlers[action] = () => {
+            if (busy || needsInstall) return;
             state.pendingOnlineFix = {id:fix.Id,title:fix.Title,slot};
             render(true);
           };
@@ -763,10 +770,10 @@
       button('Confirm download','confirm-online-fix',choices,'primary');
       button('Cancel','cancel-online-fix',choices);
       actionHandlers['confirm-online-fix'] = () => {
-        enqueue('desktop-queue-fix',{fixId:state.pendingOnlineFix.id,
-          slot:state.pendingOnlineFix.slot});
+        if (!enqueue('desktop-queue-fix',{fixId:state.pendingOnlineFix.id,
+            slot:state.pendingOnlineFix.slot})) return;
         state.pendingOnlineFix = null;
-        state.message = 'Sending fix to download manager…';
+        state.message = desktopQueueActive ? 'Queueing fix…' : 'Opening the download manager…';
         render(true);
       };
       actionHandlers['cancel-online-fix'] = () => {
@@ -981,6 +988,7 @@
       item.addEventListener('click',event => {
         if (!event.isTrusted) return;
         state.tab = id;
+        if (id === 'fixes' && !catalog) enqueue('lookup-fixes');
         render(true);
         const active = Array.from(state.shadow.querySelectorAll('[role=tab]')).find(
           b => b.textContent === label);
@@ -991,13 +999,13 @@
     renderers[state.tab](body);
     feedback(card);
   }
-  globalThis.luatoolsShowStatus = (message, action) => {
-    if (globalThis.luatoolsStoreNative?.root !== root) return;
+  globalThis.luatoolsShowStatus = (message, action, targetAppId) => {
+    if (globalThis.luatoolsStoreNative?.root !== root || (targetAppId != null && targetAppId !== appId)) return;
     state.message = message ?? '';
     state.statusAt = Date.now();
     if (action) delete state.pendingActions[action];
     if (action === 'remove-luatools') state.removing = false;
-    if (action === 'install-game') {
+    if (action === 'install-game' || action === 'revert-fix' || action?.startsWith('desktop-queue-fix:')) {
       render(true);
       return;
     }

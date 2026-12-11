@@ -32,8 +32,7 @@ internal sealed class DesktopQueueCommandService(DownloadQueue queue,
                         {
                             if (request.Operation == "queue-fix")
                             {
-                                queue.Enqueue(jobs.CreateDenuvoJob(request.FixId!, request.Slot!,
-                                    request.FileName!, request.AppId, request.GameName!, request.FixTitle!));
+                                QueueFix(request);
                                 continue;
                             }
                             var item = queue.Items.FirstOrDefault(i => i.Id == request.ItemId);
@@ -60,6 +59,24 @@ internal sealed class DesktopQueueCommandService(DownloadQueue queue,
                 catch (OperationCanceledException) { break; }
             }
         }
+    }
+
+    private void QueueFix(DesktopQueueBridge.Command request)
+    {
+        var result = DesktopQueueBridge.FixDispatch.Rejected;
+        try
+        {
+            var job = jobs.CreateDenuvoJob(request.FixId!, request.Slot!, request.FileName!,
+                request.AppId, request.GameName!, request.FixTitle!);
+            result = ReferenceEquals(queue.Enqueue(job).Job, job)
+                ? DesktopQueueBridge.FixDispatch.Queued
+                : DesktopQueueBridge.FixDispatch.AlreadyQueued;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not queue Steam fix request for app {AppId}", request.AppId);
+        }
+        finally { DesktopQueueBridge.Reply(request, result); }
     }
 
     public async Task StopAsync(CancellationToken ct)
