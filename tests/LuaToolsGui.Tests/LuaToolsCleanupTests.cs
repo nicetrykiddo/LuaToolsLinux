@@ -31,6 +31,24 @@ public sealed class LuaToolsCleanupTests
             Assert.NotNull(vault.Capture(105600, Path.Combine(plug, "105600.lua"),
                 LuaVariantKind.Default));
             Assert.True(vault.HasVariants(105600));
+            string manifest = Path.Combine(steamRoot, "steamapps", "appmanifest_105600.acf");
+            File.WriteAllText(manifest, """
+                "AppState"
+                {
+                    "appid" "105600"
+                    "installdir" "Example"
+                    "StateFlags" "1026"
+                    "BytesToDownload" "100"
+                    "BytesDownloaded" "40"
+                }
+                """);
+            Assert.Throws<IOException>(() => LuaToolsCleanup.Remove(105600, steam, vault,
+                configOverride: config));
+            Assert.True(vault.HasVariants(105600));
+            Assert.True(File.Exists(Path.Combine(plug, "105600.lua")));
+            Assert.Contains("  - 105600", File.ReadAllText(config));
+            File.Delete(manifest);
+
             string result = LuaToolsCleanup.Remove(105600, steam, vault,
                 configOverride: config);
             Assert.Contains("Restart Steam", result);

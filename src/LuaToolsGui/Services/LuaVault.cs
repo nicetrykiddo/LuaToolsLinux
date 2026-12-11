@@ -485,8 +485,9 @@ public class LuaVault
         if (live is null) return false;
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(live)!);
-            File.WriteAllText(live, text);
+            byte[] bytes = Encoding.UTF8.GetBytes(text);
+            using var data = new MemoryStream(bytes, writable: false);
+            SafeFiles.WriteReplace(data, live, maxBytes: 16 * 1024 * 1024);
             StampNow(live);
             _onLiveWritten?.Invoke(appId, live);
             VaultChanged?.Invoke(appId);

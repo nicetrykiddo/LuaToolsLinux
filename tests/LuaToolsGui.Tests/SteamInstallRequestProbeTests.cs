@@ -67,4 +67,17 @@ public sealed class SteamInstallRequestProbeTests
         Assert.Equal(SteamInstallRequestProbe.Outcome.DownloadStarted, result);
         Assert.Equal(1, sends);
     }
+    [Fact]
+    public async Task DoesNotRetryWhenSteamExitsMidRequest()
+    {
+        int requests = 0, runningChecks = 0;
+        var outcome = await SteamInstallRequestProbe.ExecuteAsync(
+            () => requests++,
+            () => (SteamLibraryService.InstallState.NotStarted, 0L),
+            0, CancellationToken.None, pollEvery: TimeSpan.Zero,
+            isSteamRunning: () => ++runningChecks == 1);
+
+        Assert.Equal(SteamInstallRequestProbe.Outcome.SteamExited, outcome);
+        Assert.Equal(1, requests);
+    }
 }

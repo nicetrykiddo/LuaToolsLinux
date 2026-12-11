@@ -391,6 +391,7 @@ test('current Steam download state replaces an earlier install timeout', () => {
   const text=children(root.shadow).map(node=>node.textContent).join(' ');
   assert.ok(text.includes('Steam download started.'));
   assert.ok(!text.includes(add.Message));
+  assert.equal(findButton(root.shadow,'Remove from LuaTools').disabled,true);
 });
 
 test('old native installation failures never return to the Store panel', () => {

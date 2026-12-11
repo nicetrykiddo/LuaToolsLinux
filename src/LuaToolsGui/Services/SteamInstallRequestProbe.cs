@@ -6,23 +6,25 @@ namespace LuaToolsGui.Services;
 /// </summary>
 internal static class SteamInstallRequestProbe
 {
-    internal enum Outcome { DownloadStarted, AlreadyInstalled, NoProgress }
+    internal enum Outcome { DownloadStarted, AlreadyInstalled, NoProgress, SteamExited }
     internal static async Task<Outcome> ExecuteAsync(Action send,
         Func<(SteamLibraryService.InstallState State, long Bytes)> inspect,
         long before, CancellationToken ct,
         Action? onRetry = null, int checks = 120, int retryAfter = 60,
-        TimeSpan? pollEvery = null)
+        TimeSpan? pollEvery = null, Func<bool>? isSteamRunning = null)
     {
         if (checks < 1 || retryAfter < 1 || retryAfter >= checks)
             throw new ArgumentOutOfRangeException(nameof(retryAfter));
         if (pollEvery is { } interval && interval < TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(pollEvery));
+        ct.ThrowIfCancellationRequested();
         var (initialState, _) = inspect();
         if (initialState is SteamLibraryService.InstallState.Downloading or SteamLibraryService.InstallState.Staging)
             return Outcome.DownloadStarted;
         if (initialState == SteamLibraryService.InstallState.Installed)
             return Outcome.AlreadyInstalled;
 
+        if (isSteamRunning?.Invoke() == false) return Outcome.SteamExited;
         send();
         for (int attempt = 0; attempt < checks; attempt++)
         {
@@ -33,6 +35,7 @@ internal static class SteamInstallRequestProbe
                 return Outcome.DownloadStarted;
             if (state == SteamLibraryService.InstallState.Installed)
                 return Outcome.AlreadyInstalled;
+            if (isSteamRunning?.Invoke() == false) return Outcome.SteamExited;
             if (attempt == retryAfter - 1)
             {
                 onRetry?.Invoke();

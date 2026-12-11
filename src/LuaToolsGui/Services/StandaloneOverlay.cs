@@ -344,10 +344,10 @@ internal static class StandaloneOverlay
                                 {
                                     try
                                     {
-                                        await using var held = await SharedDownloadLock.AcquireAppAsync(
-                                            removal.AppId, stop.Token);
-                                        result = LuaToolsCleanup.Remove(removal.AppId, steam, vault,
-                                            new CacheService());
+                                        using var held = SharedDownloadLock.TryAcquireApp(removal.AppId);
+                                        result = held is null
+                                            ? "A LuaTools operation is active. Finish it before removing this game."
+                                            : LuaToolsCleanup.Remove(removal.AppId, steam, vault, new CacheService());
                                     }
                                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
                                         or InvalidDataException)
@@ -485,13 +485,17 @@ internal static class StandaloneOverlay
                             }
                             if (action is { Action: "switch-build", BuildHash: { } buildHash } build)
                             {
-                                var game = games.FirstOrDefault(candidate => candidate.AppId == build.AppId);
-                                var variant = game?.SavedBuilds?.Any(saved => saved.Hash == buildHash) == true
-                                    ? vault.GetVariants(build.AppId).FirstOrDefault(saved => saved.Hash == buildHash)
-                                    : null;
-                                string status = variant is not null && vault.Apply(build.AppId, variant)
-                                    ? "Build switched. Restart Steam if it still shows the old version."
-                                    : "Could not switch to that saved build. The Lua file or build may have changed.";
+                                using var gate = SharedDownloadLock.TryAcquireApp(build.AppId);
+                                string status;
+                                if (gate is null)
+                                    status = "A LuaTools operation is active. Finish it before switching builds.";
+                                else
+                                {
+                                    var variant = vault.GetVariants(build.AppId).FirstOrDefault(saved => saved.Hash == buildHash);
+                                    status = variant is not null && vault.Apply(build.AppId, variant)
+                                        ? "Build switched. Restart Steam if it still shows the old version."
+                                        : "Could not switch to that saved build. The Lua file or build may have changed.";
+                                }
                                 await connection.ShowStatusAsync(status, stop.Token);
                                 continue;
                             }
@@ -503,9 +507,13 @@ internal static class StandaloneOverlay
                                     status = "Import a Lua file first.";
                                 else
                                 {
-                                    await using var gameLock = await SharedDownloadLock.AcquireAppAsync(
-                                        editing.AppId, stop.Token);
-                                    await using var installLock = await SharedDownloadLock.AcquireInstallAsync(stop.Token);
+                                    using var gameLock = SharedDownloadLock.TryAcquireApp(editing.AppId);
+                                    if (gameLock is null)
+                                    {
+                                        await connection.ShowStatusAsync(
+                                            "A LuaTools operation is active. Finish it before editing this game.", stop.Token);
+                                        continue;
+                                    }
                                     try
                                     {
                                         status = editing.Action switch
@@ -669,9 +677,15 @@ internal static class StandaloneOverlay
         }
         if (request.Action == "replace-lua")
         {
-            string status = pending is null ? "Select the Lua file again." :
-                OverlayLuaReplacement.Apply(pending, CreateInstaller(steam, settings),
-                    Path.Combine(AppPaths.DataDir, "lua-backups"));
+            string status = "Select the Lua file again.";
+            if (pending is not null)
+            {
+                using var gate = SharedDownloadLock.TryAcquireApp(pending.Preview.AppId);
+                status = gate is null
+                    ? "A LuaTools operation is active. Select the file again when it finishes."
+                    : OverlayLuaReplacement.Apply(pending, CreateInstaller(steam, settings),
+                        Path.Combine(AppPaths.DataDir, "lua-backups"));
+            }
             await connection.ShowImportStatusAsync(status, ct);
             return;
         }
@@ -729,6 +743,9 @@ internal static class StandaloneOverlay
         if (namedId is not long appId || appId is <= 0 or > uint.MaxValue)
             return archive ? "The bundle needs an App ID in its ZIP or Lua filename."
                 : "Choose a .lua file named with its Steam App ID, a depot manifest, or a ZIP bundle.";
+
+        using var gate = SharedDownloadLock.TryAcquireApp(appId);
+        if (gate is null) return "A LuaTools operation is active. Try the import again when it finishes.";
 
         var installer = CreateInstaller(steam, settings);
         if (!archive && installer.ReadInstalledLua(appId) is not null)

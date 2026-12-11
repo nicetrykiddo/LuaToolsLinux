@@ -24,7 +24,7 @@ public record InstallResult(bool LuaInstalled, int ManifestCount, IReadOnlyList<
 /// </summary>
 public partial class LuaInstaller(SteamService steam, SettingsService settings, CacheService cache, LuaVault vault)
 {
-    private bool AutoUpdate => settings.AutoUpdateApps;
+    internal bool AutoUpdate => settings.AutoUpdateApps;
 
     /// <summary>Raised (with the appid) whenever a lua is successfully installed, via any path (plugin,
     /// drag-drop, Add page, Fixes). The UI subscribes to refresh the library live. May fire on a

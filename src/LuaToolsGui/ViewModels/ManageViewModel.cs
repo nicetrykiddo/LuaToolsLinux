@@ -414,6 +414,8 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
             if (!long.TryParse(Path.GetFileNameWithoutExtension(path), out long appId) ||
                 appId is <= 0 or > uint.MaxValue)
                 throw new InvalidDataException("Invalid Lua App ID.");
+            using var gate = SharedDownloadLock.TryAcquireApp(appId)
+                ?? throw new IOException("LuaTools could not lock this game. Wait for the current operation and try again.");
             LuaToolsCleanup.Remove(appId, _steam, new LuaVault(_steam), new CacheService());
             return true;
         }

@@ -144,7 +144,8 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
 
         _vault.VaultChanged += appId => OnUi(() =>
         {
-            if (ActiveGame?.AppId == appId) RefreshVariants();
+            if (ActiveGame?.AppId == appId && !IsEditing && !IsRenaming)
+                RefreshVariants(useExistingFiles: true);
         });
     }
 
@@ -395,11 +396,13 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
         _ = LoadDepotsAsync();
     }
 
-    private void RefreshVariants(bool useExistingFiles = false)
+    private void RefreshVariants(bool useExistingFiles = false, bool appLocked = false)
     {
         if (_refreshingVariants) return;
+        using var gate = useExistingFiles || appLocked || ActiveGame is null
+            ? null : SharedDownloadLock.TryAcquireApp(ActiveGame.AppId);
         _refreshingVariants = true;
-        try { RefreshVariantsCore(useExistingFiles); }
+        try { RefreshVariantsCore(useExistingFiles || (!appLocked && gate is null)); }
         finally { _refreshingVariants = false; }
     }
 
@@ -459,13 +462,15 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     {
         if (ActiveGame is not { } game || SelectedVariant?.Variant is not { } variant) return;
 
+        using var gate = TryBeginAppWrite(game.AppId);
+        if (gate is null) return;
         if (!_vault.Apply(game.AppId, variant))
         {
             _toast.Show(Resources.Strings.Builds_Title, Resources.Strings.Builds_Apply_Failed, error: true);
             return;
         }
 
-        RefreshVariants();
+        RefreshVariants(appLocked: true);
         _toast.Show(Resources.Strings.Builds_Title,
             string.Format(Resources.Strings.Builds_Apply_Done, variant.DisplayLabel));
     }
@@ -480,7 +485,9 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
             Resources.Strings.Builds_Delete_Title);
         if (!result) return;
 
-        if (_vault.Delete(game.AppId, variant.Hash)) RefreshVariants();
+        using var gate = TryBeginAppWrite(game.AppId);
+        if (gate is null) return;
+        if (_vault.Delete(game.AppId, variant.Hash)) RefreshVariants(appLocked: true);
     }
 
 
@@ -500,6 +507,8 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     {
         if (ActiveGame is { } game && SelectedVariant?.Variant is { } v)
         {
+            using var gate = TryBeginAppWrite(game.AppId);
+            if (gate is null) return;
             var current = _vault.GetVariants(game.AppId).FirstOrDefault(variant => variant.Hash == v.Hash);
             if (current is null || current.Label != v.Label)
             {
@@ -544,6 +553,8 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     private void SaveEdit()
     {
         if (ActiveGame is not { } game) return;
+        using var gate = TryBeginAppWrite(game.AppId);
+        if (gate is null) return;
         if (_editorOriginal != _vault.ReadLiveText(game.AppId))
         {
             ShowEditConflict();
@@ -558,7 +569,17 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
         }
 
         IsEditing = false;
-        SaveInPlace();
+        SaveInPlace(game.AppId);
+    }
+
+    private FileStream? TryBeginAppWrite(long appId)
+    {
+        var gate = SharedDownloadLock.TryAcquireApp(appId);
+        if (gate is null)
+            _toast.Show(Resources.Strings.Builds_Title,
+                "LuaTools could not lock this game for editing. Wait for the current operation and try again.",
+                error: true);
+        return gate;
     }
 
     private void ShowEditConflict() => _toast.Show(Resources.Strings.Builds_Title,
@@ -570,23 +591,30 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     {
         if (ActiveGame is not { } game) return;
 
-        string? baseHash = _vault.GetEditBase(game.AppId);
-        if (baseHash is null) { _vault.SyncDefaultFromLive(game.AppId); return; }
+        using var gate = TryBeginAppWrite(game.AppId);
+        if (gate is null) return;
+        SaveInPlace(game.AppId);
+    }
+
+    private void SaveInPlace(long appId)
+    {
+        string? baseHash = _vault.GetEditBase(appId);
+        if (baseHash is null) { _vault.SyncDefaultFromLive(appId); return; }
 
         LuaVariant? updated;
         _suppressDepotReload = true;
         try
         {
-            updated = _vault.UpdateVariant(game.AppId, baseHash, _vault.ReadLiveText(game.AppId));
+            updated = _vault.UpdateVariant(appId, baseHash, _vault.ReadLiveText(appId));
             if (updated is not null)
             {
-                RefreshVariants();
+                RefreshVariants(appLocked: true);
                 SelectedVariant = Variants.FirstOrDefault(v => v.Hash == updated.Hash) ?? SelectedVariant;
             }
         }
         finally { _suppressDepotReload = false; }
 
-        if (updated is null) { SaveAsPreset(); return; } // base vanished. Don't lose the edit
+        if (updated is null) { SaveAsPreset(appId); return; } // base vanished. Don't lose the edit
 
         _ = LoadDepotsAsync(quiet: true);
         _toast.Show(Resources.Strings.Builds_Title,
@@ -609,10 +637,17 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     {
         if (ActiveGame is not { } game) return;
 
-        string text = IsEditing ? EditorText : _vault.ReadLiveText(game.AppId);
+        using var gate = TryBeginAppWrite(game.AppId);
+        if (gate is null) return;
+        SaveAsPreset(game.AppId);
+    }
+
+    private void SaveAsPreset(long appId)
+    {
+        string text = IsEditing ? EditorText : _vault.ReadLiveText(appId);
         if (string.IsNullOrWhiteSpace(text)) return;
 
-        var saved = _vault.SaveText(game.AppId, text, null);
+        var saved = _vault.SaveText(appId, text, null);
         if (saved is null)
         {
             _toast.Show(Resources.Strings.Builds_Title, Resources.Strings.Builds_Save_Failed, error: true);
@@ -620,7 +655,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
         }
 
         IsEditing = false;
-        RefreshVariants();
+        RefreshVariants(appLocked: true);
         SelectedVariant = Variants.FirstOrDefault(v => v.Hash == saved.Hash) ?? SelectedVariant;
         _toast.Show(Resources.Strings.Builds_Title, Resources.Strings.Builds_Preset_Saved);
     }
@@ -960,6 +995,8 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     {
         if (ActiveGame is not { } game) return;
 
+        using var gate = TryBeginAppWrite(game.AppId);
+        if (gate is null) return;
         bool editingLive = SelectionDescribesLive;
         var target = SelectedVariant?.Variant;
 
@@ -987,7 +1024,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
                 ok = updated is not null;
                 newHash = updated?.Hash; // content-addressed: editing renames the stored file
             }
-            if (ok) RefreshVariants();
+            if (ok) RefreshVariants(appLocked: true);
         }
         finally { _suppressDepotReload = false; }
 

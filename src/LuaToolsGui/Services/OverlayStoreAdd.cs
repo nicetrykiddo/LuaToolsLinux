@@ -242,12 +242,12 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
             Volatile.Write(ref entry.Current, new View(appId, "registering",
                 "Waiting for SLSsteam to load the game registration…", sources,
                 SteamInstallAttempt: true));
-            bool reloaded = await SlsConfigReloadProbe.RequestReloadAsync(
-                () => SlsSteamPipe.Send("reloadlua"), reloadAt, registration.ConfigChanged, ct);
+            bool reloaded = await SlsConfigReloadProbe.ConfirmConfigAsync(
+                reloadAt, registration.ConfigChanged, ct);
             if (!reloaded)
             {
                 Volatile.Write(ref entry.Current, new View(appId, "failed",
-                    "SLSsteam did not acknowledge the registration reload. The install command was not sent. Check the SLSsteam log and restart Steam.",
+                    "Lua metadata was saved. Restart Steam through SLSsteam to load it, then retry the install.",
                     sources, SteamInstallAttempt: true));
                 return;
             }
@@ -265,7 +265,8 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                 }, before, ct, onRetry: () => Volatile.Write(ref entry.Current,
                     new View(appId, "registering",
                         "Steam did not acknowledge the first install request. Retrying once…",
-                        sources, SteamInstallAttempt: true)));
+                        sources, SteamInstallAttempt: true)),
+                isSteamRunning: SteamService.IsSteamRunning);
             string phase = installState is SteamInstallRequestProbe.Outcome.DownloadStarted or
                 SteamInstallRequestProbe.Outcome.AlreadyInstalled ? "completed" : "failed";
             string message = installState switch
@@ -274,6 +275,8 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                     "Steam download started. Track it in Steam Downloads.",
                 SteamInstallRequestProbe.Outcome.AlreadyInstalled =>
                     "Steam reports this game is already installed.",
+                SteamInstallRequestProbe.Outcome.SteamExited =>
+                    "Steam closed before installation started. Reopen Steam and retry.",
                 _ => "Steam has not reported download progress yet. Check Steam Downloads before retrying."
             };
             Volatile.Write(ref entry.Current, new View(appId, phase, message, sources,

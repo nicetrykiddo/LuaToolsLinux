@@ -259,29 +259,20 @@ public sealed class SlsConfigurationTests
 
 
     [Fact]
-    public async Task MissingReloadAcknowledgmentRetriesOnlyReloadCommand()
+    public async Task RegistrationRequiresEvidenceOfConfigWatcherReload()
     {
-        var root = Directory.CreateTempSubdirectory("luatools-reload-retry-");
+        var root = Directory.CreateTempSubdirectory("luatools-config-ack-");
         string log = Path.Combine(root.FullName, "SLSsteam.log");
         try
         {
             File.WriteAllText(log, "started\n");
             long offset = new FileInfo(log).Length;
-            int sent = 0;
-            var ok = await SlsConfigReloadProbe.RequestReloadAsync(() =>
-            {
-                sent++;
-                if (sent == 2) File.AppendAllText(log, "Config reloaded!\n");
-            }, offset, configurationChanged: true, CancellationToken.None, log,
-                TimeSpan.FromMilliseconds(15));
-            Assert.True(ok);
-            Assert.Equal(2, sent);
-
-            int failedSends = 0;
-            Assert.False(await SlsConfigReloadProbe.RequestReloadAsync(() => failedSends++,
-                new FileInfo(log).Length, configurationChanged: true, CancellationToken.None, log,
-                TimeSpan.FromMilliseconds(15)));
-            Assert.Equal(2, failedSends);
+            Assert.True(await SlsConfigReloadProbe.ConfirmConfigAsync(null, false, CancellationToken.None, log));
+            Assert.False(await SlsConfigReloadProbe.ConfirmConfigAsync(null, true, CancellationToken.None, log));
+            Assert.False(await SlsConfigReloadProbe.ConfirmConfigAsync(offset, true, CancellationToken.None, log,
+                TimeSpan.Zero));
+            File.AppendAllText(log, "Config reloaded!\n");
+            Assert.True(await SlsConfigReloadProbe.ConfirmConfigAsync(offset, true, CancellationToken.None, log));
         }
         finally { root.Delete(recursive: true); }
     }

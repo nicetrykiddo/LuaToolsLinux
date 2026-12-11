@@ -122,7 +122,8 @@ internal static class SlsGameRegistration
             catch (AbandonedMutexException) { acquired = true; }
             if (!acquired) throw new IOException("SLSsteam config is busy.");
             string current = File.ReadAllText(configPath);
-            string next = RemoveRegistration(current, appId);
+            string next = SlsManifestPinSync.PreparePins(RemoveRegistration(current, appId), appId,
+                new Dictionary<long, ulong>());
             if (next != current) WriteAtomic(configPath, next);
         }
         finally { if (acquired) gate.ReleaseMutex(); }

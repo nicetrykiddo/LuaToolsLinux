@@ -44,10 +44,13 @@ internal static class SlsManifestPinSync
     internal static void UpdateConfig(string config, long appId, IReadOnlyDictionary<long, ulong> pins) =>
         WithConfigLock(() => UpdateConfigCore(config, appId, pins));
 
-    private static void UpdateConfigCore(string config, long appId, IReadOnlyDictionary<long, ulong> pins)
+    private static void UpdateConfigCore(string config, long appId, IReadOnlyDictionary<long, ulong> pins) =>
+        WriteConfig(config, PreparePins(File.ReadAllText(config), appId, pins));
+
+    internal static string PreparePins(string original, long appId, IReadOnlyDictionary<long, ulong> pins)
     {
         if (appId <= 0 || appId > uint.MaxValue) throw new ArgumentOutOfRangeException(nameof(appId));
-        string original = SlsYamlValidation.NormalizeKnownListIndentation(File.ReadAllText(config));
+        original = SlsYamlValidation.NormalizeKnownListIndentation(original);
         SlsYamlValidation.Validate(original);
         var lines = original.Replace("\r\n", "\n").Split('\n').ToList();
         if (lines.Count > 0 && lines[^1] == "") lines.RemoveAt(lines.Count - 1);
@@ -59,7 +62,7 @@ internal static class SlsManifestPinSync
         int header = matching.Length == 1 ? matching[0] : -1;
         if (header < 0)
         {
-            if (pins.Count == 0) return;
+            if (pins.Count == 0) return original;
             lines.Add("ManifestPins:");
             header = lines.Count - 1;
         }
@@ -82,7 +85,7 @@ internal static class SlsManifestPinSync
             added.AddRange(pins.OrderBy(pin => pin.Key).Select(pin => $"      {pin.Key}: \"{pin.Value}\""));
             lines.InsertRange(end, added);
         }
-        WriteConfig(config, lines);
+        return string.Join(Environment.NewLine, lines) + Environment.NewLine;
     }
 
     internal static void SetAutoUpdate(bool enabled) => WithConfigLock(() => SetAutoUpdateCore(enabled));
@@ -99,7 +102,7 @@ internal static class SlsManifestPinSync
         string value = "AutoUpdateApps: " + (enabled ? "yes" : "no");
         if (index >= 0) lines[index] = value;
         else lines.Add(value);
-        WriteConfig(config, lines);
+        WriteConfig(config, string.Join(Environment.NewLine, lines) + Environment.NewLine);
     }
 
     private static void WithConfigLock(Action write)
@@ -116,9 +119,8 @@ internal static class SlsManifestPinSync
         finally { if (acquired) gate.ReleaseMutex(); }
     }
 
-    private static void WriteConfig(string config, IReadOnlyCollection<string> lines)
+    private static void WriteConfig(string config, string target)
     {
-        string target = string.Join(Environment.NewLine, lines) + Environment.NewLine;
         SlsYamlValidation.Validate(target);
         if (File.ReadAllText(config) == target) return;
         string temp = config + "." + Guid.NewGuid().ToString("N") + ".tmp";

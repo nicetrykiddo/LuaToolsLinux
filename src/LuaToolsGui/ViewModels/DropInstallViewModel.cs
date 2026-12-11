@@ -66,7 +66,7 @@ public partial class DropInstallViewModel : ObservableObject
 
     // A queue of remaining dropped files to process after the current confirm resolves.
     private Queue<string>? _queue;
-    private (string luaPath, long appId)? _pendingLua;
+    private OverlayLuaReplacement.Pending? _pendingLua;
     private InstallTally _tally;
 
     /// <summary>
@@ -117,35 +117,65 @@ public partial class DropInstallViewModel : ObservableObject
             {
                 Apply(_installer.InstallManifestFile(path));
             }
-            else if (ext.Equals(".lua", StringComparison.OrdinalIgnoreCase))
+            else
             {
-                long? appId = LuaInstaller.AppIdFromFileName(path);
-                if (appId is null) { _tally.Skipped.Add(Path.GetFileName(path)); continue; }
-                if (await ConfirmIfOverwriteAsync(path, appId.Value, isZip: false)) return; // paused
-                Apply(_installer.InstallLuaFile(path, appId.Value));
-            }
-            else // .zip
-            {
-                long? appId = LuaInstaller.AppIdForZip(path);
-                if (appId is null) { _tally.Skipped.Add(Path.GetFileName(path)); continue; }
-                if (await ConfirmIfOverwriteAsync(path, appId.Value, isZip: true)) return; // paused
-                Apply(_installer.InstallZip(path, appId.Value));
+                bool bundle = ext.Equals(".zip", StringComparison.OrdinalIgnoreCase);
+                long? appId = bundle ? LuaInstaller.AppIdForZip(path) : LuaInstaller.AppIdFromFileName(path);
+                if (appId is not (> 0 and <= uint.MaxValue))
+                {
+                    _tally.Skipped.Add(Path.GetFileName(path));
+                    continue;
+                }
+                using var gate = SharedDownloadLock.TryAcquireApp(appId.Value);
+                if (gate is null)
+                {
+                    _tally.Errors.Add("A LuaTools operation is active for this game. Try again when it finishes.");
+                    continue;
+                }
+                if (_installer.ReadInstalledLua(appId.Value) is { } existing)
+                {
+                    var prepared = PrepareReplacement(path, existing, appId.Value, out bool manifestsOnly);
+                    if (!manifestsOnly)
+                    {
+                        if (prepared is null) _tally.Errors.Add("The Lua files could not be compared. Check the files and try again.");
+                        else
+                        {
+                            gate.Dispose();
+                            if (await ShowReplacementAsync(prepared)) return;
+                        }
+                        continue;
+                    }
+                }
+                Apply(bundle
+                    ? _installer.InstallZip(path, appId.Value, allowLuaOverwrite: false)
+                    : _installer.InstallLua(path, appId.Value, allowOverwrite: false));
             }
         }
 
         FinishBatch();
     }
 
-    /// <summary>If a lua for this appid already exists, build the diff and open the confirm. Returns true if paused.</summary>
-    private async Task<bool> ConfirmIfOverwriteAsync(string path, long appId, bool isZip)
+    private OverlayLuaReplacement.Pending? PrepareReplacement(string path, string existing,
+        long appId, out bool manifestsOnly)
     {
-        string? existing = _installer.ReadInstalledLua(appId);
-        if (existing is null) return false; // fresh install, no confirm
+        try { return OverlayLuaReplacement.Prepare(path, existing, appId, _installer.AutoUpdate, out manifestsOnly); }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            manifestsOnly = false;
+            return null;
+        }
+    }
 
-        var oldLua = LuaFileParser.Parse(existing, appId);
-        var newLua = isZip ? ExtractLuaFromZip(path, appId) : LuaFileParser.Parse(path, appId);
-        if (newLua is null) return false; // can't diff. Just install (caller proceeds)
-
+    private async Task<bool> ShowReplacementAsync(OverlayLuaReplacement.Pending pending)
+    {
+        long appId = pending.Preview.AppId;
+        var oldLua = LuaFileParser.Parse(pending.Installed, appId);
+        var newLua = pending.IsBundle ? ExtractLuaFromZip(pending.Source, appId) : LuaFileParser.Parse(pending.Source, appId);
+        if (newLua is null)
+        {
+            _tally.Errors.Add("The replacement could not be read. Select the file again.");
+            return false;
+        }
         var diff = LuaFileParser.Diff(oldLua, newLua);
         await _appList.EnsureLoadedAsync();
 
@@ -157,7 +187,7 @@ public partial class DropInstallViewModel : ObservableObject
         Removed = diff.Removed.Select(ToDiffRow).ToList();
         ConfirmTitle = string.Format(Resources.Strings.Drop_Confirm_Replace, NameFor(appId));
         ConfirmNoChanges = diff.HasChanges ? null : Resources.Strings.Drop_Confirm_NoChanges;
-        _pendingLua = (path, appId);
+        _pendingLua = pending;
         IsConfirming = true;
 
         // Lazily fill any DLC rows still showing a bare id from appdetails, then rebuild.
@@ -168,7 +198,7 @@ public partial class DropInstallViewModel : ObservableObject
         {
             await Parallel.ForEachAsync(unnamed, new ParallelOptions { MaxDegreeOfParallelism = 4 },
                 async (id, _) => await _appInfo.ResolveAsync(id));
-            if (IsConfirming && _pendingLua is { } p && p.appId == appId)
+            if (IsConfirming && _pendingLua is { } p && p.Preview.AppId == appId)
             {
                 Added = diff.Added.Select(ToDiffRow).ToList();
                 Removed = diff.Removed.Select(ToDiffRow).ToList();
@@ -195,12 +225,12 @@ public partial class DropInstallViewModel : ObservableObject
     private async Task ConfirmOverwrite()
     {
         IsConfirming = false;
-        if (_pendingLua is { } p)
+        if (_pendingLua is { } pending)
         {
-            string ext = Path.GetExtension(p.luaPath);
-            Apply(ext.Equals(".zip", StringComparison.OrdinalIgnoreCase)
-                ? _installer.InstallZip(p.luaPath, p.appId)
-                : _installer.InstallLuaFile(p.luaPath, p.appId));
+            using var gate = SharedDownloadLock.TryAcquireApp(pending.Preview.AppId);
+            Apply(gate is null
+                ? InstallResult.Fail("A LuaTools operation is active for this game. Try again when it finishes.")
+                : OverlayLuaReplacement.Install(pending, _installer, Path.Combine(AppPaths.DataDir, "lua-backups")));
         }
         _pendingLua = null;
         await ProcessQueueAsync(); // continue any remaining dropped files
@@ -210,7 +240,7 @@ public partial class DropInstallViewModel : ObservableObject
     private async Task CancelOverwrite()
     {
         IsConfirming = false;
-        if (_pendingLua is { } p) _tally.Skipped.Add(Path.GetFileName(p.luaPath));
+        if (_pendingLua is { } p) _tally.Skipped.Add(Path.GetFileName(p.Source));
         _pendingLua = null;
         await ProcessQueueAsync();
     }
