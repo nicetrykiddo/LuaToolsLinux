@@ -110,7 +110,6 @@ public partial class FixItemVm(DenuvoFix f) : ObservableObject
 /// </summary>
 public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
 {
-    private readonly LuaToolsApiClient api;
     private readonly AuthService auth;
     private readonly CoverCache covers;
     private readonly ToastService toast;
@@ -125,7 +124,8 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         SettingsService settings, DownloadQueue queue, ManifestJobFactory jobs,
         SteamLibraryService library, SteamService steam)
     {
-        this.api = api;
+        FetchListingsAsync = () => api.GetDenuvoListingsAsync();
+        FetchFixesAsync = appId => api.GetDenuvoFixesAsync(appId);
         this.auth = auth;
         this.covers = covers;
         this.toast = toast;
@@ -134,14 +134,19 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         this.jobs = jobs;
         this.library = library;
         this.steam = steam;
+        queue.StateChanged += RefreshFixDownloads;
         InitPageSize(settings.FixesPageSize);
     }
 
     /// <summary>Set by App so a guest hitting a download is sent through the Discord sign-in flow.</summary>
     public Func<Task>? RequestSignIn { get; set; }
 
+    internal Func<Task<DenuvoListingsResponse?>> FetchListingsAsync { get; init; }
+    internal Func<string, Task<DenuvoFixesResponse?>> FetchFixesAsync { get; init; }
+
     // The master list; the displayed page slice lives in the base's Items collection.
     private List<FixGameCardVm> _allGames = [];
+    private Task<bool>? _listingLoad;
 
     public ObservableCollection<TagPillVm> Tags { get; } = [];
 
@@ -234,36 +239,48 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
 
     /// <param name="force">True to re-fetch even if already loaded (the Refresh button); otherwise the
     /// listing loads once per session.</param>
-    public async Task LoadAsync(bool force = false)
+    public Task LoadAsync(bool force = false) => LoadListingsAsync(force);
+
+    private Task<bool> LoadListingsAsync(bool force = false)
     {
-        if (!force && _allGames.Count > 0) return; // load once per session
+        if (_listingLoad is { IsCompleted: false }) return _listingLoad;
+        if (!force && _allGames.Count > 0) return Task.FromResult(true);
+        return _listingLoad = FetchListingsCoreAsync();
+    }
+
+    private async Task<bool> FetchListingsCoreAsync()
+    {
         IsLoading = true;
         try
         {
-            var data = await api.GetDenuvoListingsAsync();
+            var data = await FetchListingsAsync();
             if (data is null)
             {
                 EmptyMessage = Resources.Strings.Fixes_Err_Load;
-                return;
+                return false;
             }
-
-            _allGames = data.Games.Select(g => new FixGameCardVm(g)).ToList();
-            Tags.Clear();
-            foreach (var t in data.Tags) Tags.Add(new TagPillVm(t));
 
             // "My games" filter source: the same stplug-in scan the Manage page uses, so the toggle
             // shows only games the user actually added. Scanned once per listing load.
             _installedAppIds = steam.StPlugInDir is { } dir
                 ? await Task.Run(() => LuaInstaller.EnumerateInstalled(dir).Select(i => i.AppId).ToHashSet())
                 : [];
-            OnPropertyChanged(nameof(MyGamesHint));
 
+            _allGames = data.Games.Select(g => new FixGameCardVm(g)).ToList();
+            Tags.Clear();
+            foreach (var tag in data.Tags)
+                Tags.Add(new TagPillVm(tag) { IsSelected = tag.Id == SelectedTagId });
+            OnPropertyChanged(nameof(MyGamesHint));
+            OnPropertyChanged(nameof(CanFilter));
+
+            EmptyMessage = Resources.Strings.Fixes_Empty_None;
             ApplyFilter();
-            if (_allGames.Count == 0) EmptyMessage = Resources.Strings.Fixes_Empty_None;
+            return true;
         }
         catch
         {
             EmptyMessage = Resources.Strings.Fixes_Err_Load;
+            return false;
         }
         finally
         {
@@ -278,9 +295,11 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         if (SearchText.Length > 0) SearchText = ""; // reset filter → full list visible
         if (SelectedTagId is not null) SelectTag(SelectedTagId); // clear active tag (toggles off)
         if (MyGamesOnly) MyGamesOnly = false; // ditto for the "my games" filter
-        await LoadAsync(force: true);
-        toast.Show(Resources.Strings.Fixes_Toast_Refreshed_Title,
-            string.Format(Resources.Strings.Fixes_Toast_Refreshed_Body, _allGames.Count));
+        if (await LoadListingsAsync(force: true))
+            toast.Show(Resources.Strings.Fixes_Toast_Refreshed_Title,
+                string.Format(Resources.Strings.Fixes_Toast_Refreshed_Body, _allGames.Count));
+        else if (HasItems)
+            toast.Show(Resources.Strings.Fixes_Title, EmptyMessage, error: true);
     });
 
     [RelayCommand]
@@ -300,6 +319,8 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         if (MyGamesOnly) shown = shown.Where(g => long.TryParse(g.AppId, out long id) && _installedAppIds.Contains(id));
         if (q.Length > 0) shown = shown.Where(g => g.Matches(q));
 
+        if (_allGames.Count > 0) EmptyMessage = Resources.Strings.Manage_Empty_NoMatch;
+
         // Hand the filtered list to the base: it slices the visible page and (via OnPageSliced) warms
         // that page's covers.
         SetFiltered(shown);
@@ -314,14 +335,21 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
     /// </summary>
     public async Task OpenForAppIdAsync(long appId)
     {
-        if (_allGames.Count == 0)
-            await LoadAsync();
+        int request = ++_fixRequest;
+        if (_allGames.Count == 0 && !await LoadListingsAsync()) return;
+        if (request != _fixRequest) return;
 
         var game = _allGames.FirstOrDefault(g => g.AppId == appId.ToString());
-        if (game is null) return;
+        if (game is null)
+        {
+            CloseDetail();
+            toast.Show(Resources.Strings.Fixes_Title, Resources.Strings.Fixes_Empty_None);
+            return;
+        }
 
         SearchText = "";
-        SelectedTagId = null;
+        if (SelectedTagId is { } tag) SelectTag(tag);
+        if (MyGamesOnly) MyGamesOnly = false;
         ApplyFilter();
 
         await OpenGame(game);
@@ -357,6 +385,7 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
     private async Task OpenGame(FixGameCardVm game)
     {
         int request = ++_fixRequest;
+        CancelRevertConfirm();
         SelectedGame = game;
         FixDetailsMessage = null;
         _ = game.EnsureCoverAsync(covers); // ensure the flyout header image is cached too
@@ -364,10 +393,11 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         _allFixes = [];
         FixTags.Clear();
         SelectedFixTagId = null;
+        OnPropertyChanged(nameof(HasFixTags));
         IsLoadingFixes = true;
         try
         {
-            var data = await api.GetDenuvoFixesAsync(game.AppId);
+            var data = await FetchFixesAsync(game.AppId);
             if (request != _fixRequest) return;
             if (data is not null)
             {
@@ -397,6 +427,7 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
                     foreach (var t in distinct) FixTags.Add(new TagPillVm(t));
 
                 OnPropertyChanged(nameof(HasFixTags));
+                RefreshFixDownloads();
                 ApplyFixFilter();
                 if (fixes.Count == 0) FixDetailsMessage = Resources.Strings.Fixes_Empty_None;
             }
@@ -432,11 +463,30 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
     private void CloseDetail()
     {
         _fixRequest++;
+        CancelRevertConfirm();
         SelectedGame = null;
         IsLoadingFixes = false;
     }
 
     // ── Downloads ────────────────────────────────────────────────────
+
+    private void RefreshFixDownloads()
+    {
+        if (_allFixes.Count == 0 || !long.TryParse(SelectedGame?.AppId, out long appId)) return;
+        RestoreFixDownloads(_allFixes, queue.Items.Where(item => item.AppId == appId));
+    }
+
+    internal static void RestoreFixDownloads(IReadOnlyList<FixItemVm> fixes, IEnumerable<DownloadItem> items)
+    {
+        var active = items.Where(item => item.IsActive)
+            .ToDictionary(item => item.Job.DedupeKey, StringComparer.OrdinalIgnoreCase);
+        foreach (var fix in fixes)
+        {
+            if (fix.FixItem?.Status == DownloadStatus.Completed) fix.IsApplied = true;
+            fix.ManifestItem = active.GetValueOrDefault(ManifestJobFactory.DenuvoJobKey(fix.Id, "manifest"));
+            fix.FixItem = active.GetValueOrDefault(ManifestJobFactory.DenuvoJobKey(fix.Id, "fix"));
+        }
+    }
 
     [RelayCommand]
     private Task DownloadManifest(FixItemVm fix) => RunDownload(fix, "manifest");
@@ -448,7 +498,7 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
     [RelayCommand]
     private void RevertFix(FixItemVm fix)
     {
-        if (SelectedGame is not { } game) return;
+        if (SelectedGame is not { } game || !_allFixes.Contains(fix) || !fix.IsApplied) return;
         _pendingRevert = (fix, game);
         ConfirmRevertTitle = string.Format(Resources.Strings.Fixes_Revert_Confirm_Title, game.Name);
         ConfirmRevertBody = string.Format(Resources.Strings.Fixes_Revert_Confirm_Body, game.Name);
@@ -469,6 +519,7 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         var pending = _pendingRevert;
         _pendingRevert = null;
         if (pending is not (var fix, var game)) return;
+        if (!ReferenceEquals(SelectedGame, game) || !_allFixes.Contains(fix)) return;
         if (!long.TryParse(game.AppId, out long appId)) return;
 
         var result = await Task.Run(() => jobs.RevertDenuvoFix(appId, fix.Id, game.Name));
@@ -489,9 +540,10 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
     /// </summary>
     private async Task RunDownload(FixItemVm fix, string slot)
     {
-        if (await PromptSignInIfGuestAsync(Resources.Strings.Fixes_SignIn)) return;
-        if (SelectedGame is not { } game) return;
+        if (SelectedGame is not { } game || !_allFixes.Contains(fix)) return;
         if (!long.TryParse(game.AppId, out long appId)) return;
+        if (slot == "manifest" ? !fix.CanDownloadManifest : !fix.CanDownloadFix) return;
+        if (await PromptSignInIfGuestAsync(Resources.Strings.Fixes_SignIn)) return;
 
         // The Fix button is disabled for uninstalled games, but the flyout's snapshot can be stale by
         // now (and nothing stops a programmatic caller). Cheap local check, so do it before queueing
@@ -524,9 +576,8 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
                 if (slot == "fix" && result?.Ok == true) fix.IsApplied = true;
             });
 
-        var item = queue.Enqueue(job);
-        if (slot == "manifest") fix.ManifestItem = item;
-        else fix.FixItem = item;
+        queue.Enqueue(job);
+        RefreshFixDownloads();
     }
 
     private async Task<bool> PromptSignInIfGuestAsync(string message)

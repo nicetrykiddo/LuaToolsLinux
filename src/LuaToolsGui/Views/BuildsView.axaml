@@ -495,9 +495,13 @@
                                     ToolTip.Tip="{x:Static res:Strings.Builds_Delete_ActiveTip}" />
                             </UniformGrid>
 
-                            <Expander Header="Recent Steam builds" Margin="0,12,0,0" IsExpanded="False">
+                            <Expander Header="Public build history" Margin="0,12,0,0" IsExpanded="False">
                                 <StackPanel Spacing="7" Margin="4,8,4,4">
+                                    <TextBlock Text="Browse public patch notes for reference. To download an older build, select its saved Lua version above."
+                                               TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                     <TextBlock Text="{Binding HistoryMessage}"
+                                               IsVisible="{Binding HistoryMessage, Converter={StaticResource NullToCollapsed}}"
+                                               AutomationProperties.LiveSetting="Polite"
                                                TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                     <ctrls:SmoothScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto">
                                         <ItemsControl ItemsSource="{Binding HistoricalBuilds}">
@@ -518,12 +522,15 @@
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                     </ctrls:SmoothScrollViewer>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Button Content="Refresh" Command="{Binding LoadBuildHistoryCommand}"
+                                    <WrapPanel>
+                                        <Button Content="Load recent records" Command="{Binding LoadBuildHistoryCommand}" Margin="0,0,8,6"
                                                 IsEnabled="{Binding HistoryLoading, Converter={StaticResource InverseBoolToVis}}" />
-                                        <Button Content="Full build history"
+                                        <Button Content="Full history on SteamDB" Margin="0,0,8,6"
                                                 Command="{Binding OpenFullBuildHistoryCommand}" />
-                                    </StackPanel>
+                                        <ctrls:ProgressRing Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,0,6"
+                                                            IsActive="{Binding HistoryLoading}"
+                                                            IsVisible="{Binding HistoryLoading}" />
+                                    </WrapPanel>
                                 </StackPanel>
                             </Expander>
                         </StackPanel>
@@ -803,7 +810,13 @@
                                                         <TextBlock
                                                             FontSize="12"
                                                             Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                                                            Text="{Binding Meta}" />
+                                                            Text="{Binding Meta}" TextWrapping="Wrap" />
+                                                        <TextBlock
+                                                            FontSize="12"
+                                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                            Text="{Binding ManifestLabel}"
+                                                            TextWrapping="Wrap"
+                                                            IsVisible="{Binding ManifestLabel, Converter={StaticResource NullToCollapsed}}" />
                                                         <TextBlock
                                                             Margin="0,2,0,0"
                                                             FontSize="12"
@@ -828,14 +841,14 @@
                         </ctrls:SmoothScrollViewer>
 
                         <StackPanel Grid.Row="2" Margin="0,10,0,0">
-                            <StackPanel Orientation="Horizontal">
+                            <Grid ColumnDefinitions="Auto,*,Auto">
                                 <TextBlock
                                     VerticalAlignment="Center"
                                     FontSize="12"
                                     Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                     Text="{x:Static res:Strings.Builds_Select_SaveTo}" />
                                 <TextBlock
-                                    MaxWidth="420"
+                                    Grid.Column="1"
                                     Margin="6,0,0,0"
                                     VerticalAlignment="Center"
                                     FontSize="12"
@@ -844,12 +857,13 @@
                                     TextTrimming="CharacterEllipsis"
                                     ToolTip.Tip="{Binding DepotOutDir}" />
                                 <Button
+                                    Grid.Column="2"
                                     Margin="8,0,0,0"
                                     Padding="8,2"
                                     Command="{Binding ChangeDepotFolderCommand}"
                                     Content="{x:Static res:Strings.Settings_Change}"
                                     FontSize="12" />
-                            </StackPanel>
+                            </Grid>
 
                             
                             <TextBlock

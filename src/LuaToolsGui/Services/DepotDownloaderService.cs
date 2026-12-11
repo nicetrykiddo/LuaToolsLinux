@@ -271,12 +271,12 @@ public partial class DepotDownloaderService(
     // ── Input sourcing ───────────────────────────────────────────────
 
     /// <summary>
-    /// Depot-id to decryption key for an app: from its installed lua first (that's where LuaTools puts
-    /// them), falling back to Steam's own config.vdf for depots the lua doesn't carry.
+    /// Depot keys from the selected version, then the active Lua and Steam's config.vdf.
     /// </summary>
-    public IReadOnlyDictionary<long, string> ResolveKeys(long appId)
+    public IReadOnlyDictionary<long, string> ResolveKeys(long appId, LuaContents? selected = null)
     {
         var keys = new Dictionary<long, string>();
+        if (selected?.BaseAppId == appId) AddLuaKeys(keys, selected);
 
         try
         {
@@ -284,12 +284,7 @@ public partial class DepotDownloaderService(
             {
                 string lua = Path.Combine(dir, $"{appId}.lua");
                 if (File.Exists(lua) && LuaFileParser.Parse(lua, appId) is { } parsed)
-                {
-                    // DisabledEntries too: a depot switched off on the Depots page still has a valid key,
-                    // and the user explicitly picked it for download.
-                    foreach (var e in parsed.Entries.Concat(parsed.DisabledEntries))
-                        if (e.Key is { Length: > 0 }) keys[e.Id] = e.Key;
-                }
+                    AddLuaKeys(keys, parsed);
             }
         }
         catch (Exception ex) { log.LogDebug(ex, "Reading depot keys from lua failed for {AppId}", appId); }
@@ -309,6 +304,13 @@ public partial class DepotDownloaderService(
         catch (Exception ex) { log.LogDebug(ex, "Reading depot keys from config.vdf failed"); }
 
         return keys;
+    }
+
+    private static void AddLuaKeys(Dictionary<long, string> keys, LuaContents lua)
+    {
+        foreach (var entry in lua.Entries.Concat(lua.DisabledEntries))
+            if (entry.Key is { Length: > 0 } key)
+                keys.TryAdd(entry.Id, key);
     }
 
     /// <summary>

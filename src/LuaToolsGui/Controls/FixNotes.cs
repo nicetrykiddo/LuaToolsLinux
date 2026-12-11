@@ -106,6 +106,15 @@ public sealed class FixNotes : ContentControl
                 case AutolinkInline autoLink:
                     yield return new MediaRun(autoLink.Url);
                     break;
+                case LinkInline { IsImage: false } link:
+                    var label = RenderInlines(link, weight, style).ToList();
+                    foreach (var child in label)
+                        yield return child;
+                    if (Uri.TryCreate(link.Url, UriKind.Absolute, out var target) &&
+                        target.Scheme is "https" or "http" &&
+                        string.Concat(label.OfType<MediaRun>().Select(run => run.Text)) != link.Url)
+                        yield return new MediaRun($" ({link.Url})");
+                    break;
                 case EmphasisInline emphasis:
                     foreach (var child in RenderInlines(emphasis,
                                  emphasis.DelimiterCount > 1 ? FontWeight.SemiBold : weight,

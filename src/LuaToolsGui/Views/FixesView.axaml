@@ -71,10 +71,13 @@
                         <Button
                             Margin="0,0,6,6"
                             Classes="pill"
+                            MaxWidth="220"
+                            AutomationProperties.Name="{Binding Name}"
+                            ToolTip.Tip="{Binding Name}"
                             Command="{Binding DataContext.SelectTagCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                             CommandParameter="{Binding Id}"
                             Classes.selected="{Binding IsSelected}">
-                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                         </Button>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
@@ -269,10 +272,13 @@
                                 <Button
                                     Margin="0,0,6,6"
                                     Classes="pill"
+                                    MaxWidth="220"
+                                    AutomationProperties.Name="{Binding Name}"
+                                    ToolTip.Tip="{Binding Name}"
                                     Command="{Binding DataContext.SelectFixTagCommand, ElementName=Root}"
                                     CommandParameter="{Binding Id}"
                                     Classes.selected="{Binding IsSelected}">
-                                    <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                                 </Button>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -298,8 +304,8 @@
                                             </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <Border Margin="0,0,5,5" Padding="0,1,8,1">
-                                                        <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Name}" TextWrapping="Wrap" />
+                                                    <Border Margin="0,0,5,5" Padding="0,1,8,1" MaxWidth="220" ToolTip.Tip="{Binding Name}">
+                                                        <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                                                     </Border>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>

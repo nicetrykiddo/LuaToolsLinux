@@ -7,16 +7,27 @@
   const games = __LUATOOLS_GAMES_JSON__;
   const storeAdds = __LUATOOLS_STORE_ADDS_JSON__;
   const selectedAppId = __LUATOOLS_SELECTED_APP_ID__;
-  const state = globalThis.luatoolsLibraryState ??=
-    {appId:0,busy:null,busyAt:0,lastState:null};
+  const state = globalThis.luatoolsLibraryState ??= {appId:0,busy:null,busyAt:0};
   const parseId = text => {
     const match = String(text ?? '').match(/(?:^|\/)(?:app|game|details)\/(\d{1,10})(?:\/|$)/);
     if (!match) return null;
     const parsed = Number(match[1]);
     return parsed > 0 && parsed <= 0xffffffff ? parsed : null;
   };
-  const removeStalePanel = () =>
+  const resetSelection = appId => {
+    state.appId = appId;
+    state.busy = null;
+    state.installRequest = null;
+    state.installTimeout = null;
+    state.lastRender = null;
+    state.requests = [];
+    globalThis.luatoolsLibraryStatus = null;
+    globalThis.luatoolsLibraryStatusAction = null;
+  };
+  const removeStalePanel = () => {
+    if (state.appId) resetSelection(0);
     document.getElementById('luatools-library-controls')?.remove();
+  };
   // Library UI URLs sometimes remain on /home while React changes the selected app.
   // Require a visible details panel, never guess from unrelated Library list items.
   let hero = null;
@@ -29,7 +40,7 @@
     document.querySelector('[class*="appdetails_Container"]') ||
     document.querySelector('[class*="appdetails_AppDetails"]') ||
     document.querySelector('[class*="appdetails_OuterContainer"]');
-  if (!details) { removeStalePanel(); return null; }
+  if (!details?.getClientRects().length) { removeStalePanel(); return null; }
   // A nested [data-appid] may be a DLC, recommendation or another tile, not the
   // selected game. Require an App ID attached to the details container or its URL.
   const routeId = shell ? null : parseId(location.pathname + location.hash);
@@ -75,29 +86,19 @@
     root.attachShadow({mode:'open'});
   }
   if (anchor.nextSibling !== root) parent.insertBefore(root,anchor.nextSibling);
-  const sig = JSON.stringify([game.LuaImported,game.SteamInstallState]);
-  if (state.appId !== appId) {
-    state.busy = null;
-    state.installRequest = null;
-    state.installTimeout = null;
-    state.appId = appId;
-    state.lastRender = null;
-    globalThis.luatoolsLibraryStatus = null;
-    globalThis.luatoolsLibraryStatusAction = null;
-  } else if (state.lastState && state.lastState !== sig) {
-    state.busy = null;
-  }
-  state.lastState = sig;
+  if (state.appId !== appId) resetSelection(appId);
+  const requests = state.requests ??= [];
   if (Date.now() - state.busyAt > 7000)
     state.busy = null;
   globalThis.luatoolsNavigationFinished = (action, completedAppId) => {
     if (state.appId === completedAppId && state.busy === action) state.busy = null;
   };
-  const next = globalThis.luatoolsStoreActions?.shift() ?? null;
+  const next = requests.shift() ?? null;
   const shadow = root.shadowRoot;
   const serviceStatus = globalThis.luatoolsLibraryStatus;
+  const statusAction = globalThis.luatoolsLibraryStatusAction;
   if (state.installRequest) {
-    if ((serviceStatus && globalThis.luatoolsLibraryStatusAction === 'install-game') ||
+    if ((serviceStatus && statusAction === 'install-game') ||
         state.installRequest.snapshot !== installSnapshot)
       state.installRequest = null;
     else if (Date.now() - state.installRequest.at > 15000) {
@@ -108,22 +109,25 @@
   if (state.installTimeout !== installSnapshot) state.installTimeout = null;
   const installBusy = Boolean(state.installRequest || add?.Busy);
   const steamDownloading = ['Downloading','Staging'].includes(game.SteamInstallState);
-  const steamInstallStatus = steamDownloading ? 'Steam download in progress.' :
-    game.HasVersionMismatch ? 'Steam has a different version installed. Open Manage builds to review the selected depots.' :
+  const installStatus = steamDownloading ? 'Steam download in progress.' :
     game.SteamInstallState === 'Installed' && (add?.SteamInstallAttempt ||
-      globalThis.luatoolsLibraryStatusAction === 'install-game' || state.installTimeout) ?
-      'Steam reports the game is installed.' : '';
-  const statusText = steamInstallStatus || (state.installRequest ? 'Requesting Steam installation…' :
-    serviceStatus || (state.installTimeout ? 'No update from the overlay service. Check Steam Downloads before retrying.' :
-      add?.SteamInstallAttempt ? add.Message : '') || '');
-  if (state.lastStatus !== statusText && state.lastStatus != null && state.busy)
-    state.busy = null;
-  state.lastStatus = statusText;
-  const renderKey = JSON.stringify([appId,sig,state.busy,installBusy,statusText]);
+      statusAction === 'install-game' || state.installTimeout) ? 'Steam reports the game is installed.' :
+    state.installRequest ? 'Requesting Steam installation…' :
+    state.installTimeout ? 'No update from the overlay service. Check Steam Downloads before retrying.' :
+    statusAction === 'install-game' ? serviceStatus : add?.SteamInstallAttempt ? add.Message : '';
+  const activeBuild = game.SavedBuilds?.find(build => build.Active);
+  const statusText = [
+    statusAction !== 'install-game' ? serviceStatus : null,
+    installStatus,
+    activeBuild?.BuildId ? 'Selected build ' + activeBuild.BuildId + '.' : null,
+    game.HasVersionMismatch ?
+      'Steam has a different version installed. Open Manage builds to review the selected depots.' : null
+  ].filter(Boolean).join(' ');
+  const renderKey = JSON.stringify([appId,game.LuaImported,game.SteamInstallState,state.busy,installBusy,statusText]);
   // CDP polls repeatedly; tearing down Steam buttons on every poll loses keyboard
   // and controller focus and can swallow a real click before it reaches our handler.
   if (state.lastRender === renderKey && shadow.children.length > 0) return next;
-  const focusedText = shadow.activeElement?.textContent ?? null;
+  const focusedAction = shadow.activeElement?.dataset?.action;
   state.lastRender = renderKey;
   shadow.replaceChildren();
   const style = document.createElement('style');
@@ -164,17 +168,16 @@
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = title;
+    button.dataset.action = action;
     if (action === 'install-game') button.className = 'primary';
     button.disabled = action === 'install-game' ? installBusy : Boolean(state.busy);
     if (state.busy === action || (action === 'install-game' && installBusy))
       button.setAttribute('aria-busy','true');
     button.addEventListener('click', event => {
-      if (!event.isTrusted || button.disabled || !button.isConnected ||
+      if (!event.isTrusted || button.disabled || !button.isConnected || state.appId !== appId ||
           (action === 'install-game' ? state.installRequest : state.busy)) return;
-      globalThis.luatoolsStoreActions ??= [];
-      if (globalThis.luatoolsStoreActions.some(x =>
-          x.action === action && x.appId === appId)) return;
-      globalThis.luatoolsStoreActions.push({action,appId});
+      if (requests.some(request => request.action === action)) return;
+      requests.push({action,appId});
       if (action === 'install-game') {
         state.installRequest = {snapshot:installSnapshot,at:Date.now()};
         state.installTimeout = null;
@@ -183,6 +186,10 @@
       } else {
         state.busy = action;
         state.busyAt = Date.now();
+        if (globalThis.luatoolsLibraryStatusAction !== 'install-game') {
+          globalThis.luatoolsLibraryStatus = null;
+          globalThis.luatoolsLibraryStatusAction = null;
+        }
       }
       button.disabled = true;
       button.setAttribute('aria-busy','true');
@@ -196,7 +203,7 @@
   if (game.SteamInstallState === 'Installed')
     command('Launch options','steam-launch-options');
   command('Fixes','fixes');
-  command('Downloads','desktop-downloads');
+  command('LuaTools downloads','desktop-downloads');
   command('Back up saves','desktop-saves');
   command('Workshop','workshop');
   const status = document.createElement('div');
@@ -204,13 +211,10 @@
   status.setAttribute('role','status');
   status.textContent = statusText;
   panel.append(status);
-  if (focusedText) {
-    for (const control of bar.querySelectorAll('button')) {
-      if (control.textContent === focusedText) {
-        control.focus?.({preventScroll:true});
-        break;
-      }
-    }
+  if (focusedAction) {
+    const available = [...bar.children].filter(control => control.dataset.action && !control.disabled);
+    const nextFocus = available.find(control => control.dataset.action === focusedAction) ?? available[0];
+    nextFocus?.focus({preventScroll:true});
   }
   return next;
 })()

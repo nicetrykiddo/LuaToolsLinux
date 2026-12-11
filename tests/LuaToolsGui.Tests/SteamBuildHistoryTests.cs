@@ -76,8 +76,37 @@ public sealed class SteamBuildHistoryTests
         Assert.False(result.Available);
         Assert.Empty(result.Builds);
         Assert.Contains("403", result.Error!);
+        Assert.Contains("Open full history in your browser", result.Error!);
         Assert.Equal("https://steamdb.info/app/2406770/patchnotes/",
             SteamBuildHistory.HistoryUrl(2406770));
+    }
+
+    [Fact]
+    public async Task OverlayHistoryChangesRequestIdentityEvenWhenCachedFailureIsUnchanged()
+    {
+        int calls = 0;
+        var history = new SteamBuildHistory(new HttpClient(new Stub((_, _) =>
+        {
+            Interlocked.Increment(ref calls);
+            return new HttpResponseMessage(HttpStatusCode.Forbidden);
+        })));
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var overlay = new OverlayBuildHistory(history, stop.Token);
+
+        async Task<OverlayBuildHistory.State> CompleteRequest()
+        {
+            Assert.True(overlay.Load(2406770));
+            while (Assert.Single(overlay.Snapshot()).Loading)
+                await Task.Delay(10, stop.Token);
+            return Assert.Single(overlay.Snapshot());
+        }
+
+        var first = await CompleteRequest();
+        var second = await CompleteRequest();
+        Assert.True(second.RequestId > first.RequestId);
+        Assert.Equal(first.Message, second.Message);
+        Assert.Equal(1, calls);
+        Assert.Empty(second.Builds);
     }
 
     private sealed class Stub(Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> callback)

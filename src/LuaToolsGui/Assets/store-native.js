@@ -164,7 +164,7 @@
     if (['install-game','lookup-sources','download-from-source','generate-dlc'].includes(action))
       return JSON.stringify([add?.Phase,add?.Message,add?.Progress,add?.InstallRequests,game.SteamInstallState]);
     if (action.includes('manifests')) return JSON.stringify([job?.Label,job?.Message]);
-    if (action === 'load-build-history') return JSON.stringify([history?.Loading,history?.Error]);
+    if (action === 'load-build-history') return JSON.stringify([history?.RequestId,history?.Loading,history?.Message]);
     if (action === 'lookup-fixes') return JSON.stringify([catalog?.Phase,catalog?.Message]);
     if (action === 'sign-in') return JSON.stringify([settings.SignInPending,settings.SignInMessage]);
     return null;
@@ -605,13 +605,16 @@
     button('Browse Steam Workshop','workshop',steamActions,'subtle');
     button('Open save backup manager','desktop-saves',steamActions,'subtle');
     const catalog = element('section','',null,content);
-    element('h3','','Recent Steam builds',catalog);
+    element('h3','','Public build history',catalog);
+    element('p','note','Browse public patch notes for reference. To download an older build, select its saved Lua version above.',catalog);
     const commands = element('div','buttons',null,catalog);
-    workingButton(history?.Loading ? 'Loading…' :
-      history ? 'Refresh recent history' : 'Find older builds',
-      'load-build-history',commands,'',Boolean(history?.Loading));
-    actionHandlers['load-build-history'] = () => enqueue('load-build-history');
-    const complete = element('a','btn subtle','Full build history (SteamDB)',commands);
+    const loadingHistory = pending('load-build-history') || Boolean(history?.Loading);
+    workingButton(loadingHistory ? 'Loading recent records…' : 'Load recent records',
+      'load-build-history',commands,'',loadingHistory);
+    actionHandlers['load-build-history'] = () => {
+      if (enqueue('load-build-history')) render(true);
+    };
+    const complete = element('a','btn subtle','Full history on SteamDB',commands);
     complete.href = 'https://steamdb.info/app/' + appId + '/patchnotes/';
     complete.target = '_blank';
     complete.rel = 'noopener noreferrer';
@@ -628,9 +631,9 @@
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
       }
-    } else if (history?.Message) element('p','note',history.Message,catalog);
-    if (history?.Builds?.length && history.Message)
-      element('p','note',history.Message,catalog);
+    }
+    if (history?.Message)
+      element('p','note',history.Message,catalog).setAttribute('role','status');
   }
 
   function renderDepots(content) {

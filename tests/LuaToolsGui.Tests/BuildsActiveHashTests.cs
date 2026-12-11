@@ -30,6 +30,50 @@ public class BuildsActiveHashTests
         Assert.Equal(expected, row.DownloadManifestId);
     }
 
+    [Theory]
+    [InlineData("26707677", "build-26707677")]
+    [InlineData("26975234", "build-26975234")]
+    [InlineData(null, null)]
+    [InlineData("../another-folder", null)]
+    public void OlderBuildsUseSeparateSafeDownloadFolders(string? buildId, string? child)
+    {
+        string root = Path.Combine(Path.GetTempPath(), "downloads");
+        string expected = Path.Combine(root, "LuaTools Depots", "2406770");
+        if (child is not null) expected = Path.Combine(expected, child);
+
+        Assert.Equal(expected, BuildsViewModel.DefaultDepotFolder(root, 2406770, buildId));
+    }
+
+    [Fact]
+    public void DepotKeysPreferTheSelectedSavedVersion()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            string plugin = Directory.CreateDirectory(Path.Combine(root.FullName, "config", "stplug-in")).FullName;
+            const long app = 2406770;
+            const long depot = 2406771;
+            string currentKey = new('a', 64);
+            string savedKey = new('b', 64);
+            File.WriteAllText(Path.Combine(plugin, $"{app}.lua"),
+                $"addappid({app})\naddappid({depot}, 1, \"{currentKey}\")\n");
+            var steam = new SteamService(new SettingsService(root.FullName) { SteamPathOverride = root.FullName },
+                new LuaToolsGui.Platform.LinuxPlatformService());
+            var downloader = new DepotDownloaderService(new GithubProxy(), steam, new AuthService(),
+                new CacheService(root.FullName),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<DepotDownloaderService>.Instance);
+            var older = new LuaContents(app, [new(depot, savedKey, "23", null, null),
+                new(2406772, savedKey, "24", null, null)], new Dictionary<long, string>(),
+                new Dictionary<long, string>(), []);
+
+            Assert.Equal(currentKey, downloader.ResolveKeys(app)[depot]);
+            Assert.Equal(savedKey, downloader.ResolveKeys(app, older)[depot]);
+            Assert.Equal(savedKey, downloader.ResolveKeys(app, older)[2406772]);
+            Assert.Equal(currentKey, downloader.ResolveKeys(app, older with { BaseAppId = app + 1 })[depot]);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
     [Fact]
     public void LiveMatchingAStoredVariant_IsThatVariant() =>
         Assert.Equal("aaa", BuildsViewModel.ResolveActiveHash("aaa", Stored, editBase: null));

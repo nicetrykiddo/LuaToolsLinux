@@ -91,6 +91,8 @@ public partial class VariantRowViewModel : ObservableObject
                 string.Format(Resources.Strings.Builds_Meta_Depots, Variant.DepotCount, Variant.DlcCount),
                 Variant.IsPinned ? Resources.Strings.Builds_Pinned : Resources.Strings.Builds_AutoUpdating,
             };
+            if (Variant.BuildId is { } id && !string.IsNullOrWhiteSpace(Variant.Label))
+                parts.Add(string.Format(Resources.Strings.Builds_Variant_Build, id));
             if (!string.IsNullOrWhiteSpace(Variant.Source))
                 parts.Add(string.Format(Resources.Strings.Builds_Source, Variant.Source));
             if (HasPendingEdit) parts.Add(Resources.Strings.Builds_Meta_Unsaved);
@@ -172,13 +174,14 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
         ActiveGame = value;
     }
 
-    partial void OnActiveGameChanged(LuaTileViewModel? value)
+    partial void OnActiveGameChanged(LuaTileViewModel? oldValue, LuaTileViewModel? newValue)
     {
         CancelEdit();
         IsRenaming = false;
         DepotSearchText = "";
         RefreshVariants();
-        _ = LoadBuildHistoryAsync();
+        if (oldValue?.AppId != newValue?.AppId)
+            ClearBuildHistory();
     }
 
     private Task? _loading;
@@ -343,32 +346,50 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     [ObservableProperty] private string? _latestBuildLabel;
 
     private readonly SteamBuildHistory _buildHistory = new();
-    private long _buildHistoryRequest;
+    private CancellationTokenSource? _buildHistoryRequest;
     public ObservableCollection<SteamBuildHistory.Build> HistoricalBuilds { get; } = [];
-    [ObservableProperty] private string _historyMessage =
-        "Recent build records from SteamDB. Build IDs are not depot manifest IDs.";
+    [ObservableProperty] private string? _historyMessage;
     [ObservableProperty] private bool _historyLoading;
 
-    [RelayCommand]
+    private void ClearBuildHistory()
+    {
+        _buildHistoryRequest?.Cancel();
+        _buildHistoryRequest = null;
+        HistoricalBuilds.Clear();
+        HistoryMessage = null;
+        HistoryLoading = false;
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task LoadBuildHistoryAsync()
     {
-        long request = Interlocked.Increment(ref _buildHistoryRequest);
-        var appId = ActiveGame?.AppId;
-        HistoricalBuilds.Clear();
-        if (appId is null) return;
+        if (ActiveGame is not { } game || HistoryLoading) return;
+        long appId = game.AppId;
+        using var request = new CancellationTokenSource();
+        _buildHistoryRequest = request;
         HistoryLoading = true;
         HistoryMessage = "Loading recent SteamDB build records…";
-        var history = await _buildHistory.GetAsync(appId.Value);
-        if (request != Interlocked.Read(ref _buildHistoryRequest) || ActiveGame?.AppId != appId)
-            return;
-        OnUi(() =>
+        try
         {
-            HistoricalBuilds.Clear();
-            foreach (var build in history.Builds) HistoricalBuilds.Add(build);
-            HistoryMessage = history.Error ??
-                "Recent SteamDB records (RSS may omit older builds). Build IDs are not depot manifests.";
-            HistoryLoading = false;
-        });
+            var history = await _buildHistory.GetAsync(appId, request.Token);
+            OnUi(() =>
+            {
+                if (_buildHistoryRequest != request || ActiveGame?.AppId != appId) return;
+                HistoricalBuilds.Clear();
+                foreach (var build in history.Builds) HistoricalBuilds.Add(build);
+                HistoryMessage = history.Error ?? SteamBuildHistory.RecentRecordsMessage;
+            });
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        finally
+        {
+            OnUi(() =>
+            {
+                if (_buildHistoryRequest != request) return;
+                _buildHistoryRequest = null;
+                HistoryLoading = false;
+            });
+        }
     }
 
     [RelayCommand]
@@ -671,6 +692,10 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
         public required long Size { get; init; }
         public string? ManifestId { get; init; }
 
+        public string? ManifestLabel => ManifestId is { } id
+            ? string.Format(Resources.Strings.Builds_Manifest, id)
+            : null;
+
         public string? ManifestPath { get; init; }
 
         public bool NeedsFetch => ManifestPath is null;
@@ -703,6 +728,8 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     public bool IsBrowseMode => !IsSelectMode;
 
     private (long AppId, string? Hash, bool Live)? _depotPickerTarget;
+    private LuaContents? _loadedDepotLua;
+    private IReadOnlyDictionary<long, string>? _depotPickerKeys;
 
     private (long AppId, string? Hash, bool Live)? CurrentDepotTarget =>
         ActiveGame is { } game ? (game.AppId, SelectedVariant?.Hash, SelectionDescribesLive) : null;
@@ -751,9 +778,10 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     [RelayCommand]
     private async Task ChangeDepotFolderAsync()
     {
+        var picks = DepotPicks;
         string? folder = await LuaToolsGui.Platform.FolderPicker.PickFolderAsync(
             initialDirectory: DepotOutDir, title: Resources.Strings.Builds_Select_ChooseFolder);
-        if (folder is not null) DepotOutDir = folder;
+        if (folder is not null && IsSelectMode && ReferenceEquals(picks, DepotPicks)) DepotOutDir = folder;
     }
 
     private void OnPickChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -773,7 +801,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
 
         string? steamLanguage = SteamService.SteamLanguage;
 
-        var keys = _depotTool.ResolveKeys(game.AppId);
+        var keys = _depotTool.ResolveKeys(game.AppId, _loadedDepotLua);
 
         var picks = _allInLua
             .Where(r => !r.IsDlc || r.Size > 0)
@@ -819,12 +847,12 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
         foreach (var p in picks) p.PropertyChanged += OnPickChanged;
         DepotPicks = picks;
 
-        string defaultRoot = Path.Combine(
-            DownloadsFolder(), "LuaTools Depots", game.AppId.ToString());
+        string defaultRoot = DefaultDepotFolder(DownloadsFolder(), game.AppId, SelectedVariant?.BuildId);
         try { Directory.CreateDirectory(defaultRoot); } catch { /* the Change picker still opens */ }
         DepotOutDir = defaultRoot;
 
         _depotPickerTarget = CurrentDepotTarget;
+        _depotPickerKeys = keys;
         IsSelectMode = true;
         OnPropertyChanged(nameof(DownloadConfirmLabel));
         OnPropertyChanged(nameof(HasDepotSelection));
@@ -837,6 +865,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
         foreach (var p in DepotPicks) p.PropertyChanged -= OnPickChanged;
         DepotPicks = [];
         _depotPickerTarget = null;
+        _depotPickerKeys = null;
         IsSelectMode = false;
         OnPropertyChanged(nameof(DownloadConfirmLabel));
         OnPropertyChanged(nameof(HasDepotSelection));
@@ -864,6 +893,15 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     private void SelectAllDepots()
     {
         foreach (var p in DepotPicks) p.IsSelected = p.CanDownload;
+    }
+
+    internal static string DefaultDepotFolder(string downloads, long appId, string? buildId)
+    {
+        string appFolder = Path.Combine(downloads, "LuaTools Depots",
+            appId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return buildId is { Length: > 0 and <= 20 } && buildId.All(char.IsAsciiDigit)
+            ? Path.Combine(appFolder, "build-" + buildId)
+            : appFolder;
     }
 
     private static string DownloadsFolder()
@@ -913,7 +951,16 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
         string outDir = DepotOutDir;
 
         string name = string.IsNullOrWhiteSpace(game.Name) ? game.AppId.ToString() : game.Name;
-        _queue.Enqueue(_jobs.CreateDepotJob(game.AppId, name, selections, outDir));
+        var selectedIds = selections.Select(depot => depot.DepotId).ToHashSet();
+        var selectedKeys = _depotPickerKeys?.Where(entry => selectedIds.Contains(entry.Key))
+            .ToDictionary() ?? [];
+        var job = _jobs.CreateDepotJob(game.AppId, name, selections, outDir, selectedKeys: selectedKeys);
+        if (!ReferenceEquals(_queue.Enqueue(job).Job, job))
+        {
+            _toast.Show(Resources.Strings.Builds_Title,
+                "This game already has a depot download. Finish or cancel it in Downloads before starting another.");
+            return;
+        }
         CancelDepotDownload();
         RequestShowDownloads?.Invoke();
     }
@@ -1114,6 +1161,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
             LatestBuildLabel = string.Format(Resources.Strings.Builds_LatestBuild, info.PublicBuildId);
 
         BuildRows(info, lua);
+        _loadedDepotLua = lua;
         _resolvedDepotLoadToken = token;
         IsLoadingDepots = false;
         OnPropertyChanged(nameof(CanStartDepotDownload));

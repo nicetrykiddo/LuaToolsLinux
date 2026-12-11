@@ -28,6 +28,11 @@ class Node {
   closest(selector){return selector==='.Panel'?this.panel??null:null;}
   addEventListener(k,v){(this.events[k]??=[]).push(v);}
   click(){for(const h of this.events.click??[])h({isTrusted:true});}
+  focus(){
+    for(let n=this.parentElement;n;n=n.parentElement) {
+      if(n.tagName==='shadow'){n.activeElement=this;break;}
+    }
+  }
   querySelectorAll(selector){
     if(selector===':scope > .Panel > div > [role="region"]')return this.regions??[];
     return [];
@@ -57,7 +62,10 @@ function run(url,app,includeDetails=true,selectedAppId=null){
     source.replace('__LUATOOLS_GAMES_JSON__',JSON.stringify(games))
       .replace('__LUATOOLS_SELECTED_APP_ID__',JSON.stringify(selectedAppId))
       .replace('__LUATOOLS_STORE_ADDS_JSON__',JSON.stringify(storeAdds)),context);
-  return {context,evaluate,body,details,hero};
+  const overlay=()=>find(body,'luatools-library-controls')?.shadowRoot;
+  const button=label=>overlay()?.children[1].children[0].children.find(n=>n.textContent===label);
+  const status=()=>overlay()?.children[1].children[1].textContent;
+  return {context,evaluate,body,details,hero,overlay,button,status};
 }
 test('Library actions use selected app ID and block repeated clicks',()=>{
   const game={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'NotStarted'};
@@ -73,12 +81,15 @@ test('Library actions use selected app ID and block repeated clicks',()=>{
 });
 test('Library directs an installed version mismatch to the existing build tools',()=>{
   const game={AppId:2406770,Name:'Bodycam',LuaImported:true,SteamInstallState:'Installed',
+    SavedBuilds:[{Active:true,BuildId:'26707677'},{Active:false,BuildId:'26975234'}],
     HasVersionMismatch:true};
   const f=run('https://steamloopback.host/routes/library/home',game);
   f.evaluate();
   const root=f.details.children.find(n=>n.id==='luatools-library-controls');
   const [bar,status]=root.shadowRoot.children[1].children;
+  assert.match(status.textContent,/Selected build 26707677/);
   assert.match(status.textContent,/different version installed/);
+  assert.doesNotMatch(status.textContent,/26975234/);
   assert.ok(!bar.children.some(n=>n.textContent==='Install with LuaTools'));
   bar.children.find(n=>n.textContent==='Manage builds').click();
   assert.equal(f.evaluate().action,'desktop-builds');
@@ -169,7 +180,7 @@ test('Library tools sit immediately below the visible Steam links and keep their
   const bar=root.shadowRoot.children[1].children[0];
   const buttons=bar.children.filter(n=>n.tagName==='button');
   assert.deepEqual(buttons.map(b=>b.textContent),
-    ['Manage builds','Launch options','Fixes','Downloads','Back up saves','Workshop']);
+    ['Manage builds','Launch options','Fixes','LuaTools downloads','Back up saves','Workshop']);
   buttons[1].click();
   const action=f.evaluate();
   assert.equal(action.action,'steam-launch-options');
@@ -197,4 +208,71 @@ test('Library install reports service progress and errors without disabling othe
   f.evaluate([game],[{AppId:105600,Busy:false,SteamInstallAttempt:true,Message:'No download progress'}]);
   assert.equal(status(),'No download progress');
   assert.equal(buttons().find(n=>n.textContent==='Install with LuaTools').disabled,false);
+});
+
+test('Library drops queued actions when selection moves to another tracked game',()=>{
+  const previous={AppId:105600,LuaImported:true,SteamInstallState:'NotStarted'};
+  const current={AppId:480,LuaImported:true,SteamInstallState:'NotStarted'};
+  const f=run('https://steamloopback.host/routes/library/home',previous);
+  f.evaluate([previous,current]);
+  const install=f.button('Install with LuaTools');
+  install.click();
+  f.details.attrs['data-appid']=String(current.AppId);
+
+  assert.equal(f.evaluate([previous,current]),null);
+  install.click();
+  f.button('Manage builds').click();
+  const request=f.evaluate([previous,current]);
+  assert.equal(request.appId,current.AppId);
+  assert.equal(request.action,'desktop-builds');
+});
+
+test('Library discards queued actions when details disappear before a poll',()=>{
+  const game={AppId:105600,LuaImported:true,SteamInstallState:'NotStarted'};
+  const f=run('https://steamloopback.host/routes/library/home',game);
+  f.evaluate();
+  f.button('Install with LuaTools').click();
+  f.details.visible=false;
+  assert.equal(f.evaluate(),null);
+  assert.equal(f.overlay(),undefined);
+
+  f.details.visible=true;
+  assert.equal(f.evaluate(),null);
+  assert.equal(f.button('Install with LuaTools').disabled,false);
+});
+
+test('Library keeps navigation pending across install status updates',()=>{
+  const game={AppId:105600,LuaImported:true,SteamInstallState:'NotStarted'};
+  const f=run('https://steamloopback.host/routes/library/home',game);
+  f.evaluate();
+  f.button('Manage builds').click();
+  const registering={AppId:game.AppId,Busy:true,SteamInstallAttempt:true,Message:'Registering with Steam'};
+  assert.equal(f.evaluate([game],[registering]).action,'desktop-builds');
+  assert.equal(f.button('Manage builds').getAttribute('aria-busy'),'true');
+  assert.equal(f.button('Manage builds').disabled,true);
+  f.button('Manage builds').click();
+
+  f.context.luatoolsNavigationFinished('desktop-builds',480);
+  assert.equal(f.evaluate([game],[registering]),null);
+  assert.equal(f.button('Manage builds').disabled,true);
+  f.context.luatoolsNavigationFinished('desktop-builds',game.AppId);
+  assert.equal(f.evaluate([game],[registering]),null);
+  assert.equal(f.button('Manage builds').disabled,false);
+});
+
+test('Library keeps keyboard focus and reports native errors with the selected version',()=>{
+  const game={AppId:2406770,LuaImported:true,SteamInstallState:'Installed',HasVersionMismatch:true,
+    SavedBuilds:[{Active:true,BuildId:'26707677'}]};
+  const f=run('https://steamloopback.host/routes/library/home',game);
+  f.evaluate();
+  const launch=f.button('Launch options');
+  launch.focus();
+
+  f.context.luatoolsLibraryStatus='Steam did not accept that request.';
+  f.evaluate();
+  assert.notEqual(launch,f.button('Launch options'));
+  assert.equal(f.overlay().activeElement,f.button('Launch options'));
+  assert.match(f.status(),/Steam did not accept that request/);
+  assert.match(f.status(),/Selected build 26707677/);
+  assert.match(f.status(),/different version installed/);
 });

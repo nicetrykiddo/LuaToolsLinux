@@ -36,7 +36,7 @@ On a new fontconfig cache, the client runs `fc-cache` before opening the UI. Thi
 
 ## Linux integration
 
-The standalone `--overlay-service` process inserts contextual controls on each game's Steam Store page. It lists games tracked by Steam and Lua files imported by LuaTools. Steam manifests supply download progress and indicate whether Steam reports a complete install. A completed install does not verify a successful launch. After a successful Store source import, the service registers the Lua with SLSsteam, waits for its config watcher when registration changes, requests installation in Steam library 0, and reports success only when Steam shows download or staging progress. An already imported game has **Install with LuaTools** on the Store Add tab to retry this step. A local file import remains a metadata import; use that button to start installation afterward. If registration requires a Steam restart, the Store panel says so. Expand **Game details** to compare installed and pinned manifest IDs. The cache check reads the manifest metadata and verifies both IDs. It checks the pinned manifest when a pin exists and the installed manifest when there is no active pin. Fix history comes from local revert journals. The Library and Play links hand off to Steam; a Workshop link opens the game's official Steam Community workshop page. The Versions and Library panels directly open the existing desktop save-backup manager,
+The standalone `--overlay-service` process inserts contextual controls on each game's Steam Store page. It lists games tracked by Steam and Lua files imported by LuaTools. Steam manifests supply download progress and indicate whether Steam reports a complete install. A completed install does not verify a successful launch. After a successful Store source import, the service registers the Lua with SLSsteam, waits for its config watcher when registration changes, requests installation in Steam library 0, and reports success only when Steam shows download or staging progress. An already imported game has **Install with LuaTools** in the compact Store panel and on the Add tab. A local file import remains a metadata import; use that button to start installation afterward. If registration requires a Steam restart, the Store panel says so. Expand **Game details** to compare installed and pinned manifest IDs. The cache check reads the manifest metadata and verifies both IDs. It checks the pinned manifest when a pin exists and the installed manifest when there is no active pin. Fix history comes from local revert journals. The Library and Play links hand off to Steam; a Workshop link opens the game's official Steam Community workshop page. The Versions and Library panels directly open the existing desktop save-backup manager,
 using the selected game's Steam App ID and falling back to its tracked name.
 A preview must find eligible saves before the dialog enables backup. Ludusavi
 handles local backups, restores and optional user-configured cloud sync; LuaTools never forces
@@ -49,8 +49,11 @@ the explicit Store confirmation. The standalone service opens the Steam links th
 Selecting a saved build updates the Lua selection. When Steam has different
 files installed, Store and Library show the mismatch and the Depots tab lists
 both manifest IDs. The desktop **Builds → Download depots** tool downloads
-the selected version's files into a separate folder. `--doctor-app <appid>`
-shows the same installed and selected manifest IDs.
+the selected version's files into a separate folder. The picker shows each
+manifest and defaults to a build-specific folder for numbered builds. SteamDB
+history is a reference for public builds. Downloads use the saved Lua version
+with its depot manifests. `--doctor-app <appid>` shows the installed and selected
+manifest IDs.
 
 The **Mode** screen offers a separately selectable slsteam-moon v3.0 integration for native 64-bit Steam. The installer verifies the published archive and module hashes before running upstream's per-user setup script and verifies a Steam hook pattern afterward. It does not overwrite a pre-existing SteamFlipper installation. The same Lua files in `config/stplug-in` and manifests in `depotcache` remain shared between the desktop and Steam views. Lua version selection and the Auto Update Apps setting synchronize to slsteam-moon's per-app `ManifestPins` configuration. The [live verification record](tasks/todo.md#verification-on-12-december-2026) tracks tested Steam sessions and title coverage.
 

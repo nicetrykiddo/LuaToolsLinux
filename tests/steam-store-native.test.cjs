@@ -360,10 +360,34 @@ test('history lookup requests only the selected Steam App ID',()=>{
   const f=fixture('https://store.steampowered.com/app/2406770/Bodycam/',[game]);
   f.evaluate();
   findButton(f.document.getElementById('luatools-store-controls').shadow,'Manage game').click();
-  findButton(f.document.getElementById('luatools-store-controls').shadow,'Find older builds').click();
+  findButton(f.document.getElementById('luatools-store-controls').shadow,'Load recent records').click();
   const action=f.evaluate();
   assert.equal(action.action,'load-build-history');
   assert.equal(action.appId,2406770);
+});
+
+test('public history lookup shows progress and unlocks after a cached failure completes',()=>{
+  const game={AppId:2406770,Name:'Bodycam',LuaImported:true,SteamInstallState:'Installed',
+    SavedBuilds:[{Hash:'a'.repeat(64),BuildId:'26707677',Active:true,Label:'Bodycam v0.9.1'}],
+    Depots:[],Fixes:[],CanFetchManifests:false};
+  const blocked={AppId:2406770,RequestId:11,Loading:false,Builds:[],
+    Message:"SteamDB's feed is unavailable (HTTP 403). Open full history in your browser."};
+  const f=fixture('https://store.steampowered.com/app/2406770/Bodycam/',[game],[],[blocked]);
+  f.evaluate();
+  const {shadow}=f.document.getElementById('luatools-store-controls');
+  findButton(shadow,'Manage game').click();
+  assert.ok(children(shadow).some(node=>node.textContent==='Public build history'));
+  assert.ok(children(shadow).some(node=>node.textContent==='Bodycam v0.9.1'));
+  assert.ok(children(shadow).some(node=>node.tagName==='a'&&
+    node.href==='https://steamdb.info/app/2406770/patchnotes/'));
+  const load=findButton(shadow,'Load recent records');
+  load.click();
+  load.click();
+  assert.equal(findButton(shadow,'Loading recent records…').disabled,true);
+  assert.equal(f.evaluate().action,'load-build-history');
+  assert.equal(f.evaluate([game],[],[{...blocked,RequestId:12}]),null);
+  assert.notEqual(findButton(shadow,'Load recent records').disabled,true);
+  assert.ok(children(shadow).some(node=>node.textContent.includes('HTTP 403')));
 });
 
 test('source response clears stale request message and preserves failed status', () => {

@@ -74,6 +74,8 @@ public class ManifestJobFactory(
             OnReveal: onReveal);
     }
 
+    internal static string DenuvoJobKey(string fixId, string slot) => $"denuvo:{fixId}:{slot}";
+
     /// <summary>
     /// A Denuvo fix slot. "manifest" installs force-locked into Steam (fixes must stay version-pinned);
     /// "fix" extracts the zip into the game's install folder. Neither restarts Steam.
@@ -86,7 +88,7 @@ public class ManifestJobFactory(
         bool isManifestSlot = slot == "manifest";
         return new DownloadJob(
             isManifestSlot ? DownloadKind.DenuvoManifest : DownloadKind.DenuvoFix,
-            $"denuvo:{fixId}:{slot}",
+            DenuvoJobKey(fixId, slot),
             appId,
             gameName,
             fixTitle,
@@ -121,7 +123,8 @@ public class ManifestJobFactory(
     /// </remarks>
     public DownloadJob CreateDepotJob(
         long appId, string gameName, IReadOnlyList<DepotSelection> selections, string outDir,
-        Action<DownloadItem, JobResult?>? onFinished = null)
+        Action<DownloadItem, JobResult?>? onFinished = null,
+        IReadOnlyDictionary<long, string>? selectedKeys = null)
     {
         return new DownloadJob(
             DownloadKind.Depot,
@@ -130,7 +133,7 @@ public class ManifestJobFactory(
             gameName,
             Resources.Strings.Downloads_Kind_Depot,
             covers.GetLocalPath(appId),
-            (item, progress, ct) => RunDepotsAsync(item, appId, gameName, selections, outDir, progress, ct),
+            (item, progress, ct) => RunDepotsAsync(item, appId, gameName, selections, outDir, progress, ct, selectedKeys),
             // Nothing to install: the depots were written straight to outDir.
             (_, _, _) => Task.FromResult(new JobResult(true,
                 string.Format(Resources.Strings.Depot_Status_Done, selections.Count, outDir), outDir)),
@@ -206,9 +209,10 @@ public class ManifestJobFactory(
 
     private async Task<DownloadedFile> RunDepotsAsync(
         DownloadItem item, long appId, string gameName, IReadOnlyList<DepotSelection> selections,
-        string outDir, IProgress<DownloadProgress> progress, CancellationToken ct)
+        string outDir, IProgress<DownloadProgress> progress, CancellationToken ct,
+        IReadOnlyDictionary<long, string>? selectedKeys)
     {
-        var keys = depotTool.ResolveKeys(appId);
+        var keys = selectedKeys ?? depotTool.ResolveKeys(appId);
         if (keys.Count == 0) throw new DownloadAbortedException(Resources.Strings.Depot_Err_NoKeys);
 
         // Sampled ONCE, before anything runs. Checking it inside the loop would be self-fulfilling:
