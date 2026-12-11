@@ -56,10 +56,10 @@ public partial class MainWindow : Window
                 return;
             }
             var cache = _services.GetRequiredService<CacheService>();
-            if (!cache.OnboardingComplete && Program.StartupUrl is null)
-                viewModel.Onboarding.OpenSetup();
             viewModel.Onboarding.RefreshHome = () =>
                 _services.GetRequiredService<HomeViewModel>().LoadAsync();
+            if (!cache.OnboardingComplete && Program.StartupUrl is null)
+                await viewModel.Onboarding.InitializeFirstRunAsync();
             _protocolTimer.Start();
             if (Program.StartupUrl is { } startup)
             {
