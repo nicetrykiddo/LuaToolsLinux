@@ -47,8 +47,8 @@ public partial class OnboardingViewModel : ObservableObject
 
     [ObservableProperty] private bool _isSigningIn;
 
-    // The two yes/no choices: both default to "yes".
-    [ObservableProperty] private bool _applyRecommended = true;
+    // Native module installation requires an explicit selection on Linux.
+    [ObservableProperty] private bool _applyRecommended = !OperatingSystem.IsLinux();
     [ObservableProperty] private bool _installPlugin = true;
 
     [ObservableProperty]
@@ -84,6 +84,78 @@ public partial class OnboardingViewModel : ObservableObject
         FinishLabel = "Set up LuaTools";
         RefreshChecks();
         IsOpen = true;
+    }
+
+    /// <summary>
+    /// Prepare the already-enabled packaged Store integration on first launch.
+    /// Never stops Steam, installs a native Steam module, or overrides an opt-out.
+    /// </summary>
+    public async Task InitializeFirstRunAsync()
+    {
+        if (_cache.OnboardingComplete || IsBusy) return;
+        OpenSetup();
+        if (!OperatingSystem.IsLinux()) return;
+
+        ApplyRecommended = false;
+        InstallPlugin = OverlayAutoStart.IsEnabled();
+        IsBusy = true;
+        SetupMessage = "Detecting Steam and preparing LuaTools…";
+        FinishLabel = "Setting up…";
+        bool ready = false;
+        try
+        {
+            if (!_steam.IsValid)
+                throw new InvalidOperationException("Native Steam was not found. Install Steam or select its location in Settings.");
+
+            if (InstallPlugin)
+            {
+                SetupMessage = "Configuring Steam Store integration…";
+                try
+                {
+                    _pluginDone = await Task.Run(() =>
+                    {
+                        if (!OverlayAutoStart.IsEnabled()) return false;
+                        // Only create the missing marker; never overwrite user startup preferences.
+                        OverlaySetup.EnsureBrowserMarker(_steam);
+                        return OverlayAutoStart.IsWatchActive() ||
+                            (OverlayAutoStart.ActivateWatch() && OverlayAutoStart.IsWatchActive());
+                    });
+                    if (!_pluginDone)
+                        throw new InvalidOperationException("Steam-session watcher is not active. Check the user systemd session or review Store integration settings.");
+                }
+                catch
+                {
+                    CanContinueWithoutOptional = true;
+                    throw;
+                }
+            }
+
+            _cache.OnboardingComplete = true;
+            SetupReady = true;
+            SetupMessage = "Ready — automatic desktop setup completed.";
+            FinishLabel = "Continue";
+            IsOpen = false;
+            ready = true;
+        }
+        catch (Exception ex)
+        {
+            SetupReady = false;
+            SetupError = ex.Message;
+            SetupMessage = "Automatic setup needs attention. Review the checks and retry.";
+            FinishLabel = "Retry setup";
+        }
+        finally
+        {
+            RefreshChecks();
+            IsBusy = false;
+            if (RefreshHome is not null)
+                try { await RefreshHome(); } catch { /* status refresh is best effort */ }
+        }
+
+        if (ready && !_steam.HasSlsSteam)
+            _toast.ShowAction(Resources.Strings.Onboarding_Title,
+                "Desktop setup completed. Optional native Steam integration requires your approval.",
+                "Review setup", () => OpenSetup(review: true));
     }
 
     [RelayCommand]
@@ -189,7 +261,8 @@ public partial class OnboardingViewModel : ObservableObject
                 installPlugin = false;
             }
 
-            if ((applyRecommended || installPlugin) && SteamService.IsSteamRunning())
+            // Linux Store setup only configures the bundled watcher and browser marker.
+            if ((applyRecommended || (installPlugin && !OperatingSystem.IsLinux())) && SteamService.IsSteamRunning())
             {
                 SetupMessage = "Closing Steam for setup…";
                 _restartPending = true;
