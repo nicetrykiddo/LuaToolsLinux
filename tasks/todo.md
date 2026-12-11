@@ -11,6 +11,53 @@ Close the proposal for new Library integration, including automatic entry
 creation, shortcut creation, and the proposed build selector. Keep the existing
 Library row in regression testing.
 
+## Requests from the original chat
+
+Use this table to check the original requests against the task plan and the
+dated verification records below. A code or fixture result still leaves any
+listed live check open.
+
+| Request | State | Evidence and acceptance check |
+| --- | --- | --- |
+| Inspect the project folders, identify the working baseline, and fix the intended branch | Verified | The source checkout under `~/data/projects/LuaToolsLinux` is distinct from the feature worktree. The live tests record the candidate revision. Preserve the source checkout and its PKGBUILD edit. |
+| Compare the latest main and test the actual build | Partial | The feature branch contains `origin/main` at `56fbe3a`. Earlier tests and the current Bodycam run record exact revisions. The separate main build still needs its own full live matrix. |
+| Clean up Git for `makepkg -si` | Partial | The feature worktree was clean after the fixes. The source checkout has a pre-existing package recipe edit. Build the selected commit with `makepkg` in a disposable checkout before replacing an installed package. |
+| Fix Add reporting success without a download or Library entry | Verified on Mini Pipes | One Store confirmation imported Lua, Steam downloaded, the Library entry resolved, and the game launched. Repeat with an age-gated title after the prompt and test the Library entry point separately. LT-01. |
+| Fix occasional first-click failures and Steam crashes during install or removal | Partial | The crash was reproduced and the overlapping SLS Lua reload was removed. Two live passes covered both desktop states. Repeat under an active download, test failed requests and cancellation, and exercise more cycles. LT-02. |
+| Remove a test game through LuaTools and check cleanup | Verified on Mini Pipes | Removal cleared LuaTools data and preserved Steam's installed files and client process. Steam uninstall remains the native way to remove its game files. A later missing Store page was explained by Steam’s age prompt. A live Screenbits-specific retest remains open. |
+| Fix the four issues previously flagged on the feature branch | Partial | Commit `6d4f34a` added Library install progress and errors, Store Fixes and Save Backup shortcuts for untracked apps, rename draft preservation, and Account sign-in errors. Automated checks passed. Verify all four in live Steam under LT-05 and LT-06. |
+| Static analysis of every overlay control and more worthwhile bugs | Partial | Store actions, Library routes, and background state handling have source and regression coverage. Finish the control matrix and keep a short prioritized list tied to actual failures. LT-02, LT-05 and LT-06. |
+| Make Library options fit the Steam page | Partial | The selected-game row renders next to Steam's game links. Verify focus, narrow-window layout, controller navigation, and states for tracked, untracked and uninstalled games. LT-05. |
+| Fix Edit launch options opening the desktop at App ID 0 and loading forever | Partial | Steam uses native game Properties for the normal editor. The advanced editor receives the App ID and the desktop smoke passed its missing-cache case. Verify the handoff and saving a real launch option live. LT-05 and LT-06. |
+| Add clear button feedback, prevent repeated clicks, and check every overlay button | Partial | Busy labels, disabled states, spinners, and reduced motion have automated coverage. The dated control matrix records tested actions. Finish the live click-through, including errors, retries and keyboard focus. LT-06. |
+| List which buttons open the desktop and minimize those handoffs | Partial | The inventory below identifies the current routes. The Store and Library already reuse native Steam routes for Library, Workshop and installed-game Properties. Verify each remaining desktop handoff with the app both open and closed. LT-05 and LT-06. |
+| Keep the overlay and desktop in sync without adding a separate queue | Partial | Both use the existing state files and download queue. Per-game changes share a lock, and the desktop refreshes from external changes. Verify simultaneous rename, pin, import, removal and sign-in flows. LT-03 and LT-04. |
+| Reuse existing functionality and audit redundant code across the project | Partial | The old Linux popup startup was removed. Packaging helpers and install paths are shared where applicable. Finish the ownership audit and retain the smaller client's unique tests. LT-04, LT-07 and LT-08. |
+| Compare the repos from the earlier list and identify features worth adding | Partial | STM and Windows LuaTools were checked for install and depot workflows. Do a source-backed pass over the remaining repos, recording which gaps are real, useful and feasible on Linux. The previous chatbot report was supplied as a lead, with its conclusions unverified. LT-10. |
+| Use the existing Library instead of creating another one | Dropped by request | The Store issue was the age prompt. Keep regression coverage for the existing row and Steam handoffs. |
+| Flatten the desktop UI, keep text readable, and refine motion and button states | Partial | The desktop uses darker, flatter surfaces, wrapping text, and reduced-motion support. The nine-page smoke passed. Check the smallest supported windows, long labels, live errors, and every dialog before claiming there is no spill. |
+| Fix formatting and overflow in Fixes | Partial | Long notes wrap in a narrow fixture. Late responses are scoped to the selected game. Verify real API content in the list and drawer, including malformed notes, long paths and errors. LT-06. |
+| Finish the 10 feature tasks and make the branch mergeable | Partial | LT-01 through LT-10 retain independent acceptance checks. The worktree contains latest main and can merge cleanly. Complete the live checks that still remain. The user reserved the merge into main. |
+| Use Mini Pipes for general Steam regression tests | Verified | Both recorded general Steam test cycles used Mini Pipes. Keep Bodycam for the separate historical-build case. |
+| Check cloud saves, achievements, stats and playtime | Partial | Ludusavi local backup and restore preview passed. Cloud-managed offline edits are guarded by tests. Use a configured provider to verify uploads and conflicts, and a supported setup to verify achievement sync on Linux. |
+| Install the Bodycam version paired with the fix catalog entry | Blocked at Steam install | Compare v0.9.1 `26707677` and its exact depot manifest against Steam's installed state. A saved Lua selection, manifest fetch, or standalone depot transfer is an intermediate result. Native success requires Steam to report the old appmanifest build and depot. |
+| Preserve the existing backend and keep Steam purchases in Steam | In scope | Compare the Windows and STM flows against the port's shared provider/import paths. Keep version selection and Steam installation status explicit. Test the current paths before considering replacement of any backend. |
+| Redesign the desktop in Rust in a separate branch | Deferred by request | Finish and verify the feature branch first. Rust is a separate branch with its own parity and UI test plan. |
+
+### Desktop handoffs to verify
+
+| Location | Opens the desktop |
+| --- | --- |
+| Steam Library game tools | Manage builds, Fixes, Downloads, Back up saves |
+| Steam Store Versions | Edit Lua in desktop, Advanced launch editor, Open save backup manager |
+| Steam Store Depots | Select depot downloads in desktop, Generate DLC in desktop |
+| Steam Store Account | Mode / runtime, Plugin management, All settings |
+| Steam Store Fixes and Downloads | Open the desktop Fixes page for online actions that need the desktop, and Full download manager |
+
+Check the label and destination for each handoff and keep Steam's native
+Library, Workshop, launch options and Downloads routes covered separately
+under LT-05 and LT-06.
+
 ## Order of work
 
 | ID | Task | Start after |
@@ -330,6 +377,28 @@ install and download control tests, live browser authorization and online fix
 apply/revert, transfers with a configured cloud account, and a live Bodycam
 downgrade. Linux runtime coverage is native x64. Steam Deck, Flatpak, ARM64,
 and upgrades between separate tagged versions still need dedicated runs.
+
+## Bodycam live test on 12 December 2026
+
+The running candidate's embedded revision was
+`ee97ec32620f0ddd17ff49f1152f41849e54f26e`, built from the clean feature
+worktree. The system-installed package was `f512350`. Its running overlay was
+paused while the candidate was tested. Times below are local (+05:30).
+
+| Check | Result |
+| --- | --- |
+| Verify the target | The Bodycam v0.9.1 fix catalog entry pairs build `26707677` with `Bodycam.zip`. The saved selection specifies depot `2406771`, manifest `3682289723492604685`. |
+| Verify the existing downloader | At 03:48:10, the desktop Depots action requested the pinned manifest. The provider returned it, LuaTools validated it, and the existing downloader transferred old-build files to a separate test folder. Pause, Resume and Cancel worked. The standalone transfer was intentionally stopped after testing the controls. |
+| Select the version through Steam | The Store selection was blocked while the desktop job held the per-app lock. After pausing it, the same Store action applied the saved version at 03:49:18. Steam's Library row reported the installed version mismatch. |
+| Check the native install after restart | Steam restarted normally. It did not queue Bodycam or change its target build. The appmanifest still recorded build `26975234` and manifest `1046445221056998967`. The installed-app path supplies no install command for this mismatch, and its install probe treats an installed app as complete. |
+| Check test cleanup | The original Bodycam appmanifest, Lua contents, and SLS configuration matched their pre-test checksums. The validated depot manifest remains in the cache. The isolated partial transfer did not replace the installed game. |
+
+**Open task.** Confirm a supported native Steam update or rollback path for
+an already-installed game with a different depot selection. Completion means
+Steam reports the target build and depot after the transfer, with the user's
+existing game data preserved. The existing standalone depot path has passed
+manifest retrieval, transfer start, pause, resume and cancellation. A complete
+standalone download and a launch of v0.9.1 remain unverified.
 
 ## Past work to keep covered
 
