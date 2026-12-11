@@ -357,7 +357,9 @@
   function renderAdd(content) {
     if (game.LuaImported) {
       element('p','note','Lua imported. Manage versions, depots and fixes with LuaTools.',content);
-      if (game.SteamInstallState === 'Installed')
+      if (game.HasVersionMismatch)
+        element('p','note','Steam has a different version installed. Check the selected and installed manifests in Depots.',content);
+      else if (game.SteamInstallState === 'Installed')
         element('p','note','Steam reports the game is installed.',content);
       else if (steamDownloading)
         element('p','note','Steam download started. Track it in Steam Downloads.',content);
@@ -491,6 +493,8 @@
   }
 
   function renderVersions(content) {
+    if (game.HasVersionMismatch)
+      element('p','note','Steam has a different version installed. Use the desktop Builds page to download the selected depots to a separate folder.',content);
     const builds = game.SavedBuilds ?? [];
     if (!builds.length) {
       element('p','note','No saved versions.',content);
@@ -634,6 +638,8 @@
         const display = depot.LuaState === 'Pinned' ? 'Pinned: ' + depot.LuaManifest :
           depot.InstalledManifest ? 'Installed: ' + depot.InstalledManifest : depot.LuaState;
         element('span','',display,line);
+        if (depot.HasVersionMismatch)
+          element('small','', 'Installed: ' + depot.InstalledManifest,line);
         if (depot.CacheState && (depot.LuaState === 'Pinned' || depot.InstalledManifest))
           element('small','', 'Cache: ' + depot.CacheState,line);
         else if (depot.LuaState === 'Unpinned')

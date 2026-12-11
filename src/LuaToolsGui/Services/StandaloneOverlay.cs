@@ -17,7 +17,11 @@ internal static class StandaloneOverlay
         { Timeout = TimeSpan.FromSeconds(2) };
 
     internal sealed record DepotState(long DepotId, string? InstalledManifest, string? LuaManifest,
-        string LuaState, string? CacheManifest, string? CacheState, bool HasLegacyCopy = false);
+        string LuaState, string? CacheManifest, string? CacheState, bool HasLegacyCopy = false)
+    {
+        public bool HasVersionMismatch => LuaState == "Pinned" && InstalledManifest is not null &&
+            LuaManifest is not null && LuaManifest != InstalledManifest;
+    }
     internal sealed record FixState(string Id, string AppliedAt, int FileCount);
     internal sealed record BuildState(string Hash, string Label, string? BuildId, bool Active, bool Pinned);
 
@@ -28,6 +32,8 @@ internal static class StandaloneOverlay
     {
         public bool CanFetchManifests => Depots.Any(depot => OverlayManifestFetch.NeedsFetch(this, depot));
         public bool LuaImported => LuaFile is not null;
+        public bool HasVersionMismatch => SteamInstallState == "Installed" &&
+            Depots.Any(depot => depot.HasVersionMismatch);
         public int PinnedManifests => Depots.Count(depot => depot.LuaState == "Pinned");
         public int ValidPinnedManifests => Depots.Count(depot =>
             depot.LuaState == "Pinned" && depot.CacheState == "Valid");
@@ -493,7 +499,7 @@ internal static class StandaloneOverlay
                                 {
                                     var variant = vault.GetVariants(build.AppId).FirstOrDefault(saved => saved.Hash == buildHash);
                                     status = variant is not null && vault.Apply(build.AppId, variant)
-                                        ? "Build switched. Restart Steam if it still shows the old version."
+                                        ? "Saved version selected. Check Depots to see which version Steam has installed."
                                         : "Could not switch to that saved build. The Lua file or build may have changed.";
                                 }
                                 await connection.ShowStatusAsync(status, stop.Token);

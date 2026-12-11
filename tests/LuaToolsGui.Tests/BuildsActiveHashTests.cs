@@ -19,6 +19,17 @@ public class BuildsActiveHashTests
     private static readonly LuaVariant Default = Variant("bbb", LuaVariantKind.Default);
     private static readonly IReadOnlyList<LuaVariant> Stored = [Build, Default];
 
+    [Theory]
+    [InlineData("3682289723492604685", "1046445221056998967", null, "3682289723492604685")]
+    [InlineData(null, "1046445221056998967", "3682289723492604685", "1046445221056998967")]
+    [InlineData(null, null, "3682289723492604685", "3682289723492604685")]
+    public void DepotDownloadUsesActivePinBeforePublicManifest(string? pin, string? current, string? commented,
+        string expected)
+    {
+        var row = new DepotRow(2406771, "Game files", "", false, false, "", pin, commented, current);
+        Assert.Equal(expected, row.DownloadManifestId);
+    }
+
     [Fact]
     public void LiveMatchingAStoredVariant_IsThatVariant() =>
         Assert.Equal("aaa", BuildsViewModel.ResolveActiveHash("aaa", Stored, editBase: null));

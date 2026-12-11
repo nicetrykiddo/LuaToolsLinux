@@ -1,4 +1,349 @@
-# LuaTools-linux Task Breakdown
+# LuaTools Linux feature branch backlog
+
+This is the implementation plan for `feat/linux-feature-parity`. The baseline
+is `41e7057`. Use Steam's existing Library, Downloads, Workshop, and game
+Properties. Plan around the current Store and Library controls and share their
+results with the desktop app. Design for one user with Steam and, sometimes, the
+desktop app open together.
+
+The reported Store page appeared after the user accepted Steam's age prompt.
+Close the proposal for new Library integration, including automatic entry
+creation, shortcut creation, and the proposed build selector. Keep the existing
+Library row in regression testing.
+
+## Order of work
+
+| ID | Task | Start after |
+| --- | --- | --- |
+| LT-01 | Verify the existing Store Add and install flow | Ready |
+| LT-02 | Reproduce the first-click failure and intermittent crash | Ready, alongside LT-01 |
+| LT-03 | Protect shared writes and refresh both interfaces | Ready |
+| LT-04 | Reuse the existing Add and fix operations | LT-01 and LT-03 |
+| LT-05 | Simplify the existing overlay controls | LT-03 |
+| LT-06 | Close the gaps in button and sign-in testing | Ready, then continue with LT-04 and LT-05 |
+| LT-07 | Reduce repeated Steam scans | LT-01 |
+| LT-08 | Retire legacy paths and consolidate packaging checks | Ready after confirming each path's consumers |
+| LT-09 | Validate the portable release and upgrade | LT-01, LT-02, and LT-06 |
+| LT-10 | Evaluate additional features | Native install and sync work reliably |
+
+### LT-01 · Verify the existing Store Add and install flow
+
+**Why.** The install probe can confirm when Steam starts downloading. We still
+need to test the existing flow through completion and launch on the feature
+branch, with the desktop window closed.
+
+- [ ] Use a disposable test title. Record the app ID, build commit, active
+  Steam session mode, download timestamps, and install state. Include a Store
+  page with Steam's age prompt and confirm the overlay appears once the user
+  has accepted it and reached the actual app page.
+- [ ] Trace the current path in
+  [OverlayStoreAdd](../src/LuaToolsGui/Services/OverlayStoreAdd.cs),
+  [SteamInstallRequestProbe](../src/LuaToolsGui/Services/SteamInstallRequestProbe.cs),
+  and [SteamLibraryService](../src/LuaToolsGui/Services/SteamLibraryService.cs).
+  Fix the first stage that fails and add a regression check for it.
+- [ ] Keep metadata imported, download started, and install complete distinct
+  in status messages. Reuse Steam Downloads during transfer and check that the
+  existing **Open in Steam Library** action still works for the test title.
+- [ ] Keep manual depot or version downloads in the existing Builds and Depots
+  workflow.
+
+**Done when.** One Add request starts the expected download, Steam shows
+completion, and the test title launches from Steam. The overlay appears on the
+Store page after Steam's prompt is resolved. Failures identify the stage that
+stopped.
+
+### LT-02 · Reproduce the first-click failure and intermittent Steam crash
+
+**Why.** Both symptoms are intermittent. A second click starting a download and
+a Steam process aborting after a click are observations, not yet root causes.
+
+- [ ] Run the exact feature build with the desktop window closed. Repeat the
+  Add, install, launch, and Remove from LuaTools sequence on a test title at
+  least three times, including a fresh Steam start. Repeat with the desktop app
+  open. Use files and test data that can be removed safely.
+- [ ] Compare Store and Library install entry points. Capture the timestamps
+  for click, request acknowledgement, metadata refresh, download start, and
+  any abort. Record which process exited and whether the action was still
+  active. If Steam crashes, collect a short, redacted log and the crash details.
+- [ ] Exercise immediate double clicks, clicking while a state update arrives,
+  cancellation at a supported stage, retry after a reject, and removal during
+  and after a job. Verify the UI blocks conflicting operations or explains the
+  response.
+- [ ] Fix the verified failure, add a regression check at the layer where it
+  happened, and record the number of live cycles completed. Keep any crash
+  without a verified cause open.
+
+**Done when.** A single click is enough across the tested cycles. Removing
+LuaTools metadata reports the result and preserves unrelated files. Any
+observed crash has a reproducible case or an explicit remaining test item.
+
+### LT-03 · Share state safely and refresh both interfaces
+
+**Why.** The Store and desktop use the same data files, but desktop Builds
+listens for changes from its own process. Shared cache writes can also replace
+unrelated fields from an older in-memory copy.
+
+- [ ] For the shared writers in
+  [CacheService](../src/LuaToolsGui/Services/CacheService.cs), reuse the
+  lock, reload, update, and atomic write pattern from
+  [SettingsService](../src/LuaToolsGui/Services/SettingsService.cs).
+  Check history and app metadata updates for independent read-modify-write
+  gaps, then test two service instances updating separate fields.
+- [ ] Refresh only the affected visible app or settings section when shared
+  state changes. Reuse the existing Builds, Manage, and Settings refresh
+  paths. Preserve selection, keyboard focus, and unsaved text or a settings
+  draft when a background update arrives.
+- [ ] Verify both directions for import and removal, current build, build names,
+  depot pins, sign-in state, and settings. Check that either interface can open
+  after a change and see the current state immediately.
+
+**Done when.** Store, Library, and desktop converge on the same values without
+a manual refresh. Simultaneous changes to different fields survive. An open
+editor keeps user input and reports a conflict if the item being edited changes.
+
+### LT-04 · Reuse the existing download and install operations
+
+**Why.** Steam Add and desktop Add repeat provider selection, downloading, and
+import work. Online fixes already use the desktop's job factory and journal,
+but they can require the user to reopen the desktop and select the fix again.
+
+- [ ] Trace the Store path and
+  [ManifestJobFactory](../src/LuaToolsGui/Services/Downloads/ManifestJobFactory.cs).
+  Extract the smallest shared operation for fetching and importing a bundle so
+  both entry points use the same validation, progress, and cleanup rules.
+  Keep Steam-specific handoff logic in the existing overlay entry point.
+- [ ] Keep Steam responsible for normal app downloads. Keep the existing
+  per-app lock and the current scheduler where work needs cancellation,
+  retry, or background manifest recovery. Implement simple Add around one
+  accepted operation per app.
+- [ ] Investigate running an explicitly confirmed fix through the existing job
+  and journal without the desktop window. Preserve confirmation, progress,
+  error reporting, backup, and revert. If the existing job cannot safely run
+  without its desktop dependencies, keep the clear desktop handoff until the
+  code is ready to reuse.
+- [ ] Use shared job state only where the interfaces need it. Avoid recreating
+  Steam's Downloads UI or introducing a second scheduler for the same work.
+
+**Done when.** Both Add paths use shared rules and produce consistent results.
+Store Add works with the desktop closed. Any fix moved into Steam passes a full
+apply and revert test, and its result appears in desktop history when opened.
+
+### LT-05 · Simplify the existing overlay controls
+
+**Why.** The Library already has its own controls. LuaTools earns space there
+when an action would otherwise require opening a separate window.
+
+- [ ] Walk Store and Library controls on the same app. Keep Steam's own Play,
+  Properties, Downloads, and Workshop wherever they are available. Remove
+  redundant LuaTools links only once the native control is verified in that
+  view. Combine advanced desktop handoffs where the same screen serves them.
+- [ ] Keep the existing Store build switch and desktop Builds screen. Verify that
+  either entry point shows which build is active and gives feedback if a switch
+  cannot be applied while another operation is running.
+- [ ] Keep full Lua editing, the advanced launch editor, runtime or plugin
+  setup, and the full save manager in their existing desktop tools. Keep in
+  Steam any simple action whose full workflow has been verified there.
+- [ ] Check keyboard navigation, focus after refresh, narrow widths, and which
+  controls appear for an installed app, an uninstalled tracked app, and an
+  app that LuaTools does not track.
+
+**Done when.** Each remaining button either performs its stated action or shows
+a clear reason it is unavailable. Existing build switching still works, and the
+same action appears once per view.
+
+### LT-06 · Run the remaining live UI and functional checks
+
+**Why.** The baseline has 456 passing .NET tests and 44 passing overlay tests.
+Earlier live checks covered rendering, Add's first-click feedback, native
+launch options, and some desktop handoffs. Several failure paths have only
+been tested with fixtures.
+
+- [ ] Recheck library install progress and error, unavailable Store actions,
+  rename drafts during background refresh, and sign-in feedback in live Steam.
+  Verify the first Add click, disabled busy controls, retry after a failure,
+  and usable reduced-motion feedback. Keep regression tests for these states.
+- [ ] Exercise local Lua, ZIP, and manifest import. Check replacement review,
+  cancel, and backup. Verify a local fix can be applied and reverted safely and
+  an online fix reports whether it was queued or opened in the desktop app.
+- [ ] Test browser sign-in success, failure, cancellation, and the saved session
+  becoming available to the other interface. Capture only redacted results.
+- [ ] Test existing download controls with real jobs. Verify pause and resume
+  where supported, cancellation, error or retry, and history in both interfaces.
+  Confirm Steam's own download controls remain usable.
+- [ ] Maintain a click-to-result matrix with the actual outcome for each control.
+  Include Steam-native navigation separately from desktop handoffs, and mark
+  cases as **automated**, **live verified**, or **blocked**. Record the exact
+  build and reason for any blocked case.
+
+**Done when.** All buttons shipped in Steam have a tested route, immediate
+feedback, and a correct result or actionable error. Full workflows that need
+external services have a live result or a clearly recorded blocker.
+
+### LT-07 · Reduce repeated Steam scans
+
+**Why.** The overlay currently builds detailed snapshots for all tracked apps
+on each scan. This repeats work when the visible page and app data are unchanged.
+
+- [ ] Measure a scan and a click-to-response cycle with a small and a larger
+  Library. Keep background manifest recovery working while avoiding repeated
+  reads of unchanged saves, build indexes, or fix journals for apps outside
+  the current views.
+- [ ] After changing which data gets refreshed, run the existing selection
+  checks. Switch between app pages and Library Home while an action is pending
+  to ensure a stale result cannot attach to a different app.
+
+**Done when.** Polling does less redundant work in the measured case, active
+changes still appear promptly, and each Library command stays bound to the
+correct app across navigation.
+
+### LT-08 · Remove duplicated maintenance paths
+
+**Why.** On Linux the legacy popup injector exits, yet desktop startup still
+hosts its HTTP listener. The repo also builds a smaller Linux client alongside
+the shipped client, and several workflows produce overlapping x64 artifacts.
+
+- [ ] Confirm whether any supported browser or plugin still needs the legacy
+  listener. If the Linux client has no supported consumer, stop starting the old
+  stack by default. Verify the current overlay, desktop protocol links, settings,
+  and startup with Steam running and closed.
+- [ ] Inventory the unique tests in `src/LuaToolsLinux` and its test harness.
+  Port useful checks to the shipped `LuaToolsGui` project before removing
+  obsolete CI jobs or retiring the smaller client.
+- [ ] Share the packaging and helper build steps that genuinely match between
+  Linux CI and release workflows. Preserve the different outputs and installer
+  responsibilities for Arch and portable builds. Verify each retained workflow
+  produces the expected artifact and runs its existing checks.
+- [ ] Update [README](../README.md), [LINUX](../LINUX.md),
+  [COMPARISON](../COMPARISON.md), and [CONTRIBUTING](../CONTRIBUTING.md) where they
+  still describe superseded paths. Keep platform support and live test results
+  separate from documented feature availability.
+
+**Done when.** The supported Linux workflow has an identifiable entry point and
+one maintained path for each shared build step. No supported caller or unique
+test was lost in the cleanup.
+
+### LT-09 · Validate the release, upgrade, and compatibility paths
+
+- [ ] Build the self-contained x64 archive from the candidate commit. Verify the
+  checksum, rootless install, desktop URL handler, session watcher, and first
+  overlay launch under a clean user profile.
+- [ ] Test an upgrade between two versioned artifacts, a bad or missing archive
+  checksum, and uninstall while preserving app settings and user data.
+- [ ] Test Steam quitting and restarting, both packaging paths where available,
+  and a second Linux setup. Keep Steam Deck, Flatpak, and ARM64 status explicit
+  until a suitable environment passes the required checks.
+- [ ] Publish only after the release artifact and live test record match the
+  reviewed commit. Verify the public download and upgrade path after publication.
+
+**Done when.** A new user can install, open both overlays, upgrade, and uninstall
+using the documented path. Release notes state the runtime configurations that
+passed and the ones still awaiting tests.
+
+### LT-10 · Evaluate additional features after the core flows
+
+- [ ] **Verify and repair per app.** Start with a read-only report that explains
+  which stage is incomplete. Reuse the existing doctor, manifest verification,
+  and install checks. Add a repair only for a proven failure and provide a
+  way to confirm and recover from changes.
+- [ ] **Controller navigation and Steam Deck.** Test the small Library controls
+  and existing Steam screens on real hardware before adding a separate UI.
+- [ ] **Workshop downloads and save tools.** Keep the official Workshop page
+  and current save manager. Revisit downloads or additional save actions once a
+  specific user workflow needs more than those existing tools.
+- [ ] **Other storage and platforms.** Start with Steam's existing storage
+  choices. Revisit exposing a destination in LuaTools only if a supported flow
+  cannot use them. Treat Flatpak and ARM64 as separate compatibility work with
+  runnable test environments.
+
+## Verification on 9 December 2026
+
+Desktop and overlay changes were made on `feat/linux-feature-parity`.
+The live Steam client used the SLSsteam session. The test title was OpenTTD
+(App ID 1536610). It had no previous Lua or appmanifest in the test library.
+
+| Task | Result in this pass | What still needs evidence |
+| --- | --- | --- |
+| LT-01 | Live source lookup, import, Steam download, completed install, and Library entry. Added regressions for a bare Lua using a staging filename and a slow Steam handoff. | Successful launch and an age-confirmation transition. |
+| LT-02 | Reproduced two failures. A temporary filename beginning with digits could be mistaken for an App ID. The Steam download probe could time out before Steam published the appmanifest. The Store removal test kept the executable and Steam client intact. | Three complete clean cycles in both desktop states and the root cause of any intermittent Steam process crash. |
+| LT-03 | The shared cache merges writes under a cross-process lock. The desktop notices external import and removal in Manage without a refresh click. Builds preserves the selected app and checks for conflicting file changes before saving a draft. Settings and session data reload from disk. | Repeat concurrent build rename, depot pin edits, and browser sign-in in live Steam. |
+| LT-04 | Store and desktop reuse the manifest provider dispatch and import validation. Both use the existing per-app install coordination. | Apply and revert an online fix end to end. Keep the existing desktop handoff for jobs that require the desktop. |
+| LT-05 | Recognized the direct Steam Library shell target. Store and Library progress messages now follow Steam's current state. Verified the Library row lives with Steam's native Play and game links. | Verify redundancy, focus, and navigation in each installed, uninstalled, and untracked state before dropping shortcuts. |
+| LT-06 | Passed the .NET and Node suites, desktop navigation smoke at reduced motion, and native wrapping checks for long Fixes notes. Covered Store lookup and confirmation, import pending, install reporting, and removal in live Steam. | Browser sign-in success and cancellation, real download queue controls, and remaining live Steam handoffs. |
+| LT-07 | Fix journals and saved builds for background apps are reused for ten seconds. The visible app refreshes immediately, and manifest recovery still runs on each scan. The fixture deletes a fix record between scans to check both behaviors. | Compare timed scans in a larger Steam library and exercise navigation during a live job. |
+| LT-08 | Linux no longer starts the old popup listener. CI and release share the x64 payload build. The smaller client passed its existing smoke tests and remains in CI for its unique coverage. | Port any remaining unique checks before retiring the smaller client. |
+| LT-09 | Built and checksummed a self-contained x64 archive. Rootless installation, reinstall over an existing payload, uninstall with settings kept, and missing or bad checksum handling passed. Ubuntu 22.04 ran `--doctor` with ICU installed. | Upgrade between two released versions, full Steam sessions on a second system, and Steam Deck, Flatpak, and ARM64 tests. |
+| LT-10 | A per-app read-only report can reuse the appmanifest, imported Lua, and depot checks. The existing Workshop, save manager, and Steam storage controls cover the current requests. | Begin a new feature after the launch path passes. Controller and Deck checks need the hardware. |
+
+### Steam run
+
+All times are local (+05:30).
+
+1. At 15:52, the Store showed the source list and accepted the import
+   confirmation. The provider response was rejected before Steam received
+   an install command. Staged downloads use a unique prefix. Bare Lua now
+   checks the original provider basename and still validates the App ID
+   declared in the file.
+2. On the next build, one confirmation at 15:55:36 imported the Lua at
+   15:55:49. Steam started transferring at 15:56:15 and reported fully
+   installed at 15:56:46. The old probe timed out before the transfer.
+   The new timing covers that preparation interval.
+3. Steam opened the Library entry and showed its Play button. Play failed
+   with **Compatibility tool failed** (`AppError_51`). The game process did
+   not start. Steam recorded an unknown compatibility tool for this title.
+4. Remove from LuaTools finished at 16:04:34. The test Lua was removed, the
+   Steam appmanifest remained, and the executable checksum was unchanged.
+   The Steam process stayed running.
+
+### Control coverage
+
+| Control group | Verified behavior | Coverage |
+| --- | --- | --- |
+| Store Add, source list, confirm, removal | Source discovery reports availability. Confirm enters a pending state. Removal preserves Steam's installed files. | Live and automated |
+| Store and Library Install, progress, retry | Steam state overrides a stale timeout, duplicate clicks are gated, and the probe waits for delayed preparation. | Download live verified. Retry and overlap automated. |
+| Native Play, Library, Downloads, Workshop, launch options | Existing Steam routes are retained. The OpenTTD Library entry resolved and Play entered Steam's launch flow. | Library and Play live verified. Launch completion blocked. Other route checks automated. |
+| Versions, rename, depot pins, local import review | Source and target IDs are validated. Existing drafts and pending state survive redraws. | Automated and isolated file fixtures |
+| Fix catalog, confirm, queue, revert | Loading and failures stay in the active game detail. Existing job and rollback controls are wired. | Catalog layout and rollback fixtures verified. Online apply and revert pending. |
+| Downloads, pause, resume, cancel, history | Existing Steam and LuaTools download tools retain their different job controls. | Automated. Live LuaTools job controls pending. |
+| Account, settings, add, setup, save, and advanced editor handoffs | Bindings and supported local routes are covered. | Automated and desktop smoke. Browser authentication still needs verification. |
+
+Rust is scheduled for a separate branch after the live checks above are complete.
+
+## Verification on 12 December 2026
+
+The feature branch incorporates main at `56fbe3a`. The live Steam tests used
+the SLSsteam session and Mini Pipes (App ID 1888660).
+
+| Check | Result |
+| --- | --- |
+| Reproduce the crash | Before the fix, import succeeded at 03:10:09 and Steam crashed at 03:10:10 as SLSsteam reloaded its Lua. The crash trace went through SLSsteam and LuaJIT. |
+| Mini Pipes with desktop closed | One confirmation imported at 03:13:09. Steam started downloading at 03:13:25, finished at 03:13:36, and launched at 03:14:38. Store removal finished after the game closed. |
+| Mini Pipes with desktop open | A fresh import installed at 03:17:28. Steam launched the game at 03:21:13. Store removal completed at 03:25:52. |
+| File and process checks | In both passes, removal deleted the test Lua and preserved the appmanifest and executable checksum. Steam stayed on the same PIDs. |
+| Save backups | With the released Ludusavi binary and isolated save files, the desktop preview showed the selected save and then rejected an empty preview for the same game. Local backup content and the restore preview also verified. |
+| Game data | Isolated Steam fixtures verify that an offline playtime edit is blocked when CloudRedirect manages that game and that other titles still accept local edits. |
+| Bodycam old build | Fix catalog metadata pairs v0.9.1 build `26707677` with the fix archive. Steam recorded installed build `26975234`, and the selected old manifest is missing from the local cache. Store, Library, and doctor now distinguish this mismatch. Inspection left the installed game and fix archive alone. |
+| Packaging | The rootless x64 archive passed checksum, reinstall, bad and missing checksum, and uninstall preservation checks. |
+
+The native Mini Pipes tests covered a fresh Steam process and both desktop
+states. Broader verification still includes age confirmation, separate Library
+install and download control tests, live browser authorization and online fix
+apply/revert, transfers with a configured cloud account, and a live Bodycam
+downgrade. Linux runtime coverage is native x64. Steam Deck, Flatpak, ARM64,
+and upgrades between separate tagged versions still need dedicated runs.
+
+## Past work to keep covered
+
+The Library row, native launch options, desktop launch-editor loading fix,
+Library install feedback, Store shortcut gating, rename draft preservation,
+sign-in feedback, and button pending states are implemented in the baseline.
+They stay in LT-06 for regression and live verification. The portable installer
+and update code also exist. LT-09 covers the remaining release validation.
+
+<details>
+<summary>Original Linux porting checklist (historical)</summary>
+
+The unchecked items below record the original port plan. Use the backlog above
+for current feature branch work.
 
 ## Phase 1: Foundation
 
@@ -81,3 +426,5 @@
 - [ ] 10.2 Update .gitignore for Avalonia
 - [ ] 10.3 Test on Arch Linux with KDE
 - [ ] 10.4 Commit and push to GitHub
+
+</details>

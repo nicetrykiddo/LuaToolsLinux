@@ -71,6 +71,19 @@ test('Library actions use selected app ID and block repeated clicks',()=>{
   const next=f.evaluate();assert.equal(next.action,'install-game');assert.equal(next.appId,105600);
   assert.equal(f.evaluate(),null);
 });
+test('Library directs an installed version mismatch to the existing build tools',()=>{
+  const game={AppId:2406770,Name:'Bodycam',LuaImported:true,SteamInstallState:'Installed',
+    HasVersionMismatch:true};
+  const f=run('https://steamloopback.host/routes/library/home',game);
+  f.evaluate();
+  const root=f.details.children.find(n=>n.id==='luatools-library-controls');
+  const [bar,status]=root.shadowRoot.children[1].children;
+  assert.match(status.textContent,/different version installed/);
+  assert.ok(!bar.children.some(n=>n.textContent==='Install with LuaTools'));
+  bar.children.find(n=>n.textContent==='Manage builds').click();
+  assert.equal(f.evaluate().action,'desktop-builds');
+});
+
 test('Steam shared route can show selected game without touching unrelated views',()=>{
   const game={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'Installed'};
   const f=run('https://steamloopback.host/routes/',game);

@@ -259,7 +259,7 @@
                     Margin="8,0,0,0"
                     Command="{Binding StartDepotDownloadCommand}"
                     Content="{x:Static res:Strings.Builds_Action_Download}"
-                    IsEnabled="{Binding HasSelection}"
+                    IsEnabled="{Binding CanStartDepotDownload}"
                     IsVisible="{Binding IsBrowseMode, Converter={StaticResource BoolToVis}}" />
                 <Button
                     Margin="8,0,0,0"

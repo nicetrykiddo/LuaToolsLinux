@@ -84,6 +84,9 @@ internal static class LinuxDoctor
         if (game.BytesToDownload > 0)
             output.WriteLine($"Download: {game.BytesDownloaded} of {game.BytesToDownload} bytes.");
         output.WriteLine($"Pinned depot manifests: {game.ValidPinnedManifests} verified out of {game.PinnedManifests}.");
+        if (game.HasVersionMismatch)
+            foreach (var depot in game.Depots.Where(depot => depot.HasVersionMismatch))
+                output.WriteLine($"Depot {depot.DepotId} has manifest {depot.InstalledManifest} installed and {depot.LuaManifest} selected.");
         foreach (var depot in game.Depots.Where(depot => depot.CacheState is "Missing" or "Invalid"))
             output.WriteLine($"Depot {depot.DepotId}, manifest {depot.CacheManifest}: {depot.CacheState}.");
         output.WriteLine($"Stored builds: {game.SavedBuilds?.Length ?? 0}.");

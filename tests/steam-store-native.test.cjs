@@ -200,6 +200,23 @@ test('imported Lua offers a Steam install retry for a game not installed', () =>
   assert.ok(f.product.contains(f.purchase));
 });
 
+test('an installed build mismatch displays both manifest IDs and leaves native install alone', () => {
+  const game={AppId:2406770,Name:'Bodycam',LuaImported:true,SteamInstallState:'Installed',
+    HasVersionMismatch:true,Depots:[{DepotId:2406771,LuaState:'Pinned',LuaManifest:'111',
+      InstalledManifest:'222',HasVersionMismatch:true,CacheState:'Missing'}],Fixes:[],SavedBuilds:[]};
+  const f=fixture('https://store.steampowered.com/app/2406770/Bodycam/',[game]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Manage game').click();
+  findButton(root.shadow,'Add game').click();
+  assert.ok(children(root.shadow).some(n=>n.textContent.includes('different version installed')));
+  assert.equal(findButton(root.shadow,'Install with LuaTools'),undefined);
+  findButton(root.shadow,'Depots').click();
+  assert.ok(children(root.shadow).some(n=>n.textContent === 'Pinned: 111'));
+  assert.ok(children(root.shadow).some(n=>n.textContent.trim() === 'Installed: 222'));
+  assert.equal(f.evaluate(),null);
+});
+
 test('Steam install disables duplicate clicks until the service responds', () => {
   const game={AppId:2406770,Name:'Bodycam',LuaImported:true,
     SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[]};

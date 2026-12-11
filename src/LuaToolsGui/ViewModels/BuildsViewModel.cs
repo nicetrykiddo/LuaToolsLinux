@@ -59,6 +59,8 @@ public record DepotRow(
 
     public bool IsPinActive => ManifestId is not null;
 
+    internal string? DownloadManifestId => ManifestId ?? PublicManifestId ?? CommentedManifestId;
+
     public string? OutdatedLabel =>
         ManifestId is not null && PublicManifestId is not null && ManifestId != PublicManifestId
             ? string.Format(Resources.Strings.Builds_ManifestLatest, PublicManifestId)
@@ -113,6 +115,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     private List<LuaTileViewModel> _allGames = [];
 
     private long _depotLoadToken;
+    private long _resolvedDepotLoadToken;
 
     private readonly DepotDownloaderService _depotTool;
     private readonly DownloadQueue _queue;
@@ -175,7 +178,6 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
         IsRenaming = false;
         DepotSearchText = "";
         RefreshVariants();
-        _ = LoadDepotsAsync();
         _ = LoadBuildHistoryAsync();
     }
 
@@ -329,7 +331,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     partial void OnSelectedVariantChanged(VariantRowViewModel? value)
     {
         IsRenaming = false;
-        if (!_suppressDepotReload) _ = LoadDepotsAsync();
+        if (!_suppressDepotReload && !_refreshingVariants) _ = LoadDepotsAsync();
     }
 
     private bool SelectionDescribesLive => SelectedVariant is null or { IsActive: true };
@@ -393,7 +395,6 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
             return;
         }
         RefreshVariants(useExistingFiles: true);
-        _ = LoadDepotsAsync();
     }
 
     private void RefreshVariants(bool useExistingFiles = false, bool appLocked = false)
@@ -404,6 +405,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
         _refreshingVariants = true;
         try { RefreshVariantsCore(useExistingFiles || (!appLocked && gate is null)); }
         finally { _refreshingVariants = false; }
+        if (!_suppressDepotReload) _ = LoadDepotsAsync();
     }
 
     private void RefreshVariantsCore(bool useExistingFiles)
@@ -700,6 +702,14 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
 
     public bool IsBrowseMode => !IsSelectMode;
 
+    private (long AppId, string? Hash, bool Live)? _depotPickerTarget;
+
+    private (long AppId, string? Hash, bool Live)? CurrentDepotTarget =>
+        ActiveGame is { } game ? (game.AppId, SelectedVariant?.Hash, SelectionDescribesLive) : null;
+
+    public bool CanStartDepotDownload =>
+        HasSelection && _resolvedDepotLoadToken == _depotLoadToken && _allInLua.Count > 0;
+
     [ObservableProperty] private IReadOnlyList<DepotPickRow> _depotPicks = [];
 
     public string DownloadConfirmLabel => string.Format(
@@ -757,7 +767,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     [RelayCommand]
     private void StartDepotDownload()
     {
-        if (ActiveGame is not { } game) return;
+        if (!CanStartDepotDownload || IsSelectMode || ActiveGame is not { } game) return;
 
         foreach (var old in DepotPicks) old.PropertyChanged -= OnPickChanged;
 
@@ -769,7 +779,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
             .Where(r => !r.IsDlc || r.Size > 0)
             .Select(r =>
             {
-                string? mid = r.ManifestId ?? r.PublicManifestId ?? r.CommentedManifestId;
+                string? mid = r.DownloadManifestId;
                 string? path = mid is null ? null : _depotTool.ResolveManifestPath(r.Id, mid);
 
                 long size =
@@ -814,6 +824,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
         try { Directory.CreateDirectory(defaultRoot); } catch { /* the Change picker still opens */ }
         DepotOutDir = defaultRoot;
 
+        _depotPickerTarget = CurrentDepotTarget;
         IsSelectMode = true;
         OnPropertyChanged(nameof(DownloadConfirmLabel));
         OnPropertyChanged(nameof(HasDepotSelection));
@@ -825,7 +836,11 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     {
         foreach (var p in DepotPicks) p.PropertyChanged -= OnPickChanged;
         DepotPicks = [];
+        _depotPickerTarget = null;
         IsSelectMode = false;
+        OnPropertyChanged(nameof(DownloadConfirmLabel));
+        OnPropertyChanged(nameof(HasDepotSelection));
+        RaiseSpaceProps();
     }
 
     private static bool WantedLanguage(string? depotLanguage, string? steamLanguage) =>
@@ -879,7 +894,12 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     [RelayCommand]
     private void ConfirmDepotDownload()
     {
-        if (ActiveGame is not { } game) return;
+        if (!IsSelectMode) return;
+        if (ActiveGame is not { } game || _depotPickerTarget != CurrentDepotTarget)
+        {
+            CancelDepotDownload();
+            return;
+        }
 
         var selections = DepotPicks
             .Where(p => p is { IsSelected: true, CanDownload: true })
@@ -1049,6 +1069,8 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     private async Task LoadDepotsAsync(bool quiet = false)
     {
         long token = ++_depotLoadToken;
+        if (IsSelectMode && _depotPickerTarget != CurrentDepotTarget) CancelDepotDownload();
+        OnPropertyChanged(nameof(CanStartDepotDownload));
         if (ActiveGame is not { } game)
         {
             _allInLua = []; _allMissing = []; _allUnknown = [];
@@ -1092,7 +1114,9 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
             LatestBuildLabel = string.Format(Resources.Strings.Builds_LatestBuild, info.PublicBuildId);
 
         BuildRows(info, lua);
+        _resolvedDepotLoadToken = token;
         IsLoadingDepots = false;
+        OnPropertyChanged(nameof(CanStartDepotDownload));
 
         var named = Declarations(lua).Where(e => e.Value.Comment is not null).Select(e => e.Key).ToHashSet();
         var unnamedDlc = info.Depots.Where(d => d.DlcAppId is not null).Select(d => d.DlcAppId!.Value)

@@ -354,6 +354,8 @@ public sealed class StandaloneOverlayTests
                     "appid" "100"
                     "name" "Example"
                     "installdir" "Example"
+                    "StateFlags" "4"
+                    "SizeOnDisk" "100"
                     "InstalledDepots"
                     {
                         "101" { "manifest" "998" }
@@ -399,6 +401,9 @@ public sealed class StandaloneOverlayTests
             Assert.True(installed.LuaParsed);
             Assert.Equal(2, installed.PinnedManifests);
             Assert.Equal(1, installed.ValidPinnedManifests);
+            Assert.True(installed.HasVersionMismatch);
+            Assert.Equal(101, Assert.Single(installed.Depots, depot => depot.HasVersionMismatch).DepotId);
+            Assert.False((installed with { SteamInstallState = "Downloading" }).HasVersionMismatch);
             Assert.Collection(installed.Depots,
                 depot => Assert.Equal(new StandaloneOverlay.DepotState(101, "998", "999", "Pinned", "999", "Valid"), depot),
                 depot => Assert.Equal(new StandaloneOverlay.DepotState(102, null, "1000", "Pinned", "1000", "Invalid"), depot),

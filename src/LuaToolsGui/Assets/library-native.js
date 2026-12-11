@@ -109,6 +109,7 @@
   const installBusy = Boolean(state.installRequest || add?.Busy);
   const steamDownloading = ['Downloading','Staging'].includes(game.SteamInstallState);
   const steamInstallStatus = steamDownloading ? 'Steam download in progress.' :
+    game.HasVersionMismatch ? 'Steam has a different version installed. Open Manage builds to review the selected depots.' :
     game.SteamInstallState === 'Installed' && (add?.SteamInstallAttempt ||
       globalThis.luatoolsLibraryStatusAction === 'install-game' || state.installTimeout) ?
       'Steam reports the game is installed.' : '';
