@@ -200,6 +200,35 @@ test('imported Lua offers a Steam install retry for a game not installed', () =>
   assert.ok(f.product.contains(f.purchase));
 });
 
+test('Steam install disables duplicate clicks until the service responds', () => {
+  const game={AppId:2406770,Name:'Bodycam',LuaImported:true,
+    SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[]};
+  const prior={AppId:2406770,Phase:'failed',Message:'Previous attempt failed.',
+    Busy:false,SteamInstallAttempt:true,Sources:[]};
+  const f=fixture('https://store.steampowered.com/app/2406770/Bodycam/',[game],[prior]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Manage game').click();
+  findButton(root.shadow,'Add game').click();
+  findButton(root.shadow,'Install with LuaTools').click();
+  const waiting=findButton(root.shadow,'Starting Steam download…');
+  assert.equal(waiting.disabled,true);
+  assert.equal(findButton(root.shadow,'Remove from LuaTools').disabled,true);
+  waiting.click();
+  assert.equal(f.evaluate([game],[prior]).action,'install-game');
+  assert.equal(f.evaluate([game],[prior]),null);
+  assert.equal(findButton(root.shadow,'Starting Steam download…').disabled,true);
+  assert.equal(f.context.luatoolsStoreNative.message,'Requesting Steam installation…');
+  f.context.luatoolsShowStatus('An install request is already running.', 'install-game');
+  assert.notEqual(findButton(root.shadow,'Install with LuaTools').disabled,true);
+  findButton(root.shadow,'Install with LuaTools').click();
+  const active={...prior,Phase:'registering',Busy:true,Message:'Requesting Steam download…'};
+  f.evaluate([game],[active]);
+  assert.equal(findButton(root.shadow,'Starting Steam download…').disabled,true);
+  f.evaluate([game],[{...active,Phase:'failed',Busy:false,Message:'No progress.'}]);
+  assert.notEqual(findButton(root.shadow,'Install with LuaTools').disabled,true);
+});
+
 test('file import keeps a spinner until the import callback finishes', () => {
   const f=fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/');
   f.evaluate();
@@ -258,6 +287,21 @@ test('removal hides stale import sources until they are checked again', () => {
     node.textContent.includes('Steam download started.')),false);
   f.evaluate([{...game,LuaImported:false}],[{...completed,Phase:'ready',Message:null}]);
   assert.ok(findButton(root.shadow,'Add to LuaTools'));
+});
+
+test('outdated source confirmation disappears when import state changes', () => {
+  const source={Name:'source-one',Label:'Source One',CanDownload:true};
+  const ready={AppId:1888660,Phase:'ready',Busy:false,Sources:[source]};
+  const f=fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/',[],[ready]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Add with LuaTools').click();
+  findButton(root.shadow,'Add to LuaTools').click();
+  assert.ok(findButton(root.shadow,'Import game'));
+  f.evaluate([], [{...ready,Phase:'failed',Message:'Import failed.'}]);
+  assert.equal(findButton(root.shadow,'Import game'),undefined);
+  assert.equal(findButton(root.shadow,'Add to LuaTools'),undefined);
+  assert.ok(findButton(root.shadow,'Find available sources'));
 });
 
 test('Steam and desktop versions use dated history without treating Build IDs as manifests', () => {
@@ -521,11 +565,11 @@ test('install click locks instantly, survives Steam redraws, and re-enables afte
   assert.ok(install);
   install.click();
   install.click();
-  assert.equal(findButton(root.shadow,'Install with LuaTools').disabled,true);
+  assert.equal(findButton(root.shadow,'Starting Steam download…').disabled,true);
   assert.ok(children(root.shadow).some(node => node.className.includes('spinner')));
   assert.equal(f.evaluate().action,'install-game');
   assert.equal(f.evaluate(),null);
-  assert.equal(findButton(root.shadow,'Install with LuaTools').disabled,true);
+  assert.equal(findButton(root.shadow,'Starting Steam download…').disabled,true);
 
   const busy={AppId:2406770,Phase:'registering',Busy:true,SteamInstallAttempt:true,
     Message:'Requesting Steam download…',Sources:[]};

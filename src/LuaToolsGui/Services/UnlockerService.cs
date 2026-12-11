@@ -18,7 +18,7 @@ namespace LuaToolsGui.Services;
 public class UnlockerService(SteamService steam, SettingsService settings, CacheService cache, GithubProxy gh)
 {
 
-    // An explicit Mode-page choice. A background overlay must never install a Steam module.
+    // Used by desktop first-run setup or an explicit Mode-page choice, never by the background overlay.
     private const string SlsVersion = "v3.0";
     private const string SlsArchiveHash = "f65d3798576d9b21b5516ca1827a846b0b80227aa911470ee2a675b218ef707c";
     private const string SlsModuleHash = "903ce441bb2da5b73f9fa610e55202be3d4251ebc6ae22a3242f58117f6d2946";
@@ -86,6 +86,11 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
             string payload = Path.Combine(Path.GetDirectoryName(setup)!, "bin", "SLSsteam.so");
             if (!File.Exists(payload) || AssetHash.OfFile(payload) != SlsModuleHash)
                 return ModeInstallResult.Fail("slsteam-moon module SHA-256 verification failed.");
+
+            // Steam may have been launched during the network download. Do not replace
+            // native integration files in a running session.
+            if (SteamService.IsSteamRunning())
+                return ModeInstallResult.Fail("Steam started during setup. Exit Steam normally and retry.");
 
             string config = SlsManifestPinSync.ConfigPath;
             string configDir = Path.GetDirectoryName(config)!;

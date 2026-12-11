@@ -52,6 +52,7 @@ public partial class MainWindow : Window
         _protocolTimer.Tick += async (_, _) =>
         {
             if (_handlingProtocol) return;
+            await viewModel.Onboarding.ResumeFirstRunIfSteamClosedAsync();
             string? url = ProtocolService.TryReadPending();
             if (url is not null) await HandleProtocolAsync(url);
             else if (OperatingSystem.IsLinux()) await RefreshSharedStateAsync();
@@ -68,10 +69,10 @@ public partial class MainWindow : Window
                 return;
             }
             var cache = _services.GetRequiredService<CacheService>();
-            if (!cache.OnboardingComplete && Program.StartupUrl is null)
-                viewModel.Onboarding.OpenSetup();
             viewModel.Onboarding.RefreshHome = () =>
                 _services.GetRequiredService<HomeViewModel>().LoadAsync();
+            if (!cache.OnboardingComplete && Program.StartupUrl is null)
+                await viewModel.Onboarding.InitializeFirstRunAsync();
             _protocolTimer.Start();
             if (Program.StartupUrl is { } startup)
             {

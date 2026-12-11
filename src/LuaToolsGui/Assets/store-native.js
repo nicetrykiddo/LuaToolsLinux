@@ -304,7 +304,11 @@
     'workshop':() => enqueue('workshop'),
     'fetch-manifests':() => enqueue('fetch-manifests'),
     'cancel-import-download':() => enqueue('cancel-import-download'),
-    'install-game':() => { enqueue('install-game'); state.message = 'Requesting Steam installation…'; render(true); },
+    'install-game':() => {
+      if (importBusy() || steamDownloading || !enqueue('install-game')) return;
+      state.message = 'Requesting Steam installation…';
+      render(true);
+    },
     'generate-dlc':() => {
       enqueue('generate-dlc');
       state.confirmDlc = false;
@@ -363,16 +367,16 @@
       if (game.SteamInstallState !== 'Installed') {
         const installControls = element('div','buttons',null,content);
         workingButton(steamDownloading ? 'Steam download in progress…' :
-          add?.SteamInstallAttempt && add.Busy ? 'Starting Steam download…' :
+          pending('install-game') || (add?.SteamInstallAttempt && add.Busy) ? 'Starting Steam download…' :
           'Install with LuaTools','install-game',installControls,'primary',
           importBusy() || steamDownloading);
         if (pending('install-game')) activity(content);
       }
       const cleanupControls = element('div','buttons',null,content);
       workingButton(state.removing ? 'Removing…' : 'Remove from LuaTools',
-        'ask-remove-luatools',cleanupControls,'subtle',importBusy());
+        'ask-remove-luatools',cleanupControls,'subtle',importBusy() || steamDownloading);
       actionHandlers['ask-remove-luatools'] = () => {
-        if (state.removing) return;
+        if (importBusy() || steamDownloading) return;
         state.confirmRemove = true;
         render(true);
       };
@@ -383,7 +387,7 @@
           'Deletes the imported Lua, its saved builds and this app’s SLSsteam registration. ' +
           'Steam game files are NOT deleted. Installed games can remain in Steam Library.',confirmation);
         const choices = element('div','buttons',null,confirmation);
-        workingButton('Confirm removal','remove-luatools',choices,'primary',importBusy());
+        workingButton('Confirm removal','remove-luatools',choices,'primary',importBusy() || steamDownloading);
         button('Cancel','cancel-remove-luatools',choices);
         actionHandlers['cancel-remove-luatools'] = () => {
           state.confirmRemove = false;
@@ -972,6 +976,10 @@
     state.statusAt = Date.now();
     if (action) delete state.pendingActions[action];
     if (action === 'remove-luatools') state.removing = false;
+    if (action === 'install-game') {
+      render(true);
+      return;
+    }
     const status = state.card.querySelector('.feedback');
     if (status) {
       status.textContent = state.message;

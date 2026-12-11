@@ -14,11 +14,25 @@ bash install-portable.sh --latest
 ~/.local/bin/luatools-linux --doctor
 ```
 
-The installer needs no root access, refuses unrelated installation folders, and preserves settings and Steam files on uninstall. It requires native Steam and systemd user services for automatic overlay startup. See [portable setup and limits](LINUX.md#rootless-portable-installation-preview).
+The installer needs no root access, refuses unrelated installation folders, and preserves settings and Steam files on uninstall. It requires native Steam and systemd user services for automatic overlay startup. See [portable setup and limits](LINUX.md#rootless-install-steam-deck-and-immutable-linux).
 
-## Install on Arch Linux
+## Install on Arch Linux or CachyOS
 
-Use native Steam from your package manager. The AUR recipe is in this repository; it has **not** been published to AUR yet.
+These instructions are for x86_64 desktop installations of Arch Linux and CachyOS. Use the native Steam package (not Flatpak). The AUR recipe is in this repository; it has **not** been published to AUR yet.
+
+1. Open a terminal and install the build prerequisites (this also updates your system):
+
+```sh
+sudo pacman -Syu --needed base-devel git
+```
+
+If Steam is not already installed, install it from your package manager:
+
+```sh
+sudo pacman -S --needed steam
+```
+
+2. Clone, build and install LuaToolsLinux as your normal user. Do not run `makepkg` with sudo; it will request elevated permissions when needed.
 
 ```sh
 git clone https://github.com/nicetrykiddo/LuaToolsLinux.git
@@ -27,7 +41,7 @@ makepkg -si
 luatools-linux
 ```
 
-To try this branch before it is merged, switch to `feat/linux-feature-parity` before building. After `git pull`, run `makepkg -si` from `packaging/aur` again. The recipe builds the latest **committed** checkout revision. It does not package uncommitted working-tree changes. The build needs the .NET 10 SDK for the depot helper; the installed app runs on .NET 8. `makepkg` installs dependencies through pacman after the build.
+After `git pull`, run `makepkg -si` from `packaging/aur` again. The recipe builds the latest **committed** checkout revision. It does not package uncommitted working-tree changes. The build needs the .NET 10 SDK for the depot helper; the installed app runs on .NET 8. `makepkg -si` installs the declared build and runtime dependencies through pacman as needed. `base-devel` must already be installed. SteamOS/Steam Deck is not covered by these desktop installation instructions.
 
 For development without installing a package:
 
@@ -38,6 +52,8 @@ dotnet run --project src/LuaToolsGui -c Release
 The development build requires the .NET 8 SDK. To build the depot helper as well, install a .NET SDK version 9 or newer and run `bash scripts/build-linux-depot-helper.sh`.
 
 ## First run
+
+On a fresh Linux desktop launch, LuaTools automatically detects Steam, configures the packaged Store integration and installs the pinned, SHA-256-verified slsteam-moon native integration when no existing backend is detected. This third-party module is installed as the current user, not by the overlay service or as root. Existing backends are left intact. If Steam is running, exit it normally and setup resumes automatically while LuaTools is open. Setup errors can be retried or skipped; account sign-in remains manual.
 
 ### Steam Store integration
 
@@ -58,7 +74,7 @@ The Linux **Mode** page supports slsteam-moon integration and leaves SteamFlippe
 2. Start `luatools-linux` from the application menu or terminal. Use **Settings** to confirm the detected Steam directory.
 3. Use **Add** to search for an app or import a supported local file. The result banner tells you whether the file download and import succeeded. **Manage** shows files managed by LuaTools; an entry there alone does not prove a Steam install will work.
 4. Use **Downloads** to follow jobs. Pause and Resume apply to supported depot jobs; other jobs can be cancelled or removed.
-5. If you use an optional Linux Steam integration, configure it on **Mode** and restart Steam through its managed launcher. **Plugin** configures the optional store-page overlay. The Steam account still needs access to an app for a normal Steam install.
+5. Use **Mode** to review or manually repair the native integration and start Steam through its managed launcher. **Plugin** provides manual Store integration repair. The Steam account still needs access to an app for a normal Steam install.
 
 Run `luatools-linux --doctor` for a **read-only** report of the Steam path, integration files, and whether a known integration module is loaded in the running Steam process. It does not change Steam or test account access. See [Linux setup, paths, and troubleshooting](LINUX.md).
 
