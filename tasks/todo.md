@@ -21,7 +21,7 @@ listed live check open.
 | --- | --- | --- |
 | Inspect the project folders, identify the working baseline, and fix the intended branch | Verified | The source checkout under `~/data/projects/LuaToolsLinux` is distinct from the feature worktree. The live tests record the candidate revision. Preserve the source checkout and its PKGBUILD edit. |
 | Compare the latest main and test the actual build | Partial | The feature branch contains `origin/main` at `56fbe3a`. Earlier tests and the current Bodycam run record exact revisions. The separate main build still needs its own full live matrix. |
-| Clean up Git for `makepkg -si` | Partial | The feature worktree was clean after the fixes. The source checkout has a pre-existing package recipe edit. Build the selected commit with `makepkg` in a disposable checkout before replacing an installed package. |
+| Clean up Git for `makepkg -si` | Verified build | The clean feature revision `c8d20dd` produced an Arch package in a disposable checkout. The source checkout and its pre-existing PKGBUILD edit were preserved. Installing an upgrade on this system is a separate step. |
 | Fix Add reporting success without a download or Library entry | Verified on Mini Pipes | One Store confirmation imported Lua, Steam downloaded, the Library entry resolved, and the game launched. Repeat with an age-gated title after the prompt and test the Library entry point separately. LT-01. |
 | Fix occasional first-click failures and Steam crashes during install or removal | Partial | The crash was reproduced and the overlapping SLS Lua reload was removed. Two live passes covered both desktop states. Repeat under an active download, test failed requests and cancellation, and exercise more cycles. LT-02. |
 | Remove a test game through LuaTools and check cleanup | Verified on Mini Pipes | Removal cleared LuaTools data and preserved Steam's installed files and client process. Steam uninstall remains the native way to remove its game files. A later missing Store page was explained by Steam’s age prompt. A live Screenbits-specific retest remains open. |
@@ -40,7 +40,7 @@ listed live check open.
 | Finish the 10 feature tasks and make the branch mergeable | Partial | LT-01 through LT-10 retain independent acceptance checks. The worktree contains latest main and can merge cleanly. Complete the live checks that still remain. The user reserved the merge into main. |
 | Use Mini Pipes for general Steam regression tests | Verified | Both recorded general Steam test cycles used Mini Pipes. Keep Bodycam for the separate historical-build case. |
 | Check cloud saves, achievements, stats and playtime | Partial | Ludusavi local backup and restore preview passed. Cloud-managed offline edits are guarded by tests. Use a configured provider to verify uploads and conflicts, and a supported setup to verify achievement sync on Linux. |
-| Start the Bodycam version paired with the fix catalog entry | Verified from a clean install | One Store click started v0.9.1 build `26707677` using the exact depot manifest. The transfer was canceled on request. In-place rollback, a full download and launch are still separate checks. |
+| Start the Bodycam version paired with the fix catalog entry | Verified with cached manifest | One Store click started v0.9.1 build `26707677` using the exact depot manifest. With an empty cache, Steam returned HTTP 401 for that historical manifest. Importing the valid local manifest through the Store retried successfully. In-place rollback, a full download and launch remain open. |
 | Preserve the existing backend and keep Steam purchases in Steam | In scope | Compare the Windows and STM flows against the port's shared provider/import paths. Keep version selection and Steam installation status explicit. Test the current paths before considering replacement of any backend. |
 | Redesign the desktop in Rust in a separate branch | Deferred by request | Finish and verify the feature branch first. Rust is a separate branch with its own parity and UI test plan. |
 
@@ -420,6 +420,26 @@ the user opens any tabs.
 This completes the requested download-start check. A complete install or launch
 of the older build was outside this run. The existing installed-game flow still
 needs a supported in-place rollback path.
+
+## Merge candidate verification
+
+Application revision `c8d20dd` includes the current remote main revision
+`56fbe3a`. The feature branch tree merged cleanly in a Git dry run. The public
+feature ref was fetched and is an ancestor of the local candidate.
+
+| Check | Result |
+| --- | --- |
+| Desktop Bodycam version picker | Live Depots page chose saved build `26707677`. The download picker displayed manifest `3682289723492604685` and the default folder ending in `build-26707677`. Existing depot transfers use the selected version's manifest and metadata. |
+| Steam Store and Library | Both showed saved build `26707677`. An empty Steam cache prompted Steam to request the right manifest but its CDN returned HTTP 401. The Store **Import a file** control accepted the valid local copy. At 04:23:28, **Install with LuaTools** started the right depot. Steam canceled and removed the partial install at 04:23:30. Library returned to Install with the selected build and cleared the previous download message. |
+| Public build history | The live Store feed returned HTTP 403. The overlay released its loading control, kept the SteamDB link, and left the saved build selectable. Public history documents available records and can be incomplete. |
+| Fixes and navigation | Live desktop Fixes opened and loaded the catalog. Automated fixtures covered late results, the wrong-game revert, reattaching active progress, wrapped notes, Library focus, and queued actions during game switches. |
+| Build and package | 489 .NET tests and 57 overlay tests passed. Nine-page GUI smoke, Linux core smoke, the Arch `makepkg` build, and the checksummed portable installer passed. The Arch package was built without replacing the installed package. |
+
+The core branch changes are ready for merge review. Keep uncached historical
+manifest acquisition, an in-place Bodycam rollback, live cloud sync and
+achievements, browser sign-in and online fix apply/revert, and additional
+Linux environments open. This run stopped the Bodycam transfer after
+verification and preserved the test machine's account and runtime configuration.
 
 ## Past work to keep covered
 
