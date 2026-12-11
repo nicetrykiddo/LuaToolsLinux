@@ -28,6 +28,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
 
     private readonly ConcurrentDictionary<long, Entry> _entries = [];
     private readonly SemaphoreSlim _installGate = new(1, 1);
+    private readonly SteamDepotInfo _depotInfo = new();
 
     internal View? ForGame(long appId) =>
         _entries.TryGetValue(appId, out var entry) ? Volatile.Read(ref entry.Current) : null;
@@ -231,8 +232,24 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                 return;
             }
             long? reloadAt = SlsConfigReloadProbe.Snapshot();
-            var registration = SlsGameRegistration.RegisterFile(SlsManifestPinSync.ConfigPath,
-                appId, lua);
+            SlsGameRegistration.Prepared registration;
+            try
+            {
+                registration = SlsGameRegistration.RegisterFile(SlsManifestPinSync.ConfigPath, appId, lua);
+            }
+            catch (SlsGameRegistration.ManifestConflictException conflict)
+            {
+                // ManifestIds is shared by all games. Only replace a saved pin
+                // after confirming that this game's own depot supplied it.
+                var info = await _depotInfo.GetAsync(appId, ct);
+                ct.ThrowIfCancellationRequested();
+                var ownDepots = info?.Depots.Where(depot => !depot.IsShared && !depot.IsDlc)
+                    .Select(depot => depot.Id).ToHashSet();
+                if (ownDepots?.Contains(conflict.DepotId) != true) throw;
+                reloadAt = SlsConfigReloadProbe.Snapshot();
+                registration = SlsGameRegistration.RegisterFile(SlsManifestPinSync.ConfigPath,
+                    appId, lua, ownDepots);
+            }
             if (registration.RequiresPluginRestart)
             {
                 Volatile.Write(ref entry.Current, new View(appId, "failed",

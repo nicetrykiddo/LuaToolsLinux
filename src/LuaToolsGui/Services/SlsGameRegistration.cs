@@ -10,7 +10,14 @@ internal static class SlsGameRegistration
         public bool RequiresPluginRestart { get; init; }
     }
 
-    internal static Prepared Prepare(string original, long appId, LuaContents lua)
+    internal sealed class ManifestConflictException(long depotId)
+        : IOException($"Existing ManifestIds value for {depotId} conflicts with the selected version.")
+    {
+        public long DepotId { get; } = depotId;
+    }
+
+    internal static Prepared Prepare(string original, long appId, LuaContents lua,
+        IReadOnlySet<long>? ownDepots = null)
     {
         original = SlsYamlValidation.NormalizeKnownListIndentation(original);
         SlsYamlValidation.Validate(original);
@@ -45,7 +52,8 @@ internal static class SlsGameRegistration
             {
                 if (!ulong.TryParse(gid, out ulong parsed) || parsed == 0)
                     throw new InvalidDataException($"Depot {entry.Id} has an invalid manifest ID.");
-                SetMapping(lines, "ManifestIds", entry.Id.ToString(), gid);
+                SetMapping(lines, "ManifestIds", entry.Id.ToString(), gid,
+                    allowedManifestChange: ownDepots?.Contains(entry.Id) == true, manifestDepot: entry.Id);
                 manifests++;
             }
         }
@@ -88,7 +96,8 @@ internal static class SlsGameRegistration
         return updated;
     }
 
-    internal static Prepared RegisterFile(string configPath, long appId, LuaContents lua)
+    internal static Prepared RegisterFile(string configPath, long appId, LuaContents lua,
+        IReadOnlySet<long>? ownDepots = null)
     {
         if (!File.Exists(configPath))
             throw new FileNotFoundException("SLSsteam config.yaml is missing. Configure SLSsteam first.", configPath);
@@ -100,7 +109,7 @@ internal static class SlsGameRegistration
             catch (AbandonedMutexException) { acquired = true; }
             if (!acquired) throw new IOException("SLSsteam config is busy.");
             string current = File.ReadAllText(configPath);
-            Prepared prepared = Prepare(current, appId, lua);
+            Prepared prepared = Prepare(current, appId, lua, ownDepots);
             if (prepared.Text != current)
             {
                 WriteAtomic(configPath, prepared.Text);
@@ -194,7 +203,8 @@ internal static class SlsGameRegistration
         lines.Insert(bounds.End, "  - " + value);
     }
 
-    private static void SetMapping(List<string> lines, string section, string key, string value)
+    private static void SetMapping(List<string> lines, string section, string key, string value,
+        bool allowedManifestChange = false, long? manifestDepot = null)
     {
         var bounds = FindSection(lines, section);
         if (bounds.Start < 0)
@@ -209,9 +219,16 @@ internal static class SlsGameRegistration
         {
             var match = keyLine.Match(lines[i]);
             if (!match.Success) continue;
-            if (!string.Equals(match.Groups[1].Value, value, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException($"Existing {section} value for {key} conflicts with the imported Lua.");
-            return;
+            if (string.Equals(match.Groups[1].Value, value, StringComparison.OrdinalIgnoreCase)) return;
+            if (allowedManifestChange)
+            {
+                var existingValue = match.Groups[1];
+                lines[i] = lines[i].Remove(existingValue.Index, existingValue.Length)
+                    .Insert(existingValue.Index, value);
+                return;
+            }
+            if (manifestDepot is { } depot) throw new ManifestConflictException(depot);
+            throw new InvalidDataException($"Existing {section} value for {key} conflicts with the imported Lua.");
         }
         lines.Insert(bounds.End, newLine);
     }

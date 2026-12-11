@@ -185,7 +185,7 @@ test('imported Lua offers a Steam install retry for a game not installed', () =>
   f.evaluate();
   const control=f.document.getElementById('luatools-store-controls');
   assert.ok(findButton(control.shadow,'Manage game'));
-  assert.equal(findButton(control.shadow,'Install with LuaTools'),undefined);
+  assert.ok(findButton(control.shadow,'Install with LuaTools'));
   assert.equal(findButton(control.shadow,'Steam install dialog'),undefined);
   findButton(control.shadow,'Manage game').click();
   assert.ok(children(control.shadow).some(node=>node.textContent.includes('Lua imported')));
@@ -198,6 +198,21 @@ test('imported Lua offers a Steam install retry for a game not installed', () =>
   assert.equal(install.appId,2406770);
   assert.equal(findButton(control.shadow,'Uninstall game'),undefined);
   assert.ok(f.product.contains(f.purchase));
+});
+
+test('the Store starts a selected version directly from the compact controls', () => {
+  const game={AppId:2406770,Name:'Bodycam',LuaImported:true,SteamInstallState:'NotStarted',
+    Depots:[],Fixes:[],SavedBuilds:[{BuildId:'26707677',Active:true,Label:'Build 26707677'}]};
+  const f=fixture('https://store.steampowered.com/app/2406770/Bodycam/',[game]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  assert.ok(children(root.shadow).some(node=>node.textContent === 'Selected build 26707677'));
+  const install=findButton(root.shadow,'Install with LuaTools');
+  install.click();
+  install.click();
+  assert.equal(f.evaluate().action,'install-game');
+  assert.equal(f.evaluate(),null);
+  assert.equal(findButton(root.shadow,'Starting Steam download…').disabled,true);
 });
 
 test('an installed build mismatch displays both manifest IDs and leaves native install alone', () => {

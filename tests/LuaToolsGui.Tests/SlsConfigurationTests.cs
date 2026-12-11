@@ -151,6 +151,39 @@ public sealed class SlsConfigurationTests
     }
 
     [Fact]
+    public void SwitchesOnlyTheVerifiedManifestAndPreservesOtherConfiguration()
+    {
+        var paths = Directory.CreateTempSubdirectory();
+        try
+        {
+            long depot = 42424556;
+            string luaPath = Path.Combine(paths.FullName, "game.lua");
+            const string oldManifest = "3682289723492604685";
+            const string latestManifest = "1046445221056998967";
+            File.WriteAllText(luaPath, $"addappid({GameId})\naddappid({depot}, 1, \"{new string('a', 64)}\")\n" +
+                $"setManifestid({depot}, \"{oldManifest}\")\n");
+            var lua = Assert.IsType<LuaContents>(LuaFileParser.Parse(luaPath, GameId));
+            string config = Path.Combine(paths.FullName, "config.yaml");
+            string original = $"API: yes\nPlugins: yes\nAdditionalApps:\n  - {GameId}\n" +
+                $"AdditionalDepots:\n  - {depot}\nDecryptionKeys:\n  {depot}: \"{new string('a', 64)}\"\n" +
+                $"ManifestIds:\n  {depot}: \"{latestManifest}\" # selected\n  99: \"1234\"\n" +
+                "AppTokens:\n  11: \"1000\"\n";
+            File.WriteAllText(config, original);
+
+            var conflict = Assert.Throws<SlsGameRegistration.ManifestConflictException>(() =>
+                SlsGameRegistration.RegisterFile(config, GameId, lua, new HashSet<long> { 99 }));
+            Assert.Equal(depot, conflict.DepotId);
+            Assert.Equal(original, File.ReadAllText(config));
+
+            var accepted = SlsGameRegistration.RegisterFile(config, GameId, lua, new HashSet<long> { depot });
+            Assert.True(accepted.ConfigChanged);
+            Assert.Equal(original.Replace(latestManifest, oldManifest), File.ReadAllText(config));
+            Assert.False(SlsGameRegistration.RegisterFile(config, GameId, lua).ConfigChanged);
+        }
+        finally { paths.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void LuaAppTokensAreRegisteredWithoutActivatingCommentedBuildPins()
     {
         string root = Directory.CreateTempSubdirectory("luatools-token-pin-").FullName;

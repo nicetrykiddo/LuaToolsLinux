@@ -306,6 +306,8 @@
     'cancel-import-download':() => enqueue('cancel-import-download'),
     'install-game':() => {
       if (importBusy() || steamDownloading || !enqueue('install-game')) return;
+      state.expanded = true;
+      state.tab = 'add';
       state.message = 'Requesting Steam installation…';
       render(true);
     },
@@ -354,6 +356,13 @@
     element('span','',value,item);
     return item;
   }
+  function installButton(parent) {
+    const working = pending('install-game') || (add?.SteamInstallAttempt && add.Busy);
+    workingButton(steamDownloading ? 'Steam download in progress…' :
+      working ? 'Starting Steam download…' : 'Install with LuaTools',
+      'install-game',parent,'primary',importBusy() || steamDownloading);
+  }
+
   function renderAdd(content) {
     if (game.LuaImported) {
       element('p','note','Lua imported. Manage versions, depots and fixes with LuaTools.',content);
@@ -368,10 +377,7 @@
       if (add?.Busy) activity(content);
       if (game.SteamInstallState !== 'Installed') {
         const installControls = element('div','buttons',null,content);
-        workingButton(steamDownloading ? 'Steam download in progress…' :
-          pending('install-game') || (add?.SteamInstallAttempt && add.Busy) ? 'Starting Steam download…' :
-          'Install with LuaTools','install-game',installControls,'primary',
-          importBusy() || steamDownloading);
+        installButton(installControls);
         if (pending('install-game')) activity(content);
       }
       const cleanupControls = element('div','buttons',null,content);
@@ -923,7 +929,12 @@
         };
         if (busy) activity(card);
       } else {
-        const manageButton = button('Manage game','expand-manage',quick);
+        if (game.SteamInstallState !== 'Installed') {
+          installButton(quick);
+          const build = (game.SavedBuilds ?? []).find(item => item.Active);
+          if (build?.BuildId) element('span','note','Selected build ' + build.BuildId,quick);
+        }
+        button('Manage game','expand-manage',quick);
         actionHandlers['expand-manage'] = () => {
           state.expanded = true;
           state.tab = 'versions';
