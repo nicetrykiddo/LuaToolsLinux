@@ -89,7 +89,7 @@
 
                 <StackPanel Spacing="10" Margin="0,8,0,0" IsEnabled="{Binding NotBusy}" IsVisible="{Binding !SetupReady}">
                     <CheckBox IsChecked="{Binding ApplyRecommended, Mode=TwoWay}" Content="Install or update optional native Steam integration"/>
-                    <TextBlock Margin="28,-4,0,0" Classes="muted" FontSize="12" Text="Installs a third-party native Steam module only when selected. Steam may restart." TextWrapping="Wrap"/>
+                    <TextBlock Margin="28,-4,0,0" Classes="muted" FontSize="12" Text="Installs or repairs the third-party native Steam module. Exit Steam normally before setup." TextWrapping="Wrap"/>
                     <CheckBox IsChecked="{Binding InstallPlugin, Mode=TwoWay}" Content="Configure or repair Steam Store integration"/>
                     <TextBlock Margin="28,-4,0,0" Classes="muted" FontSize="12" Text="Starts with Steam and stops when Steam closes." TextWrapping="Wrap"/>
                 </StackPanel>
@@ -100,7 +100,7 @@
                 <TextBlock Text="{Binding SetupError}" Foreground="#FCA5A5" TextWrapping="Wrap" FontSize="12" Margin="0,6"/>
                 <TextBlock Text="Ready · Selected setup completed" Foreground="#4ADE80" FontWeight="SemiBold" IsVisible="{Binding SetupReady}" Margin="0,6"/>
                 <Button Content="Open settings" Command="{Binding OpenSettingsCommand}" IsEnabled="{Binding NotBusy}" HorizontalAlignment="Left"/>
-                <Button Content="Continue without failed optional steps"
+                <Button Content="Continue without unfinished optional steps"
                         Command="{Binding ContinueWithoutOptionalCommand}"
                         IsVisible="{Binding CanContinueWithoutOptional}"
                         IsEnabled="{Binding NotBusy}" HorizontalAlignment="Stretch"
