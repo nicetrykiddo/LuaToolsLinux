@@ -34,10 +34,18 @@ internal static class SlsConfigReloadProbe
 
     // The config watcher applies YAML changes. The separate SLS API script reload
     // can re-enter the native plugin while its file watcher is active.
-    internal static Task<bool> ConfirmConfigAsync(long? start, bool configurationChanged,
-        CancellationToken ct, string? logPath = null, TimeSpan? acknowledgmentTimeout = null) =>
-        !configurationChanged ? Task.FromResult(true) :
-        start is { } position ? WaitAsync(position, ct, logPath, acknowledgmentTimeout) : Task.FromResult(false);
+    internal static async Task<bool> ConfirmConfigAsync(long? start, bool configurationChanged,
+        CancellationToken ct, string? logPath = null, TimeSpan? acknowledgmentTimeout = null)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (!configurationChanged) return true;
+        if (start is { } position) return await WaitAsync(position, ct, logPath, acknowledgmentTimeout);
+
+        // Some sessions do not write the log. Give the config watcher its usual
+        // head start and let the Steam install probe verify actual progress.
+        await Task.Delay(TimeSpan.FromMilliseconds(500), ct);
+        return true;
+    }
 
     internal static async Task<bool> WaitAsync(long position, CancellationToken ct,
         string? logPath = null, TimeSpan? timeout = null)

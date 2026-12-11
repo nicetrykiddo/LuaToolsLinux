@@ -259,7 +259,7 @@ public sealed class SlsConfigurationTests
 
 
     [Fact]
-    public async Task RegistrationRequiresEvidenceOfConfigWatcherReload()
+    public async Task RegistrationWaitsForWatcherWhenLoggingIsAvailable()
     {
         var root = Directory.CreateTempSubdirectory("luatools-config-ack-");
         string log = Path.Combine(root.FullName, "SLSsteam.log");
@@ -268,13 +268,26 @@ public sealed class SlsConfigurationTests
             File.WriteAllText(log, "started\n");
             long offset = new FileInfo(log).Length;
             Assert.True(await SlsConfigReloadProbe.ConfirmConfigAsync(null, false, CancellationToken.None, log));
-            Assert.False(await SlsConfigReloadProbe.ConfirmConfigAsync(null, true, CancellationToken.None, log));
             Assert.False(await SlsConfigReloadProbe.ConfirmConfigAsync(offset, true, CancellationToken.None, log,
                 TimeSpan.Zero));
             File.AppendAllText(log, "Config reloaded!\n");
             Assert.True(await SlsConfigReloadProbe.ConfirmConfigAsync(offset, true, CancellationToken.None, log));
         }
         finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task RegistrationCanProceedWithoutAnSlsLog()
+    {
+        string missingLog = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "SLSsteam.log");
+        long? snapshot = SlsConfigReloadProbe.Snapshot(missingLog);
+        Assert.Null(snapshot);
+        Assert.True(await SlsConfigReloadProbe.ConfirmConfigAsync(snapshot, true, CancellationToken.None, missingLog));
+
+        using var cancellation = new CancellationTokenSource();
+        var waiting = SlsConfigReloadProbe.ConfirmConfigAsync(snapshot, true, cancellation.Token, missingLog);
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
     }
 
 }
