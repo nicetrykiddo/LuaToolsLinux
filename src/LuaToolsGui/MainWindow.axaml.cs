@@ -41,6 +41,7 @@ public partial class MainWindow : Window
         _protocolTimer.Tick += async (_, _) =>
         {
             if (_handlingProtocol) return;
+            await viewModel.Onboarding.ResumeFirstRunIfSteamClosedAsync();
             string? url = ProtocolService.TryReadPending();
             if (url is not null) await HandleProtocolAsync(url);
         };
