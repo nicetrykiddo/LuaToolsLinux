@@ -39,6 +39,8 @@ The development build requires the .NET 8 SDK. To build the depot helper as well
 
 ## First run
 
+On a fresh Linux desktop launch, LuaTools automatically detects Steam, configures the packaged Store integration and installs the pinned, SHA-256-verified slsteam-moon native integration when no existing backend is detected. This third-party module is installed as the current user, not by the overlay service or as root. Existing backends are left intact. If Steam is running, exit it normally and setup resumes automatically while LuaTools is open. Setup errors can be retried or skipped; account sign-in remains manual.
+
 ### Steam Store integration
 
 On Arch, the installed background service integrates LuaTools **into each game's Steam Store page**, immediately above its purchase section. There is no floating LuaTools window or extra terminal setup. The former bottom-right popup has been deleted; the Linux desktop's legacy injector is disabled, and a newly installed version can replace an outdated running service without restarting Steam. Open **Steam → Store → any game's page** and look for the LuaTools controls alongside Steam's purchase actions. The packaged overlay runs only during a native Steam session. At desktop login the existing systemd user manager watches Steam's PID-file changes; no resident LuaTools process is needed while Steam is closed. Launch LuaTools once after installing to activate the watcher immediately. A running Steam session may need one restart after first-time browser setup.
@@ -58,7 +60,7 @@ The Linux **Mode** page supports slsteam-moon integration and leaves SteamFlippe
 2. Start `luatools-linux` from the application menu or terminal. Use **Settings** to confirm the detected Steam directory.
 3. Use **Add** to search for an app or import a supported local file. The result banner tells you whether the file download and import succeeded. **Manage** shows files managed by LuaTools; an entry there alone does not prove a Steam install will work.
 4. Use **Downloads** to follow jobs. Pause and Resume apply to supported depot jobs; other jobs can be cancelled or removed.
-5. If you use an optional Linux Steam integration, configure it on **Mode** and restart Steam through its managed launcher. **Plugin** configures the optional store-page overlay. The Steam account still needs access to an app for a normal Steam install.
+5. Use **Mode** to review or manually repair the native integration and start Steam through its managed launcher. **Plugin** provides manual Store integration repair. The Steam account still needs access to an app for a normal Steam install.
 
 Run `luatools-linux --doctor` for a **read-only** report of the Steam path, integration files, and whether a known integration module is loaded in the running Steam process. It does not change Steam or test account access. See [Linux setup, paths, and troubleshooting](LINUX.md).
 
