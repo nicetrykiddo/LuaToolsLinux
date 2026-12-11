@@ -114,7 +114,8 @@
       statusAction === 'install-game' || state.installTimeout) ? 'Steam reports the game is installed.' :
     state.installRequest ? 'Requesting Steam installation…' :
     state.installTimeout ? 'No update from the overlay service. Check Steam Downloads before retrying.' :
-    statusAction === 'install-game' ? serviceStatus : add?.SteamInstallAttempt ? add.Message : '';
+    statusAction === 'install-game' ? serviceStatus :
+    add?.SteamInstallAttempt && add.Phase !== 'completed' ? add.Message : '';
   const activeBuild = game.SavedBuilds?.find(build => build.Active);
   const statusText = [
     statusAction !== 'install-game' ? serviceStatus : null,

@@ -215,6 +215,21 @@ test('the Store starts a selected version directly from the compact controls', (
   assert.equal(findButton(root.shadow,'Starting Steam download…').disabled,true);
 });
 
+test('Store and Downloads clear acknowledged install status after Steam cancellation', () => {
+  const game={AppId:2406770,Name:'Bodycam',LuaImported:true,SteamInstallState:'NotStarted',
+    Depots:[],Fixes:[],SavedBuilds:[]};
+  const result={AppId:2406770,Phase:'completed',SteamInstallAttempt:true,Message:'Steam download started.'};
+  const f=fixture('https://store.steampowered.com/app/2406770/Bodycam/',[game],[result]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Manage game').click();
+  findButton(root.shadow,'Add game').click();
+  assert.ok(findButton(root.shadow,'Install with LuaTools'));
+  assert.ok(!children(root.shadow).some(n=>n.textContent === result.Message));
+  findButton(root.shadow,'Downloads').click();
+  assert.ok(!children(root.shadow).some(n=>n.textContent === result.Message));
+});
+
 test('an installed build mismatch displays both manifest IDs and leaves native install alone', () => {
   const game={AppId:2406770,Name:'Bodycam',LuaImported:true,SteamInstallState:'Installed',
     HasVersionMismatch:true,Depots:[{DepotId:2406771,LuaState:'Pinned',LuaManifest:'111',

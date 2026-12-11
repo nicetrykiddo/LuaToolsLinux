@@ -95,6 +95,19 @@ test('Library directs an installed version mismatch to the existing build tools'
   assert.equal(f.evaluate().action,'desktop-builds');
 });
 
+test('Library clears previous download success when Steam cancels the install',()=>{
+  const game={AppId:2406770,Name:'Bodycam',LuaImported:true,SteamInstallState:'Downloading',
+    SavedBuilds:[{Active:true,BuildId:'26707677'}]};
+  const result={AppId:2406770,Phase:'completed',SteamInstallAttempt:true,Message:'Steam download started.'};
+  const f=run('https://steamloopback.host/routes/library/home',game);
+  f.evaluate([game],[result]);
+  const root=f.details.children.find(n=>n.id==='luatools-library-controls');
+  assert.match(root.shadowRoot.children[1].children[1].textContent,/download in progress/i);
+  f.evaluate([{...game,SteamInstallState:'NotStarted'}],[result]);
+  assert.equal(root.shadowRoot.children[1].children[1].textContent,'Selected build 26707677.');
+  assert.ok(root.shadowRoot.children[1].children[0].children.some(x=>x.textContent==='Install with LuaTools'));
+});
+
 test('Steam shared route can show selected game without touching unrelated views',()=>{
   const game={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'Installed'};
   const f=run('https://steamloopback.host/routes/',game);

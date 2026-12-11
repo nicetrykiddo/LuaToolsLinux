@@ -204,7 +204,8 @@
   const steamInstallKnown = steamDownloading || game.SteamInstallState === 'Installed';
   const staleAddFailure = game.LuaImported && ['failed','cancelled'].includes(add?.Phase) &&
     (!add?.SteamInstallAttempt || steamInstallKnown);
-  const staleAddResult = !game.LuaImported && add?.Phase === 'completed';
+  const staleAddResult = add?.Phase === 'completed' &&
+    (!game.LuaImported || (add.SteamInstallAttempt && !steamInstallKnown));
   const sourcesReady = add?.Phase === 'ready' && !add.Busy;
   const importBusy = () => Boolean(add?.Busy || state.filePending || pending('lookup-sources') ||
     pending('download-from-source') || pending('generate-dlc') || pending('install-game') ||
@@ -372,7 +373,7 @@
         element('p','note','Steam reports the game is installed.',content);
       else if (steamDownloading)
         element('p','note','Steam download started. Track it in Steam Downloads.',content);
-      else if (add?.Message && !staleAddFailure && !pending('install-game'))
+      else if (add?.Message && !staleAddFailure && !staleAddResult && !pending('install-game'))
         element('p','note',add.Message,content);
       if (add?.Busy) activity(content);
       if (game.SteamInstallState !== 'Installed') {
@@ -816,7 +817,7 @@
         }
       }
     }
-    if (add && !staleAddFailure && !pending('install-game')) {
+    if (add && !staleAddFailure && !staleAddResult && !pending('install-game')) {
       row(content,'Store import',add.Phase + (add.Progress !== null && add.Progress !== undefined
         ? ' (' + Math.round(add.Progress) + '%)' : ''));
       if (add.Message) element('p','note',add.Message,content);
