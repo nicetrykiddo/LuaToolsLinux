@@ -40,7 +40,7 @@ listed live check open.
 | Finish the 10 feature tasks and make the branch mergeable | Partial | LT-01 through LT-10 retain independent acceptance checks. The worktree contains latest main and can merge cleanly. Complete the live checks that still remain. The user reserved the merge into main. |
 | Use Mini Pipes for general Steam regression tests | Verified | Both recorded general Steam test cycles used Mini Pipes. Keep Bodycam for the separate historical-build case. |
 | Check cloud saves, achievements, stats and playtime | Partial | Ludusavi local backup and restore preview passed. Cloud-managed offline edits are guarded by tests. Use a configured provider to verify uploads and conflicts, and a supported setup to verify achievement sync on Linux. |
-| Install the Bodycam version paired with the fix catalog entry | Blocked at Steam install | Compare v0.9.1 `26707677` and its exact depot manifest against Steam's installed state. A saved Lua selection, manifest fetch, or standalone depot transfer is an intermediate result. Native success requires Steam to report the old appmanifest build and depot. |
+| Start the Bodycam version paired with the fix catalog entry | Verified from a clean install | One Store click started v0.9.1 build `26707677` using the exact depot manifest. The transfer was canceled on request. In-place rollback, a full download and launch are still separate checks. |
 | Preserve the existing backend and keep Steam purchases in Steam | In scope | Compare the Windows and STM flows against the port's shared provider/import paths. Keep version selection and Steam installation status explicit. Test the current paths before considering replacement of any backend. |
 | Redesign the desktop in Rust in a separate branch | Deferred by request | Finish and verify the feature branch first. Rust is a separate branch with its own parity and UI test plan. |
 
@@ -399,6 +399,27 @@ Steam reports the target build and depot after the transfer, with the user's
 existing game data preserved. The existing standalone depot path has passed
 manifest retrieval, transfer start, pause, resume and cancellation. A complete
 standalone download and a launch of v0.9.1 remain unverified.
+
+### Clean Bodycam download test
+
+Steam uninstalled v0.9.2 at 03:55:23. The remaining files were moved out of
+the install directory and the save data was backed up. The original feature
+build refused the first clean install at 03:56:35 because the runtime had
+the newer manifest registered. Commit `b107b07` allows replacing a conflicting
+manifest only for a confirmed non-shared base game depot. The compact Store
+controls now show **Install with LuaTools** and the active saved build before
+the user opens any tabs.
+
+| Check | Result |
+| --- | --- |
+| One-click install | At 03:59:35, the compact Store panel showed selected build `26707677`. One click began the normal Steam handoff. |
+| Verify the requested content | At 03:59:49, Steam logged `Downloading 70343 chunks for depot 2406771 (3682289723492604685)`. That is the v0.9.1 manifest. Steam's provisional `TargetBuildID` still showed the public branch build, so the actual transfer was verified using the depot manifest. |
+| Cancel and remove partial files | At 04:00:23, Steam recorded cancellation and successful uninstall. Bodycam's appmanifest and game directories were absent. The profile data was preserved and the runtime's test manifest entry was restored to its pre-test value. |
+| Regression checks | 479 .NET tests and 50 overlay tests passed. The clean download used the package with embedded revision `b107b07`. |
+
+This completes the requested download-start check. A complete install or launch
+of the older build was outside this run. The existing installed-game flow still
+needs a supported in-place rollback path.
 
 ## Past work to keep covered
 
