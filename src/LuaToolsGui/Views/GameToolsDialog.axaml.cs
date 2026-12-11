@@ -87,7 +87,7 @@ public partial class GameToolsDialog : Window
             Status.Text = !accountReady
                 ? "No signed-in Steam account could be identified. No files will be changed."
                 : snapshot.CloudRedirectManaged
-                    ? "CloudRedirect manages this game's stats. Achievements and stat editing are read-only."
+                    ? "Showing Steam’s local data. CloudRedirect manages this game, so achievements, stats and playtime are read-only."
                 : snapshot.HasSchema
                     ? _achievementRows.Count + " achievements, " + _statRows.Count + " stats"
                     : "Steam has no cached stats schema for this game.";

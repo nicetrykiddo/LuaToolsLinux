@@ -343,7 +343,7 @@ public partial class MainWindow : Window
                     NavigateToSettings();
                     string? name = _services.GetRequiredService<SteamLibraryService>()
                         .EnumerateTracked().FirstOrDefault(item => item.AppId == appId.Value)?.Name;
-                    await new SaveBackupDialog(name).ShowDialog(this);
+                    await new SaveBackupDialog(name, appId.Value).ShowDialog(this);
                     break;
                 case "mode":
                     NavigateToMode();

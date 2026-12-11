@@ -1,5 +1,4 @@
 using System.IO;
-using System.Text.Json.Nodes;
 using SAM.Game;
 
 namespace LuaToolsGui.Services.GameData;
@@ -18,9 +17,8 @@ namespace LuaToolsGui.Services.GameData;
 /// proven byte-identical against all 1,438 stats files on the dev machine before this ever wrote one.
 /// </para>
 /// <para>
-/// Saving routes on whether Steam is running. Running: Steam holds stats in memory and rewrites the file
-/// on exit, so writing underneath it is pointless; the change goes through Steam's own API instead (the
-/// <c>--stats-helper</c> process). Closed: the file is edited directly.
+/// On Linux the editor reads and updates Steam's local cache. Writes require Steam to be closed.
+/// If a CloudRedirect cache exists for the game and account, LuaTools displays Steam's local data read-only.
 /// </para>
 /// </remarks>
 public class GameStatsService
@@ -31,8 +29,6 @@ public class GameStatsService
 
     private readonly Func<string?> _steamPath;
     private readonly Func<bool> _isSteamRunning;
-    private readonly Action _stopSteam;
-    private readonly Action _startSteam;
     private readonly Func<long, GameStatsEdit, CancellationToken, Task<StatsSaveResult>> _saveLive;
     private readonly Func<string> _language;
     private readonly Func<DateTimeOffset> _now;
@@ -41,7 +37,6 @@ public class GameStatsService
     // be fully closed so its in-memory state cannot overwrite the saved result.
     public GameStatsService(SteamService steam)
         : this(() => steam.EffectivePath, SteamService.IsSteamRunning,
-               steam.StopSteam, () => steam.StartSteam(),
                (app, edit, ct) => Task.FromResult(new StatsSaveResult(StatsSaveOutcome.Failed,
                    "Live Steam stat editing is unavailable on Linux. Close Steam before saving.")),
                () => SteamService.SteamLanguage ?? "english", () => DateTimeOffset.UtcNow)
@@ -49,14 +44,12 @@ public class GameStatsService
 
     /// <summary>Test seam: a throwaway Steam folder, and no real process control, so a test can never
     /// write to the developer's real stats or kill their Steam.</summary>
-    internal GameStatsService(Func<string?> steamPath, Func<bool> isSteamRunning, Action stopSteam, Action startSteam,
+    internal GameStatsService(Func<string?> steamPath, Func<bool> isSteamRunning,
         Func<long, GameStatsEdit, CancellationToken, Task<StatsSaveResult>> saveLive,
         Func<string> language, Func<DateTimeOffset> now)
     {
         _steamPath = steamPath;
         _isSteamRunning = isSteamRunning;
-        _stopSteam = stopSteam;
-        _startSteam = startSteam;
         _saveLive = saveLive;
         _language = language;
         _now = now;
@@ -68,15 +61,6 @@ public class GameStatsService
     private string? SchemaPath(long app) => StatsDir is { } d ? Path.Combine(d, $"UserGameStatsSchema_{app}.bin") : null;
     private string? UserPath(long app, uint acct) => StatsDir is { } d ? Path.Combine(d, $"UserGameStats_{acct}_{app}.bin") : null;
 
-    /// <summary>CloudRedirect's own synced copy. Its existence is what makes a game "CR-managed".</summary>
-    private string? CloudRedirectPath(long app, uint acct) =>
-        _steamPath() is { } p ? Path.Combine(p, "cloud_redirect", "stats", acct.ToString(), $"{app}.json") : null;
-
-    /// <summary>The note CloudRedirect reads on its next start: which games were edited while it wasn't
-    /// running, and which achievements in them were locked. See CR's <c>ApplyPendingEdits</c>.</summary>
-    private string? PendingEditsPath => _steamPath() is { } p ? Path.Combine(p, "cloud_redirect", "pending_edits.json") : null;
-
-
     private uint? Account => SteamAccount.Current(_steamPath());
 
     // ── Load ─────────────────────────────────────────────────────────
@@ -85,7 +69,7 @@ public class GameStatsService
     {
         uint? acct = Account;
         var schema = ReadSchema(appId);
-        bool cr = acct is { } a && CloudRedirectPath(appId, a) is { } cp && File.Exists(cp);
+        bool cr = acct is { } a && IsCloudRedirectManaged(_steamPath(), a, appId);
         if (schema is null)
             return new GameStatsSnapshot(appId, acct, false, cr, [], [], []);
 
@@ -230,45 +214,13 @@ public class GameStatsService
 
     // ── Save ─────────────────────────────────────────────────────────
 
-    /// <summary>Save through Steam if it's running, otherwise straight to the file.</summary>
-    /// <remarks>
-    /// One exception: a lock on a CloudRedirect game. CR merges by OR, so the only way a lock sticks is the
-    /// <c>pending_edits.json</c> note CR reads when it starts — and CR runs inside Steam. So those always go
-    /// through the files, closing Steam around the write and reopening it after if it was running, the same
-    /// way launch options and playtime are applied. Live unlocks on CR games need none of this: CR captures
-    /// Steam's store and uploads it straight away.
-    /// </remarks>
+    /// <summary>Save to the local Steam cache while Steam is closed.</summary>
     public Task<StatsSaveResult> SaveAsync(long appId, GameStatsEdit edit,
         CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
         return Task.FromResult(SaveToFile(appId, edit));
     }
-
-    /// <summary>
-    /// Steam's "stored" reply isn't the last word: on a game the account doesn't own it can come back as a
-    /// failure (result 2) after Steam already applied the change and wrote it to disk (it shows the unlock
-    /// popups, and CloudRedirect keeps it). So on a refusal, check the file before telling the user it failed.
-    /// </summary>
-    private async Task<StatsSaveResult> SaveLiveAsync(long appId, GameStatsEdit edit, CancellationToken ct)
-    {
-        var result = await _saveLive(appId, edit, ct);
-        if (result.Outcome != StatsSaveOutcome.LiveRejected) return result;
-
-        // Steam rewrites the file a moment after its reply, so give it a few looks.
-        for (int attempt = 0; attempt < 4; attempt++)
-        {
-            if (attempt > 0) await Task.Delay(500, ct);
-            if (IsApplied(Load(appId), edit)) return new(StatsSaveOutcome.SavedLive);
-        }
-        return result;
-    }
-
-    internal static bool IsApplied(GameStatsSnapshot snap, GameStatsEdit edit) =>
-        snap.HasSchema
-        && edit.Achievements.All(e => snap.Achievements.FirstOrDefault(a => a.ApiName == e.Key)?.Unlocked == e.Value)
-        && edit.Stats.All(e => snap.Stats.FirstOrDefault(s => s.ApiName == e.Key) is { } s
-                               && (s.IsFloat ? (float)s.Value == (float)e.Value : s.Value == Math.Round(e.Value)));
 
     /// <summary>
     /// Get Steam to download a game's achievement list it has never fetched, the same way SAM does:
@@ -290,13 +242,13 @@ public class GameStatsService
         return (File.Exists(path), null);
     }
 
-    private bool IsCloudRedirectManaged(long appId) =>
-        Account is { } acct && CloudRedirectPath(appId, acct) is { } p && File.Exists(p);
+    internal static bool IsCloudRedirectManaged(string? steamPath, uint account, long appId) =>
+        steamPath is not null && File.Exists(
+            Path.Combine(steamPath, "cloud_redirect", "stats", account.ToString(), $"{appId}.json"));
 
-    /// <summary>
-    /// Edit Steam's stats file directly. Steam must be closed. Public so the UI can fall back to it after
-    /// a rejected live save, once it has closed Steam.
-    /// </summary>
+    internal const string CloudRedirectReadOnly = "CloudRedirect manages this game's data. Local edits are disabled.";
+
+    /// <summary>Edit Steam's stats file directly while Steam is closed.</summary>
     public StatsSaveResult SaveToFile(long appId, GameStatsEdit edit)
     {
         if (appId is <= 0 or > uint.MaxValue)
@@ -305,6 +257,8 @@ public class GameStatsService
             return new(StatsSaveOutcome.Failed, "Steam is running; it would overwrite the file on exit.");
         if (Account is not { } acct || UserPath(appId, acct) is not { } path)
             return new(StatsSaveOutcome.Failed, "No Steam account found.");
+        if (IsCloudRedirectManaged(_steamPath(), acct, appId))
+            return new(StatsSaveOutcome.Failed, CloudRedirectReadOnly);
         if (ReadSchema(appId) is not { } schema)
             return new(StatsSaveOutcome.Failed, "No achievement schema for this game.");
 
@@ -330,10 +284,6 @@ public class GameStatsService
         }
         if (edit.Achievements.Count == 0 && edit.Stats.Count == 0)
             return new(StatsSaveOutcome.Failed, "No changes to save.");
-        string? crPath = CloudRedirectPath(appId, acct) is { } c && File.Exists(c) ? c : null;
-        if (crPath is not null)
-            return new(StatsSaveOutcome.Failed,
-                "CloudRedirect manages this game's stats. Offline edits are disabled to avoid desynchronizing its cache.");
 
         try
         {
@@ -390,19 +340,11 @@ public class GameStatsService
             // Nothing left for Steam to upload: the file is now the truth.
             if (cache.Find("PendingChanges") is { } pending) pending.Value = 0;
 
-            // Build CloudRedirect's updates before writing anything, so a malformed CR file fails the whole
-            // save instead of leaving the copies disagreeing.
-            string? crJson = crPath is null ? null : BuildCloudRedirect(crPath, edit, achByName, now);
-            string? note = crPath is null ? null : BuildPendingEdits(acct, appId, edit, achByName);
-
+            if (_isSteamRunning())
+                return new(StatsSaveOutcome.Failed, "Steam started during the edit. Close it before saving.");
+            if (IsCloudRedirectManaged(_steamPath(), acct, appId))
+                return new(StatsSaveOutcome.Failed, CloudRedirectReadOnly);
             root.SaveAsBinary(path);
-            if (crPath is not null && crJson is not null && note is not null)
-            {
-                WriteAtomic(crPath, crJson);
-                // Even an unlock-only save leaves a note: without it CR doesn't upload an offline edit until
-                // that game itself next makes it save. An older CR just ignores the file.
-                WriteAtomic(PendingEditsPath!, note);
-            }
             return new(StatsSaveOutcome.SavedToFile);
         }
         catch (Exception ex)
@@ -410,103 +352,6 @@ public class GameStatsService
             return new(StatsSaveOutcome.Failed, ex.Message);
         }
     }
-
-    /// <summary>
-    /// Mirror the edit into CloudRedirect's copy, which OST serves instead of the native file for CR games.
-    /// A lock clears the bit, its unlock time, and the same bit in the achievement stat's value — CR keeps
-    /// that value mirroring the bitfield, and a stale bit there gets merged back into the block.
-    /// </summary>
-    private static string BuildCloudRedirect(string path, GameStatsEdit edit,
-        Dictionary<string, AchievementInfo> achByName, uint now)
-    {
-        var json = JsonNode.Parse(File.ReadAllText(path)) as JsonObject
-                   ?? throw new InvalidDataException("CloudRedirect's stats file couldn't be read.");
-        if (json["achievements"] is not JsonArray blocks) json["achievements"] = blocks = new JsonArray();
-
-        foreach (var (name, unlock) in edit.Achievements)
-        {
-            if (!achByName.TryGetValue(name, out var a)) continue;
-            ulong mask = 1UL << a.Bit;
-
-            var block = blocks.OfType<JsonObject>().FirstOrDefault(b => Long(b["stat_id"]) == a.StatId);
-            if (block is null)
-            {
-                if (!unlock) continue; // nothing recorded to lock
-                block = new JsonObject
-                {
-                    ["stat_id"] = (long)a.StatId,
-                    ["bits"] = 0L,
-                    ["unlock_times"] = new JsonArray(Enumerable.Repeat(0L, 32).Select(z => (JsonNode?)z).ToArray()),
-                };
-                blocks.Add(block);
-            }
-            if (block["unlock_times"] is not JsonArray t) block["unlock_times"] = t = new JsonArray();
-            while (t.Count < 32) t.Add(0L);
-
-            if (unlock)
-            {
-                block["bits"] = (long)((ulong)Long(block["bits"]) | mask);
-                if (Long(t[a.Bit]) == 0) t[a.Bit] = (long)now;
-            }
-            else
-            {
-                block["bits"] = (long)((ulong)Long(block["bits"]) & ~mask);
-                t[a.Bit] = 0L;
-                foreach (var s in (json["stats"] as JsonArray)?.OfType<JsonObject>() ?? [])
-                    if (Long(s["id"]) == a.StatId) s["value"] = (long)((ulong)Long(s["value"]) & ~mask);
-            }
-        }
-        return json.ToJsonString();
-    }
-
-    /// <summary>
-    /// The updated <c>pending_edits.json</c>: this game listed under this account, with its locked achievements
-    /// unioned in. An achievement unlocked again before CR consumed the note is dropped from the list, or CR
-    /// would re-lock what the user just unlocked. Other accounts' and games' entries are kept as they are.
-    /// </summary>
-    private string BuildPendingEdits(uint acct, long appId, GameStatsEdit edit, Dictionary<string, AchievementInfo> achByName)
-    {
-        JsonObject root;
-        try
-        {
-            root = PendingEditsPath is { } p && File.Exists(p) && JsonNode.Parse(File.ReadAllText(p)) is JsonObject o
-                ? o : new JsonObject();
-        }
-        catch { root = new JsonObject(); } // unreadable: CR would discard it anyway
-
-        if (root[acct.ToString()] is not JsonObject apps) root[acct.ToString()] = apps = new JsonObject();
-        if (apps[appId.ToString()] is not JsonArray locked) apps[appId.ToString()] = locked = new JsonArray();
-
-        foreach (var (name, unlock) in edit.Achievements)
-        {
-            if (!achByName.TryGetValue(name, out var a)) continue;
-            for (int i = locked.Count - 1; i >= 0; i--)
-                if (locked[i] is JsonObject e && e["name"] is JsonValue v && v.TryGetValue(out string? n) && n == name)
-                    locked.RemoveAt(i);
-            if (!unlock)
-                locked.Add(new JsonObject { ["name"] = name, ["stat"] = (long)a.StatId, ["bit"] = (long)a.Bit });
-        }
-        return root.ToJsonString();
-    }
-
-    private static void WriteAtomic(string path, string text)
-    {
-        string tmp = path + ".tmp";
-        File.WriteAllText(tmp, text);
-        File.Move(tmp, path, overwrite: true);
-    }
-
-    /// <summary>
-    /// A JSON number as a long, however it was stored. Needed because a <see cref="JsonValue"/> created
-    /// from an int throws on <c>GetValue&lt;long&gt;()</c>, while one parsed from text doesn't — so a cast that
-    /// works on CloudRedirect's file blows up on a block this code just added.
-    /// </summary>
-    private static long Long(JsonNode? node) => node is JsonValue v
-        ? v.TryGetValue(out long l) ? l
-        : v.TryGetValue(out int i) ? i
-        : v.TryGetValue(out double d) ? (long)d
-        : 0
-        : 0;
 
     // ── KeyValue helpers ─────────────────────────────────────────────
 

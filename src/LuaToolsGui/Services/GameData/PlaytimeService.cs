@@ -15,8 +15,7 @@ namespace LuaToolsGui.Services.GameData;
 /// memory and rewrites it on exit.
 /// </para>
 /// <para>
-/// Known limit: for CloudRedirect games CR tracks playtime itself and reconciles it with this file, so an
-/// edit here may be pulled back toward CR's tally.
+/// CloudRedirect-managed games are read-only because their playtime is reconciled with another cache.
 /// </para>
 /// </remarks>
 public class PlaytimeService
@@ -34,15 +33,18 @@ public class PlaytimeService
         _isSteamRunning = isSteamRunning;
     }
 
-    private string? ConfigPath => _steamPath() is { } p && SteamAccount.Current(p) is { } acct
-        ? Path.Combine(p, "userdata", acct.ToString(), "config", "localconfig.vdf") : null;
+    private static string ConfigPath(string steamPath, uint account) =>
+        Path.Combine(steamPath, "userdata", account.ToString(), "config", "localconfig.vdf");
 
     /// <summary>Minutes played, or null if Steam has no record (never played, or no file).</summary>
     public int? GetMinutes(long appId)
     {
         try
         {
-            if (ConfigPath is not { } path || !File.Exists(path)) return null;
+            if (_steamPath() is not { } steamPath || SteamAccount.Current(steamPath) is not { } account)
+                return null;
+            string path = ConfigPath(steamPath, account);
+            if (!File.Exists(path)) return null;
             return GetMinutes(Decode(File.ReadAllBytes(path)).Text, appId);
         }
         catch { return null; }
@@ -54,7 +56,13 @@ public class PlaytimeService
         if (appId is <= 0 or > uint.MaxValue || minutes < 0)
             return "Invalid App ID or playtime.";
         if (_isSteamRunning()) return "Steam is running; it would overwrite the file on exit.";
-        if (ConfigPath is not { } path || !File.Exists(path)) return "Steam's localconfig.vdf wasn't found.";
+        string? steamPath = _steamPath();
+        if (steamPath is null || SteamAccount.Current(steamPath) is not { } account)
+            return "No Steam account found.";
+        if (GameStatsService.IsCloudRedirectManaged(steamPath, account, appId))
+            return GameStatsService.CloudRedirectReadOnly;
+        string path = ConfigPath(steamPath, account);
+        if (!File.Exists(path)) return "Steam's localconfig.vdf wasn't found.";
 
         try
         {
@@ -87,7 +95,9 @@ public class PlaytimeService
                     File.SetUnixFileMode(bak, mode);
                 }
                 if (_isSteamRunning())
-                    return "Steam started while editing; no changes were written.";
+                    return "Steam started during the edit. Close it before saving.";
+                if (GameStatsService.IsCloudRedirectManaged(steamPath, account, appId))
+                    return GameStatsService.CloudRedirectReadOnly;
                 File.Move(tmp, path, overwrite: true);
                 return null;
             }

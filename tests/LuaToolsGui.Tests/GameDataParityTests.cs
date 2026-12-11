@@ -102,7 +102,7 @@ public sealed class GameDataParityTests
     }
 
     private static GameStatsService Service(string root, bool running = false) =>
-        new(() => root, () => running, () => { }, () => { },
+        new(() => root, () => running,
             (app, edit, ct) => Task.FromResult(new StatsSaveResult(StatsSaveOutcome.Failed)),
             () => "english", () => DateTimeOffset.FromUnixTimeSeconds(1_700_000_000));
 
@@ -233,6 +233,37 @@ public sealed class GameDataParityTests
         }
         finally { Directory.Delete(root, recursive: true); }
     }
+    [Fact]
+    public void CloudRedirectPlaytimeBlocksOnlyTheManagedGame()
+    {
+        string root = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            string config = Setup(root);
+            Directory.CreateDirectory(config);
+            string path = Path.Combine(config, "localconfig.vdf");
+            const string source = """
+                "UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" {
+                    "480" { "Playtime" "15" }
+                    "481" { "Playtime" "60" }
+                } } } } }
+                """;
+            File.WriteAllText(path, source);
+            string cloud = Path.Combine(root, "cloud_redirect", "stats", AccountId.ToString());
+            Directory.CreateDirectory(cloud);
+            File.WriteAllText(Path.Combine(cloud, AppId + ".json"), "{}");
+
+            var playtime = new PlaytimeService(() => root, () => false);
+            Assert.Equal(GameStatsService.CloudRedirectReadOnly, playtime.SetMinutes(AppId, 42));
+            Assert.Equal(source, File.ReadAllText(path));
+            Assert.False(File.Exists(path + ".bak"));
+            Assert.Null(playtime.SetMinutes(AppId + 1, 42));
+            Assert.Equal(15, playtime.GetMinutes(AppId));
+            Assert.Equal(42, playtime.GetMinutes(AppId + 1));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Fact]
     public void RefusesInvalidUtf8AndUtf16WithoutTouchingSteamConfig()
     {

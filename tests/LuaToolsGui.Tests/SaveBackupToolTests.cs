@@ -8,8 +8,47 @@ public sealed class SaveBackupToolTests
     [Fact]
     public void PreviewNeverSyncsOrWrites()
     {
-        Assert.Equal(new[] { "backup", "--preview", "--no-cloud-sync", "--", "Portal 2" },
+        Assert.Equal(new[] { "backup", "--preview", "--no-cloud-sync", "--api", "--", "Portal 2" },
             SaveBackupTool.BackupArguments("Portal 2", true, true));
+    }
+
+    [Fact]
+    public void ResolveSteamIdBeforeExactTitleAndIgnoreStderrWhileParsing()
+    {
+        Assert.Equal(new[] { "find", "--backup", "--api", "--steam-id", "620", "--", "Portal II" },
+            SaveBackupTool.LookupArguments(620, "Portal II"));
+        Assert.Equal("Portal 2", SaveBackupTool.MatchedTitle(new(0,
+            """{"games":{"Portal 2":{"score":1.0}}}""", "Manifest warning")));
+        Assert.Null(SaveBackupTool.MatchedTitle(new(0,
+            """{"games":{"Portal 2":{},"Portal":{}}}""", "")));
+    }
+
+    [Fact]
+    public void PreviewListsOnlyValidSavesAndPreservesWarnings()
+    {
+        var preview = SaveBackupTool.ReadPreview(new(0, """
+            {"games":{"Game":{"decision":"Processed","files":{
+                "/example/actual-save":{"change":"New","bytes":0},
+                "/example/ignored":{"ignored":true},
+                "/example/failed":{"failed":true},
+                "/example/deleted":{"change":"Removed"}
+            },"registry":{}}}}
+            """, "Manifest warning"), "Game");
+
+        Assert.True(preview.HasSaves);
+        Assert.Equal("/example/actual-save" + Environment.NewLine + "Manifest warning", preview.Report);
+    }
+
+    [Theory]
+    [InlineData(0, """{"games":{}}""", false)]
+    [InlineData(0, """{"games":{"Game":{"decision":"Ignored","files":{"/save":{}}}}}""", false)]
+    [InlineData(0, """{"games":{"Game":{"decision":"Processed","files":{},"registry":{}}}}""", false)]
+    [InlineData(0, """{"games":{"Other":{"decision":"Processed","files":{"/save":{}}}}}""", false)]
+    [InlineData(0, "truncated or malformed output", null)]
+    [InlineData(1, """{"games":{}}""", null)]
+    public void EmptyOrUnverifiedPreviewsCannotAuthorizeBackup(int exitCode, string output, bool? expected)
+    {
+        Assert.Equal(expected, SaveBackupTool.ReadPreview(new(exitCode, output, "Diagnostic"), "Game").HasSaves);
     }
 
     [Theory]

@@ -27,8 +27,8 @@ public sealed record StatInfo(
     int StatId, string ApiName, string Name, bool IsFloat, double Value, bool Protected, bool IncrementOnly);
 
 /// <summary>Everything the page shows for one game.</summary>
-/// <param name="CloudRedirectManaged">CloudRedirect keeps its own synced copy for this game, so edits also
-/// go into that copy and the <c>pending_edits.json</c> note it reads on startup.</param>
+/// <param name="CloudRedirectManaged">A separate CloudRedirect cache exists for this game and account.
+/// The snapshot displays Steam's local copy and editing is disabled.</param>
 public sealed record GameStatsSnapshot(
     long AppId, uint? AccountId, bool HasSchema, bool CloudRedirectManaged,
     IReadOnlyList<AchievementInfo> Achievements, IReadOnlyList<StatInfo> Stats,

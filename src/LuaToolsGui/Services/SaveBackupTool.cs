@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
+using System.Text.Json;
 
 namespace LuaToolsGui.Services;
 
@@ -10,11 +12,26 @@ internal static class SaveBackupTool
     internal const string FlatpakId = "com.github.mtkennerly.ludusavi";
 
     internal sealed record Tool(string Executable, string[] Prefix);
-    internal sealed record Result(int ExitCode, string Output);
+    internal sealed record Result(int ExitCode, string StandardOutput, string StandardError)
+    {
+        internal string Output => (StandardOutput + "\n" + StandardError).Trim();
+    }
 
-    internal static Tool? FindNative() =>
-        File.Exists("/usr/bin/ludusavi") ? new("/usr/bin/ludusavi", []) :
-        File.Exists("/usr/local/bin/ludusavi") ? new("/usr/local/bin/ludusavi", []) : null;
+    internal static Tool? FindNative()
+    {
+        var search = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)
+            .Concat(["/usr/bin", "/usr/local/bin"]);
+        foreach (var directory in search)
+        {
+            if (!Path.IsPathFullyQualified(directory)) continue;
+            string path = Path.Combine(directory, "ludusavi");
+            if (File.Exists(path) && (!OperatingSystem.IsLinux() ||
+                (File.GetUnixFileMode(path) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute |
+                                               UnixFileMode.OtherExecute)) != 0))
+                return new Tool(path, []);
+        }
+        return null;
+    }
 
     internal static async Task<Tool?> DetectAsync(CancellationToken ct = default)
     {
@@ -30,19 +47,92 @@ internal static class SaveBackupTool
         title = ValidateTitle(title);
         var args = new List<string> { "backup", preview ? "--preview" : "--gui",
             cloud && !preview ? "--cloud-sync" : "--no-cloud-sync" };
-        if (!preview) args.Add("--ask-downgrade");
+        args.Add(preview ? "--api" : "--ask-downgrade");
         args.Add("--");
         args.Add(title);
         return args.ToArray();
     }
 
+    internal static string[] LookupArguments(long appId, string fallbackTitle)
+    {
+        var args = new List<string> { "find", "--backup", "--api", "--steam-id",
+            appId.ToString(CultureInfo.InvariantCulture) };
+        if (IsValidTitle(fallbackTitle))
+        {
+            args.Add("--");
+            args.Add(fallbackTitle);
+        }
+        return args.ToArray();
+    }
+
+    internal static string? MatchedTitle(Result result)
+    {
+        if (result.ExitCode != 0) return null;
+        using var json = ParseReport(result.StandardOutput);
+        if (json is null || !TryObject(json.RootElement, "games", out var games)) return null;
+        var titles = games.EnumerateObject();
+        if (!titles.MoveNext()) return null;
+        string title = titles.Current.Name;
+        return !titles.MoveNext() && IsValidTitle(title) ? title : null;
+    }
+
+    internal static (bool? HasSaves, string Report) ReadPreview(Result result, string title)
+    {
+        if (result.ExitCode != 0) return (null, result.Output);
+        using var json = ParseReport(result.StandardOutput);
+        if (json is null || !TryObject(json.RootElement, "games", out var games))
+            return (null, "Ludusavi returned an unreadable preview. Open the save manager for the full report.");
+        if (!TryObject(games, title, out var game) ||
+            !game.TryGetProperty("decision", out var decision) || decision.ValueKind != JsonValueKind.String ||
+            !decision.ValueEquals("Processed"))
+            return (false, result.StandardError);
+
+        const int maxPaths = 100;
+        var paths = new List<string>(maxPaths);
+        int count = 0;
+        foreach (string category in new[] { "files", "registry" })
+        {
+            if (!TryObject(game, category, out var entries)) continue;
+            foreach (var entry in entries.EnumerateObject())
+            {
+                if (entry.Value.ValueKind != JsonValueKind.Object ||
+                    (entry.Value.TryGetProperty("ignored", out var ignored) && ignored.ValueKind != JsonValueKind.False) ||
+                    (entry.Value.TryGetProperty("failed", out var failed) && failed.ValueKind != JsonValueKind.False) ||
+                    (entry.Value.TryGetProperty("change", out var change) && change.ValueKind == JsonValueKind.String &&
+                        change.ValueEquals("Removed")))
+                    continue;
+                count++;
+                if (paths.Count < maxPaths) paths.Add(entry.Name);
+            }
+        }
+        if (count > maxPaths) paths.Add($"… and {count - maxPaths} more. Open the save manager for the full list.");
+        if (!string.IsNullOrWhiteSpace(result.StandardError)) paths.Add(result.StandardError.Trim());
+        return (count > 0, string.Join(Environment.NewLine, paths));
+    }
+
+    private static JsonDocument? ParseReport(string output)
+    {
+        try { return JsonDocument.Parse(output); }
+        catch (JsonException) { return null; }
+    }
+
+    private static bool TryObject(JsonElement value, string property, out JsonElement child)
+    {
+        child = default;
+        return value.ValueKind == JsonValueKind.Object && value.TryGetProperty(property, out child) &&
+               child.ValueKind == JsonValueKind.Object;
+    }
+
     private static string ValidateTitle(string title)
     {
         title = title.Trim();
-        if (title.Length == 0 || title.Length > 300 || title.StartsWith('-') || title.Any(char.IsControl))
+        if (!IsValidTitle(title))
             throw new ArgumentException("Enter an exact game title.");
         return title;
     }
+
+    private static bool IsValidTitle(string title) =>
+        !string.IsNullOrWhiteSpace(title) && title.Length <= 300 && !title.StartsWith('-') && !title.Any(char.IsControl);
 
     internal static void OpenManager(Tool tool)
     {
@@ -54,8 +144,8 @@ internal static class SaveBackupTool
     {
         using var p = Process.Start(CreateStartInfo(tool, args, capture: true))
             ?? throw new InvalidOperationException("Could not start the save manager.");
-        var stdout = ReadBoundedAsync(p.StandardOutput);
-        var stderr = ReadBoundedAsync(p.StandardError);
+        var stdout = ReadBoundedAsync(p.StandardOutput, args.Contains("--api", StringComparer.Ordinal) ? 2 * 1024 * 1024 : 64 * 1024);
+        var stderr = ReadBoundedAsync(p.StandardError, 64 * 1024);
         try { await p.WaitForExitAsync(ct); }
         catch (OperationCanceledException)
         {
@@ -63,8 +153,7 @@ internal static class SaveBackupTool
             await p.WaitForExitAsync();
             throw;
         }
-        var output = ((await stdout) + "\n" + (await stderr)).Trim();
-        return new Result(p.ExitCode, output);
+        return new Result(p.ExitCode, await stdout, await stderr);
     }
 
     internal static ProcessStartInfo CreateStartInfo(Tool tool, string[] args, bool capture)
@@ -80,9 +169,8 @@ internal static class SaveBackupTool
         return info;
     }
 
-    private static async Task<string> ReadBoundedAsync(StreamReader reader)
+    private static async Task<string> ReadBoundedAsync(StreamReader reader, int limit)
     {
-        const int limit = 64 * 1024;
         var text = new StringBuilder();
         char[] buffer = new char[4096];
         bool truncated = false;
