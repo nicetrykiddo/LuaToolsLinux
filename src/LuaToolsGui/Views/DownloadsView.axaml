@@ -97,7 +97,7 @@
                             CornerRadius="4"
                             IsVisible="{Binding NeedsAction, Converter={StaticResource BoolToVis}}">
                             <TextBlock
-                                FontSize="11"
+                                FontSize="12"
                                 FontWeight="SemiBold"
                                 Foreground="{DynamicResource SystemFillColorCautionBrush}"
                                 Text="{x:Static res:Strings.Downloads_ActionRequired}" />
@@ -106,7 +106,7 @@
                         <!--  Multi-step detail, e.g. a depot job's "Depots - 3 of 12".  -->
                         <TextBlock
                             Margin="0,4,0,0"
-                            FontSize="11"
+                            FontSize="12"
                             Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                             Text="{Binding Detail}"
                             IsVisible="{Binding HasDetail, Converter={StaticResource BoolToVis}}" />
@@ -125,24 +125,24 @@
                             Orientation="Horizontal"
                             IsVisible="{Binding ShowProgress, Converter={StaticResource BoolToVis}}">
                             <TextBlock
-                                FontSize="11"
+                                FontSize="12"
                                 Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                 Text="{Binding SizeLabel}" />
                             <TextBlock
                                 Margin="8,0,0,0"
-                                FontSize="11"
+                                FontSize="12"
                                 Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                 Text="{Binding RateLabel}" />
                             <TextBlock
                                 Margin="8,0,0,0"
-                                FontSize="11"
+                                FontSize="12"
                                 Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                 Text="{Binding EtaLabel}" />
                         </StackPanel>
 
                         <TextBlock
                             Margin="0,5,0,0"
-                            FontSize="11"
+                            FontSize="12"
                             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                             Text="{Binding Message}"
                             TextWrapping="Wrap"
@@ -241,21 +241,21 @@
                         <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
                         <StackPanel Orientation="Horizontal">
                             <TextBlock
-                                FontSize="11"
+                                FontSize="12"
                                 Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                 Text="{Binding SubTitle}" />
                             <TextBlock
                                 Margin="6,0"
-                                FontSize="11"
+                                FontSize="12"
                                 Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                 Text="·" />
                             <TextBlock
-                                FontSize="11"
+                                FontSize="12"
                                 Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                 Text="{Binding StatusLabel}" />
                             <TextBlock
                                 Margin="6,0,0,0"
-                                FontSize="11"
+                                FontSize="12"
                                 Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                 Text="{Binding SizeLabel}" />
                         </StackPanel>
@@ -263,7 +263,7 @@
                     <TextBlock
                         Grid.Column="1"
                         VerticalAlignment="Center"
-                        FontSize="11"
+                        FontSize="12"
                         Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                         Text="{Binding WhenLabel}" />
                     <!--  Always visible, matching the queue rows above. Removing a history row deletes a

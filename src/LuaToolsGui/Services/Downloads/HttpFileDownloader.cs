@@ -28,36 +28,66 @@ internal static class HttpFileDownloader
         IProgress<DownloadProgress>? progress, CancellationToken ct,
         string? stagingDirectory = null, long maxBytes = long.MaxValue)
     {
-        // Dedicated staging directories use our filename rather than an untrusted response header.
-        string fileName = stagingDirectory is null
+        // Shared staging needs distinct paths even if two apps return "manifest.zip".
+        // Dedicated depot-manifest caches require the original final basename, so publish
+        // their finished bytes with an atomic rename instead of writing over a live cache.
+        string raw = stagingDirectory is null
             ? res.Content.Headers.ContentDisposition?.FileName?.Trim('"') ?? fallbackName
             : fallbackName;
-        foreach (char c in Path.GetInvalidFileNameChars()) fileName = fileName.Replace(c, '_');
+        string fileName = SafeName(raw, fallbackName);
 
         string directory = stagingDirectory ?? StagingFolder;
         Directory.CreateDirectory(directory);
-        string filePath = Path.Combine(directory, fileName);
+        string id = Guid.NewGuid().ToString("N");
+        string filePath = Path.Combine(directory,
+            stagingDirectory is null ? id + "-" + fileName : fileName);
+        string temporary = Path.Combine(directory, "." + id + ".part");
 
         long? total = res.Content.Headers.ContentLength;
         if (total > maxBytes) throw new InvalidDataException("The manifest download is too large.");
-        await using var src = await res.Content.ReadAsStreamAsync(ct);
-        await using var dst = File.Create(filePath);
-
-        var buffer = new byte[81920];
-        long written = 0;
-        int read;
-        while ((read = await src.ReadAsync(buffer, ct)) > 0)
+        try
         {
-            if (read > maxBytes - written) throw new InvalidDataException("The manifest download is too large.");
-            await dst.WriteAsync(buffer.AsMemory(0, read), ct);
-            written += read;
-            progress?.Report(new DownloadProgress(written, total));
+            await using (var src = await res.Content.ReadAsStreamAsync(ct))
+            await using (var dst = new FileStream(temporary, new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None,
+                UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite
+            }))
+            {
+                var buffer = new byte[81920];
+                long written = 0;
+                int read;
+                while ((read = await src.ReadAsync(buffer, ct)) > 0)
+                {
+                    if (read > maxBytes - written)
+                        throw new InvalidDataException("The manifest download is too large.");
+                    await dst.WriteAsync(buffer.AsMemory(0, read), ct);
+                    written += read;
+                    progress?.Report(new DownloadProgress(written, total));
+                }
+                await dst.FlushAsync(ct);
+                progress?.Report(new DownloadProgress(written, total ?? written));
+            }
+            File.Move(temporary, filePath, overwrite: stagingDirectory is not null);
+            return new DownloadedFile(filePath, fileName);
         }
+        finally
+        {
+            try { File.Delete(temporary); } catch (IOException) { }
+        }
+    }
 
-        // One final report so a zero-length or single-chunk body still settles the bar at 100%.
-        progress?.Report(new DownloadProgress(written, total ?? written));
-
-        return new DownloadedFile(filePath, fileName);
+    internal static string SafeName(string? name, string fallback)
+    {
+        name = string.IsNullOrWhiteSpace(name) ? fallback : name;
+        char[] characters = name.Select(c =>
+            c is '/' or '\\' or ':' or '\0' or '\r' or '\n' || char.IsControl(c)
+                ? '_' : c).ToArray();
+        string cleaned = new string(characters).Trim();
+        if (cleaned.Length > 180) cleaned = cleaned[^180..];
+        if (cleaned is "" or "." or "..") cleaned = "download.bin";
+        foreach (char c in Path.GetInvalidFileNameChars()) cleaned = cleaned.Replace(c, '_');
+        return cleaned;
     }
 
     /// <summary>

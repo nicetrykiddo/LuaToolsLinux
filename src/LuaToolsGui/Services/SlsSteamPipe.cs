@@ -29,6 +29,9 @@ internal static class SlsSteamPipe
     [DllImport("libc", EntryPoint = "ftruncate", SetLastError = true)]
     private static extern int TruncateFile(int fd, long length);
 
+    [DllImport("libc", EntryPoint = "lseek", SetLastError = true)]
+    private static extern long SeekFile(int fd, long offset, int whence);
+
     internal static string CompatibilityCommand(long appId, string? tool = null)
     {
         ValidateAppId(appId);
@@ -48,6 +51,17 @@ internal static class SlsSteamPipe
             throw new ArgumentException("Invalid SLSsteam command.", nameof(command));
 
         path ??= DefaultPath;
+        // SLSsteam accepts both FIFO and regular-file commands. FIFO writes are atomic
+        // at this size, but concurrent truncate+write on the regular file can silently
+        // drop an install command. Serialize all LuaTools writers across processes.
+        using var gate = new Mutex(false, "LuaToolsGui.SlsSteamApiWriter");
+        bool locked;
+        try { locked = gate.WaitOne(TimeSpan.FromSeconds(3)); }
+        catch (AbandonedMutexException) { locked = true; }
+        if (!locked)
+            throw new IOException("SLSsteam API is busy. Try again after the current command.");
+        try
+        {
         int fd = Open(path, WriteOnly | NonBlocking | NoFollow | CloseOnExec);
         if (fd < 0)
             throw new IOException($"Cannot open the SLSsteam API at {path} (errno {Marshal.GetLastPInvokeError()}). Enable API: yes and restart Steam.");
@@ -69,8 +83,11 @@ internal static class SlsSteamPipe
                 int type = Marshal.ReadInt32(stat, modeOffset) & TypeMask;
                 if (type is not RegularFile and not NamedPipe)
                     throw new IOException("The SLSsteam API endpoint is not a regular file or FIFO.");
-                if (type == RegularFile && TruncateFile(fd, 0) != 0)
-                    throw new IOException("Could not reset the SLSsteam API command file.");
+                if (type == RegularFile)
+                {
+                    if (TruncateFile(fd, 0) != 0 || SeekFile(fd, 0, 0) != 0)
+                        throw new IOException("Could not reset the SLSsteam API command file.");
+                }
             }
             finally { Marshal.FreeHGlobal(stat); }
 
@@ -80,6 +97,8 @@ internal static class SlsSteamPipe
                 throw new IOException($"Could not write the SLSsteam command (errno {Marshal.GetLastPInvokeError()}).");
         }
         finally { Close(fd); }
+        }
+        finally { gate.ReleaseMutex(); }
     }
 
     private static void ValidateAppId(long appId)

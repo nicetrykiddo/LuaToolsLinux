@@ -15,11 +15,27 @@ public class ApiException(string message, HttpStatusCode? status = null) : Excep
 public record DownloadedFile(string FilePath, string FileName);
 
 /// <summary>Typed client for the lua.tools web API, authenticated with a Supabase bearer token.</summary>
-public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, CoverCache covers)
+public class LuaToolsApiClient
 {
-    private readonly HttpClient _http = AppHttp.Create(
-        TimeSpan.FromMinutes(5), // large manifest zips on slow connections
-        new Uri(AppConfig.ApiBaseUrl));
+    private readonly HttpClient _http;
+    private readonly Func<Task<string>> _getAccessToken;
+    private readonly SteamAppInfoCache _appInfo;
+    private readonly CoverCache _covers;
+
+    public LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, CoverCache covers)
+        : this(AppHttp.Create(TimeSpan.FromMinutes(5), new Uri(AppConfig.ApiBaseUrl)),
+            auth.GetValidAccessTokenAsync, appInfo, covers)
+    {
+    }
+
+    internal LuaToolsApiClient(HttpClient http, Func<Task<string>> getAccessToken,
+        SteamAppInfoCache appInfo, CoverCache covers)
+    {
+        _http = http;
+        _getAccessToken = getAccessToken;
+        _appInfo = appInfo;
+        _covers = covers;
+    }
 
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
@@ -77,9 +93,9 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
     public async Task<GameDetails?> GetDetailsAsync(string appid, CancellationToken ct = default)
     {
         if (!long.TryParse(appid, out long id)) return null;
-        var details = await appInfo.ResolveGameDetailsAsync(id, ct);
+        var details = await _appInfo.ResolveGameDetailsAsync(id, ct);
         if (details is { HeaderImage: { Length: > 0 } img })
-            _ = covers.EnsureAsync(id, img, CancellationToken.None); // warm the cover cache (best-effort)
+            _ = _covers.EnsureAsync(id, img, CancellationToken.None); // warm the cover cache (best-effort)
         return details;
     }
 
@@ -111,7 +127,7 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
 
             var req = new HttpRequestMessage(HttpMethod.Head, url);
             req.Headers.TryAddWithoutValidation("apikey", AppConfig.SupabaseAnonKey);
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await auth.GetValidAccessTokenAsync());
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await _getAccessToken());
             req.Headers.TryAddWithoutValidation("Prefer", "count=exact");
 
             using var res = await _http.SendAsync(req, ct);
@@ -237,7 +253,7 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
         // All callers of SendAsync are login-gated endpoints; the caller ensures the user is signed in.
         using var req = new HttpRequestMessage(method, url);
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer",
-            existingAccessToken ?? await auth.GetValidAccessTokenAsync());
+            existingAccessToken ?? await _getAccessToken());
 
         var res = await _http.SendAsync(req, completion, ct);
         if (res.IsSuccessStatusCode) return res;

@@ -1,0 +1,42 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctrls="clr-namespace:LuaToolsGui.Controls"
+        x:Class="LuaToolsGui.Views.SaveBackupDialog"
+        Title="Game save backups" Width="740" Height="620" MinWidth="460" MinHeight="450"
+        WindowStartupLocation="CenterOwner">
+    <Grid x:Name="Root" RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="24">
+        <StackPanel Spacing="6">
+            <TextBlock Classes="pageTitle" Text="Game save backups"/>
+            <TextBlock Classes="muted" Text="Versioned backups for Linux and Proton saves, using Ludusavi." TextWrapping="Wrap"/>
+            <TextBlock x:Name="Availability" Text="Checking save manager…" TextWrapping="Wrap"/>
+        </StackPanel>
+        <StackPanel Grid.Row="1" Margin="0,18,0,16" Spacing="8">
+            <TextBlock Classes="sectionTitle" Text="Storage and restore"/>
+            <CheckBox x:Name="SyncCloud" Content="Sync to configured cloud provider"/>
+            <TextBlock Classes="muted" Text="Set up cloud sync in Ludusavi under Other → Cloud. Leave this unchecked to back up locally." TextWrapping="Wrap"/>
+            <WrapPanel Orientation="Horizontal">
+                <Button x:Name="ManagerButton" Content="Open Ludusavi" Click="Manager_Click" Margin="0,0,8,4" IsEnabled="False"/>
+                <Button x:Name="RefreshButton" Content="Refresh availability" Click="Refresh_Click" Margin="0,0,8,4"/>
+                <Button x:Name="GetManagerButton" Content="Get Ludusavi" Click="GetManager_Click" Margin="0,0,0,4"/>
+            </WrapPanel>
+        </StackPanel>
+        <StackPanel Grid.Row="2" Spacing="8">
+            <TextBlock Classes="sectionTitle" Text="Back up a game"/>
+            <TextBox x:Name="GameTitle" Watermark="Exact game title in Ludusavi"/>
+            <TextBlock Classes="muted" Text="Close the game, then preview its saves before creating a backup." TextWrapping="Wrap"/>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="PreviewButton" Content="Preview" Click="Preview_Click" IsEnabled="False"/>
+                <Button x:Name="BackupButton" Classes="accent" Content="Create backup" Click="Backup_Click" IsEnabled="False"/>
+                <Button x:Name="CancelButton" Content="Cancel preview" Click="Cancel_Click" IsEnabled="False"/>
+            </StackPanel>
+        </StackPanel>
+        <ctrls:SmoothScrollViewer Grid.Row="3" Margin="0,12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <SelectableTextBlock x:Name="Report" Text="Select a game and preview its saves." FontSize="13" TextWrapping="Wrap"/>
+        </ctrls:SmoothScrollViewer>
+        <Grid Grid.Row="4" ColumnDefinitions="Auto,*">
+            <ctrls:ProgressRing x:Name="BusyIndicator" Width="16" Height="16" Margin="0,0,8,0"
+                                VerticalAlignment="Top" IsVisible="False"/>
+            <TextBlock Grid.Column="1" x:Name="Status" Classes="muted" TextWrapping="Wrap"/>
+        </Grid>
+    </Grid>
+</Window>

@@ -19,7 +19,6 @@ public partial class LaunchOptionsDialog : Window
     {
         InitializeComponent();
         Classes.Set("motionOn", DesktopMotion.Enabled);
-        Opened += (_, _) => DesktopMotion.Play(this.FindControl<Grid>("Root")!, 190, 6);
         DataContext = _viewModel = viewModel;
 
         // The VM owns the outcome; the window just closes when told to. Guarded because Save can run
@@ -30,6 +29,10 @@ public partial class LaunchOptionsDialog : Window
             Close();
         };
 
-        AttachedToVisualTree += async (_, _) => await _viewModel.LoadAsync(appId, gameName);
+        Opened += async (_, _) =>
+        {
+            DesktopMotion.Play(this.FindControl<Grid>("Root")!, 190, 6);
+            await _viewModel.LoadAsync(appId, gameName);
+        };
     }
 }

@@ -6,9 +6,22 @@ internal static class SharedDownloadLock
 
     internal static Task<FileStream> AcquireAppAsync(long appId, CancellationToken ct)
     {
+        return AcquireAsync(AppLockName(appId), ct);
+    }
+
+    internal static FileStream? TryAcquireApp(long appId)
+    {
+        string name = AppLockName(appId);
+        try { return Open(name); }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+    }
+
+    private static string AppLockName(long appId)
+    {
         if (appId is <= 0 or > uint.MaxValue)
             throw new ArgumentOutOfRangeException(nameof(appId));
-        return AcquireAsync("app-" + appId, ct);
+        return "app-" + appId;
     }
 
     internal static Task<FileStream> AcquireInstallAsync(CancellationToken ct) =>
@@ -17,23 +30,32 @@ internal static class SharedDownloadLock
     private static async Task<FileStream> AcquireAsync(string name, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        Directory.CreateDirectory(LockRoot);
-        string path = Path.Combine(LockRoot, name + ".lock");
         while (true)
         {
             ct.ThrowIfCancellationRequested();
-            try
-            {
-                var stream = new FileStream(path, FileMode.OpenOrCreate,
-                    FileAccess.ReadWrite, FileShare.None);
-                if (OperatingSystem.IsLinux())
-                    File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-                return stream;
-            }
+            try { return Open(name); }
             catch (IOException)
             {
                 await Task.Delay(125, ct).ConfigureAwait(false);
             }
+        }
+    }
+
+    private static FileStream Open(string name)
+    {
+        Directory.CreateDirectory(LockRoot);
+        string path = Path.Combine(LockRoot, name + ".lock");
+        var stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        try
+        {
+            if (OperatingSystem.IsLinux())
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            return stream;
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
         }
     }
 }

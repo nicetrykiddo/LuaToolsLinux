@@ -31,10 +31,11 @@ public class UpdateService
     public event Action? UpdateReady;
 
     private string? _stagedAsset;
+    private string? _stagedPortableArchive;
     private bool _willApplyOnExit;
 
     /// <summary>True once an update is downloaded and waiting to be applied.</summary>
-    public bool HasStagedUpdate => _stagedAsset is not null;
+    public bool HasStagedUpdate => _stagedAsset is not null || _stagedPortableArchive is not null;
 
     /// <summary>
     /// Check for, download, and stage an update. Tries each repo in <see cref="AppConfig.GithubReleasesRepos"/>
@@ -43,8 +44,20 @@ public class UpdateService
     /// </summary>
     public async Task CheckAndStageAsync()
     {
+        string channel = new SettingsService().UpdateChannel;
+        if (PortableReleaseUpdate.IsPortableInstall(Environment.ProcessPath))
+        {
+            _stagedPortableArchive = await PortableReleaseUpdate.StageIfNewerAsync(
+                _github, Assembly.GetEntryAssembly()?.GetName().Version, channel: channel);
+            if (_stagedPortableArchive is not null)
+            {
+                _willApplyOnExit = true;
+                UpdateReady?.Invoke();
+            }
+            return;
+        }
         string? installed = InstalledAppImage;
-        if (installed is null) return; // not an installed AppImage build
+        if (installed is null) return; // development / package-managed build
 
         var current = Assembly.GetEntryAssembly()?.GetName().Version;
         if (current is null) return;
@@ -53,7 +66,7 @@ public class UpdateService
         {
             try
             {
-                var tag = await FetchLatestTagAsync(repo);
+                var tag = await FetchLatestTagAsync(repo, channel);
                 Version? latest = TagToVersion(tag);
                 if (latest is null) continue;
                 if (latest <= current) return; // up to date, and the cascade stops here
@@ -99,7 +112,10 @@ public class UpdateService
     public bool ShouldApplyOnExit() => _willApplyOnExit;
 
     /// <summary>Called when the desktop session exits after its services have stopped.</summary>
-    public bool TryApplyOnExit() => _willApplyOnExit && ApplyStaged();
+    public bool TryApplyOnExit() => _willApplyOnExit &&
+        (_stagedPortableArchive is { } archive
+            ? PortableReleaseUpdate.LaunchInstaller(archive)
+            : ApplyStaged());
 
     private bool ApplyStaged()
     {
@@ -122,13 +138,22 @@ public class UpdateService
         }
     }
 
-    private async Task<string?> FetchLatestTagAsync(string repo)
+    private async Task<string?> FetchLatestTagAsync(string repo, string channel)
     {
-        var url = $"https://api.github.com/repos/{repo}/releases/latest";
-        using var res = await _github.SendAsync(url);
+        string endpoint = channel == "Beta" ? "/releases?per_page=20" : "/releases/latest";
+        using var res = await _github.SendAsync(
+            $"https://api.github.com/repos/{repo}{endpoint}");
         if (res is null || !res.IsSuccessStatusCode) return null;
         using var doc = JsonDocument.Parse(await res.Content.ReadAsStreamAsync());
-        return doc.RootElement.TryGetProperty("tag_name", out var tag) ? tag.GetString() : null;
+        if (channel != "Beta")
+            return doc.RootElement.TryGetProperty("tag_name", out var tag) ? tag.GetString() : null;
+        if (doc.RootElement.ValueKind != JsonValueKind.Array) return null;
+        return doc.RootElement.EnumerateArray()
+            .Where(x => x.GetProperty("draft").ValueKind == JsonValueKind.False)
+            .Select(x => x.GetProperty("tag_name").GetString())
+            .Where(x => TagToVersion(x) is not null)
+            .OrderByDescending(TagToVersion)
+            .FirstOrDefault();
     }
 
     private async Task<string?> FindAssetUrlAsync(string repo, string tag)

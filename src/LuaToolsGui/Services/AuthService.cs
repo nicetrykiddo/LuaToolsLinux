@@ -309,6 +309,17 @@ public class AuthService
 
     internal bool IsCurrentSessionSaved => _refreshToken is not null && LoadStored()?.RefreshToken == _refreshToken;
 
+    internal void ReloadSavedSession()
+    {
+        var saved = LoadStored();
+        if (saved?.RefreshToken == _refreshToken) return;
+        if (saved is { RefreshToken.Length: > 0 })
+            UseStoredSession(saved);
+        else
+            ClearSession(deleteSaved: false);
+        AuthStateChanged?.Invoke();
+    }
+
     private static async Task<FileStream> LockSavedSessionAsync(CancellationToken ct)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(AuthFile)!);

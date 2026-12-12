@@ -47,6 +47,8 @@ public sealed class StandaloneOverlayTests
     [InlineData("desktop-settings", "settings")]
     [InlineData("desktop-mode", "mode")]
     [InlineData("desktop-plugin", "plugin")]
+    [InlineData("fixes", "fix")]
+    [InlineData("desktop-saves", "saves")]
     public void GlobalDesktopNavigationWorksWithoutTrackedGame(string action, string target)
     {
         Assert.True(StandaloneOverlay.TryGetGameActionUri(action, 1888660, [], out var uri));
@@ -185,6 +187,10 @@ public sealed class StandaloneOverlayTests
 
     [Theory]
     [InlineData("library", 2406770, "Installed", "steam://nav/games/details/2406770")]
+    [InlineData("steam-launch-options", 2406770, "Installed", "steam://gameproperties/2406770")]
+    [InlineData("steam-launch-options", 2406770, "NotStarted", null)]
+    [InlineData("workshop", 2406770, "Installed", "https://steamcommunity.com/app/2406770/workshop/")]
+    [InlineData("desktop-saves", 2406770, "Installed", "luatools://saves/2406770")]
     [InlineData("fixes", 2406770, "Installed", "luatools://fix/2406770")]
     [InlineData("play", 2406770, "Installed", "steam://rungameid/2406770")]
     [InlineData("install", 2406770, "NotStarted", null)]
@@ -305,6 +311,32 @@ public sealed class StandaloneOverlayTests
     }
 
     [Fact]
+    public void SteamLibraryTargetSelectionUsesStrictValveRoutes()
+    {
+        Assert.True(StandaloneOverlay.IsLibraryRoute("https://steamloopback.host/routes/"));
+        Assert.True(StandaloneOverlay.IsLibraryRoute("https://steamloopback.host/routes/library/home"));
+        Assert.True(StandaloneOverlay.IsLibraryShellPage("https://steamloopback.host/index.html?x=1"));
+        Assert.False(StandaloneOverlay.IsLibraryShellPage("https://steamloopback.host.evil.com/index.html"));
+        Assert.False(StandaloneOverlay.IsLibraryRoute("https://evil.example/routes/library/home"));
+        Assert.False(StandaloneOverlay.IsLibraryRoute("https://steamloopback.host/routes/settings"));
+        Assert.False(StandaloneOverlay.IsLibraryRoute("https://steamloopback.host.evil.com/routes/"));
+    }
+
+    [Fact]
+    public void SteamShellTargetAndSelectedAppRequireExpectedSteamMetadata()
+    {
+        using var tabs = System.Text.Json.JsonDocument.Parse("""
+            [
+              {"title":"Steam","url":"about:blank?createflags=18&browserType=4","type":"page"},
+              {"title":"tracker","url":"data:text/html,%3C!--tracking:abc:/library/app/105600--%3E"}
+            ]
+            """);
+        Assert.True(StandaloneOverlay.IsLibraryShellTarget(tabs.RootElement[0]));
+        Assert.False(StandaloneOverlay.IsLibraryShellTarget(tabs.RootElement[1]));
+        Assert.Equal(105600, StandaloneOverlay.ReadSelectedLibraryApp(tabs.RootElement));
+    }
+
+    [Fact]
     public void ShowsImportedLuaEvenBeforeSteamHasAnInstall()
     {
         string root = Path.Combine(Path.GetTempPath(), "luatools-overlay-" + Guid.NewGuid().ToString("N"));
@@ -322,6 +354,8 @@ public sealed class StandaloneOverlayTests
                     "appid" "100"
                     "name" "Example"
                     "installdir" "Example"
+                    "StateFlags" "4"
+                    "SizeOnDisk" "100"
                     "InstalledDepots"
                     {
                         "101" { "manifest" "998" }
@@ -367,6 +401,9 @@ public sealed class StandaloneOverlayTests
             Assert.True(installed.LuaParsed);
             Assert.Equal(2, installed.PinnedManifests);
             Assert.Equal(1, installed.ValidPinnedManifests);
+            Assert.True(installed.HasVersionMismatch);
+            Assert.Equal(101, Assert.Single(installed.Depots, depot => depot.HasVersionMismatch).DepotId);
+            Assert.False((installed with { SteamInstallState = "Downloading" }).HasVersionMismatch);
             Assert.Collection(installed.Depots,
                 depot => Assert.Equal(new StandaloneOverlay.DepotState(101, "998", "999", "Pinned", "999", "Valid"), depot),
                 depot => Assert.Equal(new StandaloneOverlay.DepotState(102, null, "1000", "Pinned", "1000", "Invalid"), depot),
@@ -375,6 +412,14 @@ public sealed class StandaloneOverlayTests
             Assert.Equal(new StandaloneOverlay.FixState("sample-fix", "2026-12-03T00:00:00Z", 1),
                 Assert.Single(installed.Fixes));
             Assert.DoesNotContain("private-key", System.Text.Json.JsonSerializer.Serialize(installed));
+            var details = new StandaloneOverlay.GameDetailCache();
+            var tracked = Assert.Single(new SteamLibraryService(steam).EnumerateTracked());
+            var now = DateTimeOffset.UtcNow;
+            Assert.Single(details.Read(100, false, true, tracked, null, now).Fixes);
+            File.Delete(Path.Combine(fixes, "fix.json"));
+            Assert.Single(details.Read(100, false, true, tracked, null, now.AddSeconds(1)).Fixes);
+            Assert.Empty(details.Read(100, true, true, tracked, null, now.AddSeconds(1)).Fixes);
+
             var pending = Assert.Single(games, g => g.AppId == 200);
             Assert.False(pending.SteamFilesPresent);
             Assert.Equal("NotStarted", pending.SteamInstallState);

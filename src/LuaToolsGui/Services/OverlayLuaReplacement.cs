@@ -76,18 +76,29 @@ internal static class OverlayLuaReplacement
 
     internal static string Apply(Pending pending, LuaInstaller installer, string backupRoot)
     {
+        var result = Install(pending, installer, backupRoot, source: "Steam overlay");
+        if (!result.LuaInstalled)
+            return result.Error ?? "Could not replace the installed Lua.";
+        string action = pending.IsBundle ? "Bundle imported" : "Lua replaced";
+        string detail = result.AnyFailed ? " Check Steam integration in Settings." : "";
+        return $"{action} for App ID {pending.Preview.AppId}. Backup saved.{detail}";
+    }
+
+    internal static InstallResult Install(Pending pending, LuaInstaller installer, string backupRoot,
+        string? source = null)
+    {
         long appId = pending.Preview.AppId;
         if (DateTimeOffset.UtcNow > pending.ExpiresAt)
-            return "Review expired. Select the Lua file again.";
+            return InstallResult.Fail("Review expired. Select the Lua file again.");
         if (installer.ReadInstalledLua(appId) != pending.Installed)
-            return "The installed Lua changed. Select the replacement again.";
+            return InstallResult.Fail("The installed Lua changed. Select the replacement again.");
 
         string? scratch = null;
         try
         {
             if (new FileInfo(pending.Source).Length > (pending.IsBundle ? MaxBundleBytes : MaxLuaBytes) ||
                 new FileInfo(pending.Installed).Length > MaxLuaBytes)
-                return "One of the Lua files changed. Select it again.";
+                return InstallResult.Fail("One of the Lua files changed. Select it again.");
             scratch = Directory.CreateTempSubdirectory("luatools-lua-").FullName;
             string incoming = Path.Combine(scratch, Path.GetFileName(pending.Source));
             File.Copy(pending.Source, incoming);
@@ -96,35 +107,24 @@ internal static class OverlayLuaReplacement
                 System.Security.Cryptography.SHA256.HashData(installedBytes));
             if (!string.Equals(installedHash, pending.InstalledHash, StringComparison.OrdinalIgnoreCase) ||
                 LuaVault.HashFile(incoming) != pending.SourceHash)
-                return "One of the Lua files changed. Select it again.";
+                return InstallResult.Fail("One of the Lua files changed. Select it again.");
 
             string directory = Path.Combine(backupRoot, appId.ToString());
             Directory.CreateDirectory(directory);
             string backup = Path.Combine(directory, pending.InstalledHash + ".lua");
             if (!File.Exists(backup)) SaveBackup(backup, installedBytes);
             if (LuaVault.HashFile(backup) != pending.InstalledHash)
-                return "Could not verify the backup. The installed Lua was kept.";
+                return InstallResult.Fail("Could not verify the backup. The installed Lua was kept.");
             if (LuaVault.HashFile(pending.Installed) != pending.InstalledHash)
-                return "The installed Lua changed. Select the replacement again.";
+                return InstallResult.Fail("The installed Lua changed. Select the replacement again.");
 
-            var result = pending.IsBundle
-                ? installer.InstallZip(incoming, appId, source: "Steam overlay")
-                : installer.InstallLua(incoming, appId, source: "Steam overlay");
-            if (pending.IsBundle)
-                return result.LuaInstalled
-                    ? result.AnyFailed
-                        ? $"Bundle partially imported for App ID {appId}. Backup saved."
-                        : $"Bundle imported for App ID {appId}. Backup saved."
-                    : "Could not replace the Lua from this bundle. Check the manifest IDs and Steam folder permissions.";
-            return result.LuaInstalled
-                ? result.AnyFailed
-                    ? $"Lua replaced for App ID {appId}. Backup saved. Check Steam integration in Settings."
-                    : $"Lua replaced for App ID {appId}. Backup saved."
-                : "Could not replace the installed Lua.";
+            return pending.IsBundle
+                ? installer.InstallZip(incoming, appId, source: source)
+                : installer.InstallLua(incoming, appId, source: source);
         }
-        catch (InvalidDataException) { return "Could not read the ZIP bundle."; }
-        catch (IOException) { return "Could not read or back up the selected files."; }
-        catch (UnauthorizedAccessException) { return "Could not access the Lua files or backup folder."; }
+        catch (InvalidDataException) { return InstallResult.Fail("Could not read the ZIP bundle."); }
+        catch (IOException) { return InstallResult.Fail("Could not read or back up the selected files."); }
+        catch (UnauthorizedAccessException) { return InstallResult.Fail("Could not access the Lua files or backup folder."); }
         finally
         {
             if (scratch is not null)

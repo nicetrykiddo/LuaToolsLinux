@@ -21,12 +21,9 @@ internal static class LinuxDoctor
         output.WriteLine($"Steam root: {steam ?? "not found"}");
         output.WriteLine($"Steam running: {(platform.IsSteamRunning() ? "yes" : "no")}");
 
-        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        string sls = Path.Combine(home, ".local", "share", "SLSsteam");
-        bool launcher = File.Exists(Path.Combine(sls, "path", "steam"));
-        bool module = File.Exists(Path.Combine(sls, "SLSsteam.so"));
-        output.WriteLine($"SLSsteam launcher: {(launcher ? "present" : "missing")}");
-        output.WriteLine($"SLSsteam module: {(module ? "present" : "missing")}");
+        var sls = NativeSlsInstallation.Find();
+        output.WriteLine($"SLSsteam launcher: {sls?.LauncherPath ?? "not detected"}");
+        output.WriteLine($"SLSsteam module: {sls?.ModulePath ?? "not detected"}");
         output.WriteLine($"Active Steam integration: {ActiveSteamIntegration()}");
         int? browserPort;
         try { browserPort = StandaloneOverlay.FindCdpPortAsync(CancellationToken.None).GetAwaiter().GetResult(); }
@@ -47,9 +44,55 @@ internal static class LinuxDoctor
         output.WriteLine("These checks do not verify download completion or game launch.");
     }
 
+    internal static void PrintApp(TextWriter output, long appId)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            output.WriteLine("Platform: this diagnostic is for Linux.");
+            return;
+        }
+
+        output.WriteLine($"Steam App ID: {appId}");
+        var steam = new SteamService(
+            new SettingsService(AppPaths.ConfigRoot, preserveCorrupt: false), new LinuxPlatformService());
+        if (steam.EffectivePath is null)
+        {
+            output.WriteLine("Steam location: not found. Check the Steam path in Settings.");
+            return;
+        }
+
+        var game = StandaloneOverlay.ReadGames(steam, new SteamLibraryService(steam), new LuaVault(steam))
+            .FirstOrDefault(game => game.AppId == appId);
+        if (game is null)
+        {
+            output.WriteLine("Lua metadata: not imported.");
+            output.WriteLine("Steam install: no local appmanifest was found for this app.");
+            return;
+        }
+
+        string metadataState = game switch
+        {
+            { LuaImported: false } => "not imported",
+            { LuaParsed: true } => "imported",
+            _ => "unreadable",
+        };
+        output.WriteLine($"Lua metadata: {metadataState}.");
+        output.WriteLine($"Steam install: {game.SteamInstallState}.");
+        if (game.BytesToDownload > 0)
+            output.WriteLine($"Download: {game.BytesDownloaded} of {game.BytesToDownload} bytes.");
+        output.WriteLine($"Pinned depot manifests: {game.ValidPinnedManifests} verified out of {game.PinnedManifests}.");
+        if (game.HasVersionMismatch)
+            foreach (var depot in game.Depots.Where(depot => depot.HasVersionMismatch))
+                output.WriteLine($"Depot {depot.DepotId} has manifest {depot.InstalledManifest} installed and {depot.LuaManifest} selected.");
+        foreach (var depot in game.Depots.Where(depot => depot.CacheState is "Missing" or "Invalid"))
+            output.WriteLine($"Depot {depot.DepotId}, manifest {depot.CacheManifest}: {depot.CacheState}.");
+        output.WriteLine($"Stored builds: {game.SavedBuilds?.Length ?? 0}.");
+        output.WriteLine($"Recorded fixes: {game.Fixes.Length}.");
+    }
+
     private static string SlsConfigStatus()
     {
-        string path = SlsManifestPinSync.ConfigPath;
+        string path = SlsConfig.ConfigPath;
         try
         {
             if (!File.Exists(path)) return "missing";
@@ -89,25 +132,25 @@ internal static class LinuxDoctor
                 .Concat(Process.GetProcessesByName("steamwebhelper")).ToArray();
         }
         catch { return "could not inspect Steam"; }
-        bool found = false;
         bool unreadable = false;
-        foreach (var process in processes)
+        bool flipperLoaded = false;
+        try
         {
-            using (process)
+            foreach (var process in processes)
             {
-                found = true;
                 try
                 {
-                    foreach (string line in File.ReadLines($"/proc/{process.Id}/maps"))
-                    {
-                        if (line.Contains("SLSsteam.so", StringComparison.Ordinal)) return "SLSsteam loaded";
-                        if (line.Contains("SteamFlipper.so", StringComparison.Ordinal)) return "SteamFlipper loaded";
-                    }
+                    string maps = File.ReadAllText($"/proc/{process.Id}/maps");
+                    if (SteamSessionPreflight.HasHook(maps)) return "SLSsteam loaded";
+                    flipperLoaded |= SteamSessionPreflight.HasMappedModule(maps, "SteamFlipper.so");
                 }
                 catch (IOException) { unreadable = true; }
                 catch (UnauthorizedAccessException) { unreadable = true; }
             }
         }
-        return !found ? "Steam is not running" : unreadable ? "could not inspect all Steam processes" : "no known module detected in Steam or steamwebhelper processes";
+        finally { foreach (var process in processes) process.Dispose(); }
+        if (flipperLoaded) return "SteamFlipper loaded";
+        if (processes.Length == 0) return "Steam is not running";
+        return unreadable ? "could not inspect all Steam processes" : "no known module detected in Steam or steamwebhelper processes";
     }
 }

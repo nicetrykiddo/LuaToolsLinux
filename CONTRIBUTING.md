@@ -70,15 +70,11 @@ await gh.DownloadAsync(url, dest, progress, ct);      // release-asset binaries
 The Velopack auto-updater is covered too. `UpdateService` passes a `ProxiedFileDownloader` that
 reuses `GithubProxy.Candidates`, so the update feed and `.nupkg` fall back to mirrors as well.
 
-### 3. Store-page plugin calls go through `callServerMethod`
+### 3. Steam overlay requests
 
-The injected store-page script runs inside an HTTPS page and cannot raw-`fetch` a localhost
-backend; mixed-content policy kills it silently. Any new store-page → backend call must go through
-`Millennium.callServerMethod("luatools", "<Name>", args)` and needs a matching entry in
-`CefInjectorService.CallBackendMethod`'s `methodMap`. An unmapped name silently no-ops instead of
-erroring.
+On Linux, `StandaloneOverlay` handles requests from `store-native.js` and
+`library-native.js`. Use the existing request bridge and add coverage in the
+matching Node test suite. The desktop does not host the old popup's HTTP listener.
 
-`Millennium.callServerMethod` resolves one of two ways depending on the user's setup: under
-Millennium it's the framework's own object, and otherwise it's the queue-based polyfill
-`CefInjectorService` injects ahead of the plugin script. Either way the actual HTTP request is made
-outside the browser, which is what sidesteps the mixed-content block.
+The legacy Windows popup still uses `Millennium.callServerMethod`. A new call
+there needs a corresponding entry in `CefInjectorService.CallBackendMethod`.

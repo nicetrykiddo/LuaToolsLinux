@@ -28,6 +28,8 @@ public partial class App : Application
                 services.AddSingleton<Platform.IPlatformService, Platform.LinuxPlatformService>();
                 services.AddSingleton<CacheService>();
                 services.AddSingleton<SteamService>();
+                services.AddSingleton<Services.GameData.GameStatsService>();
+                services.AddSingleton<Services.GameData.PlaytimeService>();
                 services.AddSingleton<SteamAppListCache>();
                 services.AddSingleton<SteamAppInfoCache>();
                 services.AddSingleton<CoverCache>();
@@ -58,11 +60,14 @@ public partial class App : Application
                 services.AddSingleton<Services.Downloads.DownloadQueue>();
                 services.AddHostedService(sp => sp.GetRequiredService<Services.Downloads.DownloadQueue>());
                 services.AddSingleton<Services.Downloads.ManifestJobFactory>();
-                services.AddSingleton<PluginAddService>();
-                services.AddSingleton<HttpServerService>();
-                services.AddHostedService(sp => sp.GetRequiredService<HttpServerService>());
+                services.AddHostedService<DesktopQueueCommandService>();
                 services.AddSingleton<CefInjectorService>();
-                services.AddHostedService(sp => sp.GetRequiredService<CefInjectorService>());
+                if (!OperatingSystem.IsLinux())
+                {
+                    services.AddSingleton<PluginAddService>();
+                    services.AddHostedService<HttpServerService>();
+                    services.AddHostedService(sp => sp.GetRequiredService<CefInjectorService>());
+                }
                 services.AddSingleton<DownloadViewModel>();
                 services.AddSingleton<SettingsViewModel>();
                 services.AddSingleton<ManageViewModel>();
@@ -106,16 +111,16 @@ public partial class App : Application
 
     private async Task StartBackgroundServicesAsync()
     {
-        // SteamFlipper's Linux build deliberately has no steamui pattern. Its default diagnostic
-        // dialog otherwise appears on every Steam launch, even with working ownership hooks.
         try
         {
-            var steam = _host.Services.GetRequiredService<SteamService>();
-            if (steam.HasSteamFlipper && steam.EffectivePath is { } root)
-                SteamFlipperConfig.DisableDiagnosticPopups(root);
+            await _host.StartAsync();
+            // Only portable/AppImage installations stage updates. The package manager owns AUR builds.
+            _ = Task.Run(async () =>
+            {
+                try { await _host.Services.GetRequiredService<UpdateService>().CheckAndStageAsync(); }
+                catch (Exception ex) { Console.Error.WriteLine("Auto-update check: " + ex.Message); }
+            });
         }
-        catch { /* The Mode page still reports integration problems; startup must continue. */ }
-        try { await _host.StartAsync(); }
         catch (Exception ex)
         {
             _host.Services.GetRequiredService<ToastService>()

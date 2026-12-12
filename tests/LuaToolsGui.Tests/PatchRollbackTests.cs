@@ -67,6 +67,53 @@ public sealed class PatchRollbackTests
     }
 
     [Fact]
+    public void PatchCanBeRetriedWhenEveryDestinationWriteFailed()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            string steamApps = Path.Combine(root.FullName, "steamapps");
+            string game = Directory.CreateDirectory(Path.Combine(steamApps, "common", "Fixture")).FullName;
+            File.WriteAllText(Path.Combine(steamApps, "appmanifest_100.acf"),
+                """ "AppState" { "appid" "100" "name" "Fixture" "installdir" "Fixture" } """);
+
+            var settings = new SettingsService(root.FullName) { SteamPathOverride = root.FullName };
+            var steam = new SteamService(settings, new LinuxPlatformService());
+            var library = new SteamLibraryService(steam);
+            var index = new AppliedFixIndexService(library, NullLogger<AppliedFixIndexService>.Instance)
+                { FilePath = Path.Combine(root.FullName, "fix-index.json") };
+            var jobs = new ManifestJobFactory(null!, null!, settings, null!, library, steam, null!,
+                new ToastService(), null!, null!, null!, index);
+
+            const string fixId = "stencil-42";
+            string destination = Directory.CreateDirectory(Path.Combine(game, "data.txt")).FullName;
+            string recordPath = ManifestJobFactory.GetFixRecordPath(game, fixId);
+            string zipPath = Path.Combine(root.FullName, "stencil.zip");
+
+            Assert.False(jobs.ApplyDenuvoFix(PrepareArchive(), 100, fixId, "Fixture").Ok);
+            Assert.True(Directory.Exists(destination));
+            Assert.False(File.Exists(recordPath));
+            Assert.False(File.Exists(index.FilePath));
+
+            Directory.Delete(destination);
+
+            var retried = jobs.ApplyDenuvoFix(PrepareArchive(), 100, fixId, "Fixture");
+            Assert.True(retried.Ok, retried.Message);
+            Assert.Equal("patched data", File.ReadAllText(destination));
+            Assert.True(File.Exists(recordPath));
+
+            DownloadedFile PrepareArchive()
+            {
+                using var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create);
+                using var entry = new StreamWriter(zip.CreateEntry("data.txt").Open());
+                entry.Write("patched data");
+                return new DownloadedFile(zipPath, "stencil.zip");
+            }
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void PatchFilesCannotResolveThroughSymlinks()
     {
         if (!OperatingSystem.IsLinux()) return;

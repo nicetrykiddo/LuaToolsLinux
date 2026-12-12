@@ -6,31 +6,7 @@ namespace LuaToolsGui.Services;
 
 public class SteamService(SettingsService settings, IPlatformService platform)
 {
-    private static string SteamFlipperModule => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-        ".local", "lib", "steamflipper", "32", "SteamFlipper.so");
-    public bool HasSteamFlipper => OperatingSystem.IsLinux() && File.Exists(SteamFlipperModule);
-    public bool HasSlsSteam
-    {
-        get
-        {
-            if (!OperatingSystem.IsLinux()) return false;
-            string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                ".local", "share", "SLSsteam");
-            return File.Exists(Path.Combine(root, "path", "steam")) &&
-                   File.Exists(Path.Combine(root, "SLSsteam.so"));
-        }
-    }
-    public string? LastKeySyncError { get; private set; }
-
-    public bool PrepareDepotKeys()
-    {
-        LastKeySyncError = null;
-        if (HasSlsSteam || !HasSteamFlipper || EffectivePath is not { } root) return true;
-        var result = SteamFlipperKeySync.Sync(root, preview: false);
-        LastKeySyncError = result.Error;
-        return result.Success;
-    }
+    public bool HasSlsSteam => NativeSlsInstallation.Find() is not null;
     public string? AutoDetectedPath => platform.DetectSteamPath();
 
     public string? EffectivePath
@@ -109,16 +85,12 @@ public class SteamService(SettingsService settings, IPlatformService platform)
     {
         string? path = EffectivePath;
         if (path is null) return false;
-        if (!IsSteamRunning() && !PrepareDepotKeys()) return false;
-        if (HasSlsSteam)
+        if (NativeSlsInstallation.Find() is { } native)
         {
             try
             {
                 if (IsSteamRunning()) return true;
-                string launcher = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                    ".local", "share", "SLSsteam", "path", "steam");
-                using var started = Process.Start(BuildNativeLauncher(launcher));
+                using var started = Process.Start(native.BuildLaunchInfo());
                 if (started is null) return false;
                 if (started.WaitForExit(8000)) return started.ExitCode == 0;
                 return true;
@@ -126,17 +98,6 @@ public class SteamService(SettingsService settings, IPlatformService platform)
             catch { return false; }
         }
         return platform.StartSteam(path);
-    }
-
-    internal static ProcessStartInfo BuildNativeLauncher(string slsLauncher)
-    {
-        var start = new ProcessStartInfo(slsLauncher)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
-        start.ArgumentList.Add("-cef-enable-debugging");
-        return start;
     }
 
     public bool RestartSteam()

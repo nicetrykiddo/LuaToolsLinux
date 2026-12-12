@@ -40,8 +40,8 @@
                                         TextTrimming="CharacterEllipsis" />
                                     <TextBlock
                                         Margin="0,1,0,0"
-                                        FontSize="10.5"
-                                        Foreground="#6b7280"
+                                        FontSize="12"
+                                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                         Text="{Binding Meta}" />
                                 </StackPanel>
                                 <Border
@@ -53,7 +53,7 @@
                                     CornerRadius="4"
                                     IsVisible="{Binding IsDlc, Converter={StaticResource BoolToVis}}">
                                     <TextBlock
-                                        FontSize="9.5"
+                                        FontSize="12"
                                         FontWeight="SemiBold"
                                         Foreground="#c4b5fd"
                                         Text="DLC" />
@@ -67,7 +67,7 @@
                                     CornerRadius="4"
                                     IsVisible="{Binding IsShared, Converter={StaticResource BoolToVis}}">
                                     <TextBlock
-                                        FontSize="9.5"
+                                        FontSize="12"
                                         FontWeight="SemiBold"
                                         Foreground="#d6b36b"
                                         Text="{x:Static res:Strings.Confirm_Shared}" />
@@ -124,7 +124,7 @@
                     <StackPanel Margin="0,0,12,0">
                         <TextBlock
                             FontSize="12.5"
-                            Foreground="#6b7280"
+                            Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                             Text="{Binding ConfirmNoChanges}"
                             TextWrapping="Wrap"
                             IsVisible="{Binding ConfirmNoChanges, Converter={StaticResource NullToCollapsed}}" />

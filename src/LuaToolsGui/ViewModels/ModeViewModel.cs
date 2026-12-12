@@ -29,7 +29,7 @@ public partial class ModeCardViewModel(UnlockerMode mode, string title, string d
     public bool ShowActionButton => !(Mode == UnlockerMode.Custom && IsActive);
 
     /// <summary>Our own fork is the steer-here option.</summary>
-    public bool IsRecommended => Mode == (OperatingSystem.IsLinux() ? UnlockerMode.SlsSteam : UnlockerMode.Bst);
+    public bool IsRecommended => Mode == UnlockerMode.Bst;
 
     /// <summary>OST is the nightly channel, so it carries the amber warning.</summary>
     public bool IsExperimental => !OperatingSystem.IsLinux() && Mode == UnlockerMode.Ost;
@@ -52,8 +52,9 @@ public partial class ModeViewModel : ObservableObject
 
     public ObservableCollection<ModeCardViewModel> Cards { get; } = [];
     public bool ShowCloudRedirectPanel => !OperatingSystem.IsLinux();
+    public string RefreshLabel => OperatingSystem.IsLinux() ? "Refresh status" : Resources.Strings.Mode_CheckForUpdates;
     public string Subtitle => OperatingSystem.IsLinux()
-        ? "Manage the native Steam integration used for Lua apps and depots."
+        ? "Check your native SLSsteam installation."
         : Resources.Strings.Mode_Subtitle;
 
     [ObservableProperty]
@@ -280,7 +281,7 @@ public partial class ModeViewModel : ObservableObject
         var active = _unlocker.SelectedMode;
         foreach (var card in Cards)
         {
-            if (card.Mode == active)
+            if (card.Mode == active || card.Mode == UnlockerMode.SlsSteam)
             {
                 card.StatusText = Resources.Strings.Mode_Checking;
                 Apply(card, await _unlocker.GetStateAsync(card.Mode, forceRefresh));
@@ -302,13 +303,19 @@ public partial class ModeViewModel : ObservableObject
     private async Task CheckForUpdates()
     {
         // 30s cooldown: a forced refresh hits GitHub, and the unauthenticated API allows only 60/hr.
-        if (IsBusy || DateTime.UtcNow - _lastCheck < TimeSpan.FromSeconds(30)) return;
+        if (IsBusy || (!OperatingSystem.IsLinux() && DateTime.UtcNow - _lastCheck < TimeSpan.FromSeconds(30))) return;
         _lastCheck = DateTime.UtcNow;
         await LoadAsync(forceRefresh: true);
     }
 
     private void Apply(ModeCardViewModel card, ModeState s)
     {
+        if (card.Mode == UnlockerMode.SlsSteam)
+        {
+            card.StatusText = s.Status == ModeStatus.UserManaged ? "Launcher detected" : "Launcher not detected";
+            card.ButtonText = "Open upstream setup guide";
+            return;
+        }
         // Only the ACTIVE mode shows real install/update status. Inactive modes share filenames with
         // the active one (different contents), so their hash check is meaningless. Show them simply
         // as the switch target instead of a misleading "Update available".
@@ -350,6 +357,11 @@ public partial class ModeViewModel : ObservableObject
     private void Install(ModeCardViewModel card)
     {
         if (IsBusy) return;
+        if (card.Mode == UnlockerMode.SlsSteam)
+        {
+            SteamService.OpenUrl("https://github.com/AceSLS/SLSsteam/wiki/Installation");
+            return;
+        }
         _pendingCard = card;
         ConfirmTitle = card.IsActive
             ? string.Format(Resources.Strings.Mode_Confirm_Reinstall, card.Title)
@@ -393,8 +405,7 @@ public partial class ModeViewModel : ObservableObject
             // (Files can't be overwritten while Steam holds them open. CloudRedirect's CLI also closes
             //  Steam itself, but stopping first is harmless and keeps all modes consistent.)
             bool wasRunning = SteamService.IsSteamRunning();
-            bool needsRestart = mode != UnlockerMode.Custom &&
-                !(OperatingSystem.IsLinux() && mode == UnlockerMode.SlsSteam);
+            bool needsRestart = mode != UnlockerMode.Custom;
             if (needsRestart && wasRunning) await Task.Run(_steam.StopSteam);
 
             var result = await _unlocker.InstallAsync(mode, prog);

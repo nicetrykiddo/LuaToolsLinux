@@ -28,8 +28,8 @@
                 TextTrimming="CharacterEllipsis" />
             <TextBlock
                 Margin="0,2,0,0"
-                FontSize="11.5"
-                Foreground="#a5a5a5"
+                FontSize="12"
+                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                 Text="{Binding AppId, StringFormat={x:Static res:Strings.Common_AppId}}" />
         </StackPanel>
 
@@ -46,11 +46,12 @@
             <TextBlock
                 Margin="0,10,0,0"
                 FontSize="12"
-                Foreground="#a5a5a5"
+                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                 Text="{x:Static res:Strings.Launch_Loading}" />
         </StackPanel>
 
         <TextBlock
+            x:Name="LoadMessage"
             Grid.Row="1"
             Margin="0,20,0,0"
             VerticalAlignment="Top"
@@ -60,11 +61,11 @@
             TextWrapping="Wrap"
             IsVisible="{Binding Error, Converter={StaticResource NullToCollapsed}}" />
 
-        <!-- Editor: visible only when not loading and no error -->
+        <!-- Editor: show once Steam's cache returned the game. -->
         <Grid
             Grid.Row="1"
             Margin="0,14,0,0"
-            IsVisible="{Binding IsLoading, Converter={StaticResource InverseBoolToVis}}">
+            IsVisible="{Binding HasLoadedApp}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="300" />
                 <ColumnDefinition Width="*" />
@@ -73,8 +74,8 @@
             <!-- Entry list + list actions -->
             <Border
                 Padding="8"
-                Background="#202020"
-                BorderBrush="#303030"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
                 BorderThickness="1"
                 CornerRadius="8">
                 <Grid>
@@ -104,8 +105,8 @@
                                         Text="{Binding Title}"
                                         TextTrimming="CharacterEllipsis" />
                                     <TextBlock
-                                        FontSize="10.5"
-                                        Foreground="#999999"
+                                        FontSize="12"
+                                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                         Text="{Binding Subtitle}"
                                         TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
@@ -154,29 +155,29 @@
                     DataContext="{Binding Selected}"
                     IsVisible="{Binding Converter={StaticResource NullToCollapsed}}">
                     <TextBlock
-                        FontSize="11.5"
-                        Foreground="#a5a5a5"
+                        FontSize="12"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                         Text="{x:Static res:Strings.Launch_Field_Executable}" />
                     <TextBox Margin="0,4,0,0" Text="{Binding Executable}" />
 
                     <TextBlock
                         Margin="0,12,0,0"
-                        FontSize="11.5"
-                        Foreground="#a5a5a5"
+                        FontSize="12"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                         Text="{x:Static res:Strings.Launch_Field_Arguments}" />
                     <TextBox Margin="0,4,0,0" Text="{Binding Arguments}" />
 
                     <TextBlock
                         Margin="0,12,0,0"
-                        FontSize="11.5"
-                        Foreground="#a5a5a5"
+                        FontSize="12"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                         Text="{x:Static res:Strings.Launch_Field_WorkingDir}" />
                     <TextBox Margin="0,4,0,0" Text="{Binding WorkingDir}" />
 
                     <TextBlock
                         Margin="0,12,0,0"
-                        FontSize="11.5"
-                        Foreground="#a5a5a5"
+                        FontSize="12"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                         Text="{x:Static res:Strings.Launch_Field_Description}" />
                     <TextBox Margin="0,4,0,0" Text="{Binding Description}" />
 
@@ -187,8 +188,8 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Margin="0,0,6,0">
                             <TextBlock
-                                FontSize="11.5"
-                                Foreground="#a5a5a5"
+                                FontSize="12"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                 Text="{x:Static res:Strings.Launch_Field_Os}" />
                             <AutoCompleteBox
                                 Margin="0,4,0,0"
@@ -199,8 +200,8 @@
                         </StackPanel>
                         <StackPanel Grid.Column="1" Margin="6,0,0,0">
                             <TextBlock
-                                FontSize="11.5"
-                                Foreground="#a5a5a5"
+                                FontSize="12"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                 Text="{x:Static res:Strings.Launch_Field_Type}" />
                             <AutoCompleteBox
                                 Margin="0,4,0,0"
@@ -218,8 +219,8 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Margin="0,0,6,0">
                             <TextBlock
-                                FontSize="11.5"
-                                Foreground="#a5a5a5"
+                                FontSize="12"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                 Text="{x:Static res:Strings.Launch_Field_BetaKey}" />
                             <AutoCompleteBox
                                 Margin="0,4,0,0"
@@ -231,8 +232,8 @@
                         </StackPanel>
                         <StackPanel Grid.Column="1" Margin="6,0,0,0">
                             <TextBlock
-                                FontSize="11.5"
-                                Foreground="#a5a5a5"
+                                FontSize="12"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                 Text="{x:Static res:Strings.Launch_Field_OwnsDlc}" />
                             <TextBox Margin="0,4,0,0" Text="{Binding OwnsDlc}" />
                         </StackPanel>
@@ -249,14 +250,14 @@
             </Grid.ColumnDefinitions>
             <StackPanel VerticalAlignment="Center">
                 <TextBlock
-                    FontSize="11"
-                    Foreground="#999999"
+                    FontSize="12"
+                    Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                     Text="{Binding InstallPath, StringFormat={x:Static res:Strings.Launch_InstallPath}}"
                     TextTrimming="CharacterEllipsis"
                     IsVisible="{Binding InstallPath, Converter={StaticResource NullToCollapsed}}" />
                 <TextBlock
                     Margin="0,2,0,0"
-                    FontSize="10.5"
+                    FontSize="12"
                     Foreground="#e8c07a"
                     Text="{x:Static res:Strings.Launch_SteamRestartNote}"
                     TextWrapping="Wrap" />

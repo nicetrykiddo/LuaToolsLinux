@@ -18,12 +18,10 @@ jobs:
       - run: dotnet run --project tests/LuaToolsLinux.Tests --configuration Release
       - name: Test full port
         run: dotnet test tests/LuaToolsGui.Tests/LuaToolsGui.Tests.csproj --configuration Release
-      - name: Test native Steam Store controls
-        run: node --test tests/steam-store-native.test.cjs
-      - name: Build native depot helper
-        run: bash scripts/build-linux-depot-helper.sh
+      - name: Test native Steam Store and Library controls
+        run: node --test tests/steam-store-native.test.cjs tests/steam-library-native.test.cjs
       - name: Package full port with helper
-        run: dotnet publish src/LuaToolsGui/LuaToolsGui.csproj --configuration Release --runtime linux-x64 --self-contained true --output publish/linux-x64
+        run: bash scripts/publish-linux-x64.sh publish/linux-x64
       - uses: actions/upload-artifact@v4
         with:
           name: LuaTools-linux-x64

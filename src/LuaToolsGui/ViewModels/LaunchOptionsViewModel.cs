@@ -104,6 +104,7 @@ public partial class LaunchOptionsViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSave))]
+    [NotifyPropertyChangedFor(nameof(HasLoadedApp))]
     private bool _isLoading = true;
 
     [ObservableProperty]
@@ -115,6 +116,7 @@ public partial class LaunchOptionsViewModel : ObservableObject
     private LaunchEntryViewModel? _selected;
 
     public bool HasSelection => Selected is not null;
+    public bool HasLoadedApp => !IsLoading && _state is not null;
 
     /// <summary>True once this game has a stored edit. Enables Restore.</summary>
     [ObservableProperty] private bool _isModded;

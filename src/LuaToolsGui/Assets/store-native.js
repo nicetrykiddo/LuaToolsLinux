@@ -15,7 +15,8 @@
     document.querySelector('.game_area_purchase_game');
   if (!purchase || !document.body.contains(purchase)) return null;
 
-  let game = games.find(item => item.AppId === appId);
+  const trackedGame = games.find(item => item.AppId === appId);
+  let game = trackedGame;
   if (!game) game = {
     AppId: appId,
     Name: document.querySelector('.apphub_AppName')?.textContent?.trim() || 'This game',
@@ -25,7 +26,10 @@
   const add = (settings.StoreAdds ?? []).find(item => item.AppId === appId) ?? null;
   const job = (settings.ManifestJobs ?? []).find(item => item.AppId === appId) ?? null;
   const history = (settings.BuildHistory ?? []).find(item => item.AppId === appId) ?? null;
+  const catalog = (settings.FixCatalog ?? []).find(item => item.AppId === appId) ?? null;
   const recentDownloads = settings.RecentDownloads ?? [];
+  const desktopJobs = settings.DesktopJobs ?? [];
+  const desktopQueueActive = settings.DesktopQueueActive === true;
 
   let root = existing;
   let state = globalThis.luatoolsStoreNative;
@@ -50,7 +54,8 @@
         transition:transform .13s ease,box-shadow .2s ease,filter .2s ease}
       .btn:hover:not(:disabled){box-shadow:0 2px 10px #0005}
       .btn:active:not(:disabled){transform:scale(.965);filter:brightness(1.12)}
-      .btn.loading{cursor:progress;box-shadow:inset 0 0 0 1px #ffffff22;opacity:1}
+      .btn.loading{background:#253a49;border-color:#506474;color:#d3e0e9;
+        cursor:progress;box-shadow:none;opacity:1}
       .spinner{display:inline-block;width:13px;height:13px;flex:none;border:2px solid #ffffff55;
         border-top-color:#fff;border-radius:50%;animation:lt-spin .75s linear infinite}
       .working{height:3px;margin:9px 0 5px;border-radius:3px;overflow:hidden;background:#142838}
@@ -75,6 +80,8 @@
         border-bottom:1px solid #41596b;padding-bottom:7px}
       .tab{padding:7px 10px;color:#b8d2e3;background:transparent;border:1px solid transparent}
       .tab:hover,.tab[aria-selected=true]{color:white;background:#285070;border-color:#3e6c8c}
+      .tab:active{transform:scale(.97)}
+      @media(prefers-reduced-motion:reduce){.btn:active,.tab:active{transform:none}}
       .content{min-height:34px}
       h3{font-size:14px;color:#e8f4fd;margin:8px 0 6px}
       p{margin:6px 0;color:#c0d1de;line-height:1.45}
@@ -90,6 +97,10 @@
       .feedback{background:#1b3345;border-left:3px solid #66c0f4;padding:8px 10px;margin:10px 0;
         white-space:pre-wrap;overflow-wrap:anywhere;animation:lt-appear .2s ease-out}
       .feedback.error{border-left-color:#d37676;color:#f1c8c8}
+      .feedback[data-pending=true]::before{content:'';display:inline-block;width:10px;height:10px;
+        border:2px solid #ffffff55;border-top-color:#fff;border-radius:50%;margin-right:7px;
+        animation:lt-spin .75s linear infinite}
+      @media(prefers-reduced-motion:reduce){.feedback[data-pending=true]::before{animation:none}}
       .diagnostics{font:12px ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;
         color:#d6e5f3;background:#102335;border:1px solid #355067;padding:10px;
         user-select:text;max-height:260px;overflow:auto}
@@ -113,13 +124,18 @@
     const card = document.createElement('section');
     card.className = 'card';
     card.setAttribute('aria-label', 'LuaTools game controls');
+    card.addEventListener('pointerdown', () => {
+      const current = globalThis.luatoolsStoreNative;
+      if (current?.root === root) current.interactingUntil = Date.now() + 450;
+    });
     shadow.append(styles, card);
     purchase.parentElement?.insertBefore(root, purchase);
     state = {root, shadow, card, tab:'add', expanded:false, previous:'',
       message:'', replacement:null, appId, sourceName:'', lastSource:'',
       filePending:false,filePendingSince:0,luaImportedBefore:game.LuaImported,
-      removing:false,installPending:false,confirmRemove:false,confirmDlc:false,selectedBuild:'',
-      renameBuild:false,deleteBuildHash:null,statusAt:0};
+      removing:false,confirmRemove:false,confirmDlc:false,selectedBuild:'',
+      renameBuild:false,deleteBuildHash:null,statusAt:0,pendingActions:{},
+      pendingOnlineFix:null};
     globalThis.luatoolsStoreNative = state;
   } else {
     if (root.nextSibling !== purchase && root.parentElement !== purchase.parentElement)
@@ -133,19 +149,68 @@
     state.message = '';
     state.statusAt = 0;
   }
+  state.pendingActions ??= {};
+  const trackedActions = new Set(['install-game','lookup-sources','lookup-fixes','download-from-source',
+    'generate-dlc','fetch-manifests','load-build-history','sign-in','remove-luatools',
+    'save-preset','switch-build','rename-build','delete-build','edit-depot',
+    'revert-fix','pause-manifests','resume-manifests','cancel-manifests',
+    'remove-manifests','set-overlay-setting','cancel-import-download',
+    'open-downloads','library','workshop','play','fixes','desktop-builds','desktop-downloads',
+    'desktop-add','desktop-mode','desktop-plugin','desktop-settings','desktop-saves',
+    'steam-launch-options','desktop-launch-options','desktop-queue-control','desktop-queue-fix']);
+  const longActions = new Set(['install-game','lookup-sources','lookup-fixes','download-from-source',
+    'generate-dlc','fetch-manifests','load-build-history','sign-in','revert-fix','desktop-queue-fix']);
+  const signature = action => {
+    if (['install-game','lookup-sources','download-from-source','generate-dlc'].includes(action))
+      return JSON.stringify([add?.Phase,add?.Message,add?.Progress,add?.InstallRequests,game.SteamInstallState]);
+    if (action.includes('manifests')) return JSON.stringify([job?.Label,job?.Message]);
+    if (action === 'load-build-history') return JSON.stringify([history?.RequestId,history?.Loading,history?.Message]);
+    if (action === 'lookup-fixes') return JSON.stringify([catalog?.Phase,catalog?.Message]);
+    if (action === 'sign-in') return JSON.stringify([settings.SignInPending,settings.SignInMessage]);
+    return null;
+  };
+  for (const [action,pending] of Object.entries(state.pendingActions)) {
+    // The host polls every three seconds and may have other tabs to process.
+    if (Date.now() - pending.at > (longActions.has(action.split(':',1)[0]) ? 15000 : 7000) ||
+        (pending.signature !== null && pending.signature !== signature(action)))
+      delete state.pendingActions[action];
+  }
+  const requestKey = (action, extra = {}) => {
+    if (action === 'edit-depot') return action + ':' + extra.depotId + ':' + extra.operation;
+    if (action === 'set-overlay-setting') return action + ':' + extra.setting;
+    if (action === 'switch-build') return action + ':' + extra.buildHash;
+    if (action === 'desktop-queue-control') return action + ':' + extra.itemId + ':' + extra.operation;
+    if (action === 'desktop-queue-fix') return action + ':' + extra.fixId + ':' + extra.slot;
+    return action;
+  };
+  const pending = action => Boolean(state.pendingActions[action]);
+  if (state.removing && !pending('remove-luatools')) {
+    state.removing = false;
+    if (game.LuaImported) state.message = 'No response yet. Check the current import status before retrying.';
+  }
   const enqueue = (action, extra = {}) => {
     globalThis.luatoolsStoreActions ??= [];
+    const key = requestKey(action, extra);
+    if (pending(key) || globalThis.luatoolsStoreActions.some(item =>
+        item.appId === appId && requestKey(item.action, item) === key)) return false;
+    if (trackedActions.has(action)) {
+      state.pendingActions[key] = {at:Date.now(),signature:signature(action)};
+      state.statusAt = Date.now();
+    }
     globalThis.luatoolsStoreActions.push({action, appId, ...extra});
+    return true;
   };
-  const staleAddFailure = game.LuaImported && !add?.SteamInstallAttempt &&
-    ['failed','cancelled'].includes(add?.Phase);
-  const staleAddResult = !game.LuaImported && add?.Phase === 'completed';
+  const steamDownloading = ['Downloading','Staging'].includes(game.SteamInstallState);
+  const steamInstallKnown = steamDownloading || game.SteamInstallState === 'Installed';
+  const staleAddFailure = game.LuaImported && ['failed','cancelled'].includes(add?.Phase) &&
+    (!add?.SteamInstallAttempt || steamInstallKnown);
+  const staleAddResult = add?.Phase === 'completed' &&
+    (!game.LuaImported || (add.SteamInstallAttempt && !steamInstallKnown));
   const sourcesReady = add?.Phase === 'ready' && !add.Busy;
+  const importBusy = () => Boolean(add?.Busy || state.filePending || pending('lookup-sources') ||
+    pending('download-from-source') || pending('generate-dlc') || pending('install-game') ||
+    state.removing);
   if (!sourcesReady) state.pendingSource = null;
-  if (state.installPending && (!game.LuaImported ||
-      JSON.stringify(add) !== state.installSnapshot ||
-      Date.now() - state.installPendingSince > 20000))
-    state.installPending = false;
   if (state.luaImportedBefore === false && game.LuaImported) {
     state.message = '';
     state.pendingSource = null;
@@ -166,26 +231,53 @@
     if (parent) parent.append(item);
     return item;
   }
-  function button(label, action, parent, variant = '') {
+  function buttonRequestKey(action) {
+    const aliases = {
+      'confirm-source':'download-from-source',
+      'confirm-revert':'revert-fix',
+      'confirm-rename':'rename-build',
+      'confirm-delete-build':'delete-build',
+      'open-fixes':'fixes',
+    };
+    if (action.startsWith('toggle:'))
+      return requestKey('set-overlay-setting',{setting:action.slice(7)});
+    if (action.startsWith('depot-')) {
+      const [kind,idText] = action.split(':');
+      const depotId = Number(idText);
+      const depot = (game.Depots ?? []).find(item => item.DepotId === depotId);
+      if (!depot) return action;
+      const operation = kind === 'depot-enable'
+        ? (depot.LuaState === 'Disabled' ? 'enable' : 'disable')
+        : (depot.LuaState === 'Pinned' ? 'unpin' : 'pin');
+      return requestKey('edit-depot',{depotId,operation});
+    }
+    return aliases[action] ?? action;
+  }
+  function markWorking(item) {
+    if (item.getAttribute('aria-busy') === 'true') return;
+    item.disabled = true;
+    item.className += ' loading';
+    item.setAttribute('aria-busy','true');
+    const spinner = element('span','spinner',null,item);
+    spinner.setAttribute('aria-hidden','true');
+  }
+  function button(label, action, parent, variant = '', key = buttonRequestKey(action)) {
     const item = element('button', 'btn ' + variant, label, parent);
     item.type = 'button';
     item.dataset.action = action;
+    if (pending(key)) markWorking(item);
     item.addEventListener('click', event => {
-      if (!event.isTrusted) return;
-      actionHandlers[action]?.(item);
+      if (!event.isTrusted || item.disabled || !state.card.contains(item) || pending(key)) return;
+      const handler = actionHandlers[action];
+      if (!handler) return;
+      handler(item);
+      if (pending(key)) markWorking(item);
     });
     return item;
   }
   function workingButton(label, action, parent, variant, busy) {
     const item = button(label,action,parent,variant);
-    if (busy) {
-      item.disabled = true;
-      item.className += ' loading';
-      item.setAttribute('aria-busy','true');
-      const spinner = element('span','spinner',null,null);
-      spinner.setAttribute('aria-hidden','true');
-      item.append(spinner);
-    }
+    if (busy) markWorking(item);
     return item;
   }
   function activity(parent) {
@@ -194,19 +286,29 @@
     track.setAttribute('aria-label','Installation in progress');
     return track;
   }
+  function feedback(parent) {
+    const message = element('div','feedback',state.message,parent);
+    message.hidden = !state.message;
+    message.setAttribute('role','status');
+    message.dataset.pending = String(state.filePending || Object.keys(state.pendingActions).length > 0);
+  }
   const actionHandlers = {
-    'lookup-sources':() => { enqueue('lookup-sources'); state.message = 'Checking sources…'; render(); },
+    'lookup-sources':() => {
+      if (importBusy() || !enqueue('lookup-sources')) return;
+      state.message = '';
+      render(true);
+    },
+    'lookup-fixes':() => { if (enqueue('lookup-fixes')) render(true); },
     'open-downloads':() => enqueue('open-downloads'),
     'play':() => enqueue('play'),
     'library':() => enqueue('library'),
+    'workshop':() => enqueue('workshop'),
     'fetch-manifests':() => enqueue('fetch-manifests'),
     'cancel-import-download':() => enqueue('cancel-import-download'),
     'install-game':() => {
-      if (state.installPending || add?.Busy) return;
-      state.installPending = true;
-      state.installSnapshot = JSON.stringify(add);
-      state.installPendingSince = Date.now();
-      enqueue('install-game');
+      if (importBusy() || steamDownloading || !enqueue('install-game')) return;
+      state.expanded = true;
+      state.tab = 'add';
       state.message = 'Requesting Steam installation…';
       render(true);
     },
@@ -226,6 +328,8 @@
     'desktop-mode':() => enqueue('desktop-mode'),
     'desktop-plugin':() => enqueue('desktop-plugin'),
     'desktop-settings':() => enqueue('desktop-settings'),
+    'desktop-saves':() => enqueue('desktop-saves'),
+    'steam-launch-options':() => enqueue('steam-launch-options'),
     'desktop-launch-options':() => enqueue('desktop-launch-options'),
     'remove-luatools':() => {
       if (state.removing || !game.LuaImported) return;
@@ -236,7 +340,14 @@
       render(true);
     },
     'sign-in':() => enqueue('sign-in'),
-    'replace-lua':() => { enqueue('replace-lua'); state.replacement = null; state.message = 'Applying reviewed replacement…'; render(); },
+    'replace-lua':() => {
+      if (importBusy() || !enqueue('replace-lua')) return;
+      state.filePending = true;
+      state.filePendingSince = Date.now();
+      state.replacement = null;
+      state.message = 'Applying reviewed replacement…';
+      render(true);
+    },
     'cancel-import':() => { enqueue('cancel-import'); state.replacement = null; state.message = 'Replacement cancelled.'; render(); },
   };
 
@@ -246,23 +357,35 @@
     element('span','',value,item);
     return item;
   }
+  function installButton(parent) {
+    const working = pending('install-game') || (add?.SteamInstallAttempt && add.Busy);
+    workingButton(steamDownloading ? 'Steam download in progress…' :
+      working ? 'Starting Steam download…' : 'Install with LuaTools',
+      'install-game',parent,'primary',importBusy() || steamDownloading);
+  }
+
   function renderAdd(content) {
     if (game.LuaImported) {
       element('p','note','Lua imported. Manage versions, depots and fixes with LuaTools.',content);
-      if (add?.Message && !staleAddFailure) element('p','note',add.Message,content);
+      if (game.HasVersionMismatch)
+        element('p','note','Steam has a different version installed. Check the selected and installed manifests in Depots.',content);
+      else if (game.SteamInstallState === 'Installed')
+        element('p','note','Steam reports the game is installed.',content);
+      else if (steamDownloading)
+        element('p','note','Steam download started. Track it in Steam Downloads.',content);
+      else if (add?.Message && !staleAddFailure && !staleAddResult && !pending('install-game'))
+        element('p','note',add.Message,content);
       if (add?.Busy) activity(content);
       if (game.SteamInstallState !== 'Installed') {
         const installControls = element('div','buttons',null,content);
-        workingButton(state.installPending || (add?.SteamInstallAttempt && add.Busy)
-          ? 'Starting Steam download…' : 'Install with LuaTools',
-          'install-game',installControls,'primary',Boolean(add?.Busy || state.installPending));
+        installButton(installControls);
+        if (pending('install-game')) activity(content);
       }
       const cleanupControls = element('div','buttons',null,content);
-      const removeButton = workingButton(state.removing ? 'Removing…' : 'Remove from LuaTools',
-        'ask-remove-luatools',cleanupControls,'subtle',state.removing);
-      removeButton.disabled ||= state.installPending || Boolean(add?.Busy);
+      workingButton(state.removing ? 'Removing…' : 'Remove from LuaTools',
+        'ask-remove-luatools',cleanupControls,'subtle',importBusy() || steamDownloading);
       actionHandlers['ask-remove-luatools'] = () => {
-        if (state.removing || state.installPending || add?.Busy) return;
+        if (importBusy() || steamDownloading) return;
         state.confirmRemove = true;
         render(true);
       };
@@ -273,7 +396,7 @@
           'Deletes the imported Lua, its saved builds and this app’s SLSsteam registration. ' +
           'Steam game files are NOT deleted. Installed games can remain in Steam Library.',confirmation);
         const choices = element('div','buttons',null,confirmation);
-        button('Confirm removal','remove-luatools',choices,'primary');
+        workingButton('Confirm removal','remove-luatools',choices,'primary',importBusy() || steamDownloading);
         button('Cancel','cancel-remove-luatools',choices);
         actionHandlers['cancel-remove-luatools'] = () => {
           state.confirmRemove = false;
@@ -283,8 +406,10 @@
     } else {
 
       const controls = element('div','buttons',null,content);
-      workingButton(add?.Busy ? 'Working…' : 'Find available sources',
-        'lookup-sources',controls,'primary',Boolean(add?.Busy));
+      const checkingSources = add?.Phase === 'checking' || pending('lookup-sources');
+      const sourceLabel = checkingSources ? 'Checking available sources…' :
+        importBusy() ? 'Import in progress…' : 'Find available sources';
+      workingButton(sourceLabel,'lookup-sources',controls,'primary',importBusy());
       if (sourcesReady && add.Sources?.length) {
         const sourceList = element('div','list',null,content);
         for (const source of add.Sources) {
@@ -295,7 +420,8 @@
             element('small','', ' · ' + source.Hint,provider);
           const pick = button(source.CanDownload ? 'Add to LuaTools' : 'Unavailable',
             'source:' + source.Name,sourceRow);
-          pick.disabled = !source.CanDownload;
+          if (importBusy()) markWorking(pick);
+          else pick.disabled = !source.CanDownload;
           actionHandlers['source:' + source.Name] = () => {
             state.pendingSource = source;
             render(true);
@@ -307,7 +433,7 @@
         element('h3','','Confirm game import',confirmation);
         element('p','', 'Import ' + game.Name + ' from ' + state.pendingSource.Label + '?',confirmation);
         const choices = element('div','buttons',null,confirmation);
-        button('Import game','confirm-source',choices,'primary');
+        workingButton('Import game','confirm-source',choices,'primary',importBusy());
         button('Cancel','cancel-source',choices);
         actionHandlers['confirm-source'] = () => {
           enqueue('download-from-source',{sourceName:state.pendingSource.Name});
@@ -328,15 +454,16 @@
         button('Cancel download','cancel-import-download',controls);
       if (add?.Message && !staleAddFailure && !staleAddResult)
         element('p','note',add.Message,content);
+      if (pending('generate-dlc')) activity(content);
       const dlcActions = element('div','buttons',null,content);
-      button('Generate DLC metadata','start-dlc',dlcActions,'subtle');
+      workingButton('Generate DLC metadata','start-dlc',dlcActions,'subtle',importBusy());
       actionHandlers['start-dlc'] = () => { state.confirmDlc = true; render(true); };
       if (state.confirmDlc) {
         const confirmation = element('div','confirm',null,content);
         element('h3','','Generate DLC Lua metadata?',confirmation);
         element('p','', 'Available for supported DLC Store pages. This imports Lua metadata, not game files.',confirmation);
         const choices = element('div','buttons',null,confirmation);
-        button('Confirm DLC generation','generate-dlc',choices,'primary');
+        workingButton('Confirm DLC generation','generate-dlc',choices,'primary',importBusy());
         button('Cancel','cancel-dlc',choices);
         actionHandlers['cancel-dlc'] = () => { state.confirmDlc = false; render(true); };
       }
@@ -348,9 +475,9 @@
     input.type = 'file';
     input.accept = '.lua,.manifest,.zip';
     const fileButton = workingButton(state.filePending ? 'Importing…' : 'Import a file',
-      'select-file',manual,'subtle',Boolean(state.filePending));
+      'select-file',manual,'subtle',importBusy());
     fileButton.addEventListener('click',event => {
-      if (event.isTrusted) input.click();
+      if (event.isTrusted && !fileButton.disabled && state.card.contains(fileButton)) input.click();
     });
     input.addEventListener('change',event => {
       if (!event.isTrusted || !input.files?.length) return;
@@ -367,12 +494,14 @@
       element('p','',`App ${changes.AppId}: +${changes.Added.length} depots, ${changes.Removed.length} removed, ${changes.ChangedPins.length} manifest pins changed.`,confirmBox);
       element('p','','A backup of the existing Lua will be saved before replacement.',confirmBox);
       const buttons = element('div','buttons',null,confirmBox);
-      button('Replace Lua','replace-lua',buttons,'primary');
+      workingButton('Replace Lua','replace-lua',buttons,'primary',importBusy());
       button('Keep current Lua','cancel-import',buttons);
     }
   }
 
   function renderVersions(content) {
+    if (game.HasVersionMismatch)
+      element('p','note','Steam has a different version installed. Use the desktop Builds page to download the selected depots to a separate folder.',content);
     const builds = game.SavedBuilds ?? [];
     if (!builds.length) {
       element('p','note','No saved versions.',content);
@@ -388,25 +517,29 @@
       select.addEventListener('change',event => {
         if (event.isTrusted) {
           state.selectedBuild = select.value;
+          state.renameBuild = false;
           render(true);
         }
       });
       const buttons = element('div','buttons',null,content);
-      const apply = button('Use selected version','switch-build',buttons,'primary');
-      apply.addEventListener('click',event => {
-        if (!event.isTrusted) return;
-        const hash = select.value;
+      const chosen = builds.find(v => v.Hash === (state.selectedBuild || select.value)) ||
+        builds.find(v => v.Active) || builds[0];
+      const buildKey = requestKey('switch-build',{buildHash:chosen.Hash});
+      button(pending(buildKey) ? 'Applying version…' : 'Use selected version',
+        'switch-build',buttons,'primary',buildKey);
+      actionHandlers['switch-build'] = () => {
+        const hash = chosen.Hash;
         if (!/^[a-fA-F0-9]{64}$/.test(hash)) return;
         enqueue('switch-build',{buildHash:hash});
         state.message = 'Applying saved build…';
-      });
-      const chosen = builds.find(v => v.Hash === (state.selectedBuild || select.value)) ||
-        builds.find(v => v.Active) || builds[0];
+        render(true);
+      };
       const manage = element('div','buttons',null,content);
       button('Rename selected','start-rename',manage);
       actionHandlers['start-rename'] = () => {
         state.selectedBuild = select.value || chosen.Hash;
         state.renameBuild = true;
+        state.renameDraft = chosen.Label || '';
         state.deleteBuildHash = null;
         render(true);
       };
@@ -425,7 +558,8 @@
         const input = element('input','field',null,editor);
         input.type = 'text';
         input.maxLength = 80;
-        input.value = chosen.Label || '';
+        input.value = state.renameDraft;
+        input.addEventListener('input', () => { state.renameDraft = input.value; });
         const actions = element('div','buttons',null,editor);
         button('Save name','confirm-rename',actions,'primary');
         button('Cancel','cancel-rename',actions);
@@ -457,21 +591,31 @@
       const actions = element('div','buttons',null,content);
       button('Save current as preset','save-preset',actions);
       button('Edit Lua in desktop','desktop-builds',actions,'subtle');
-      button('Edit launch options','desktop-launch-options',actions,'subtle');
+      button('Advanced launch editor','desktop-launch-options',actions,'subtle');
       actionHandlers['save-preset'] = () => {
         enqueue('save-preset',{label:''});
         state.message = 'Saving preset…';
         render(true);
       };
     }
+    const steamActions = element('div','buttons',null,content);
+    if (trackedGame) button('Open in Steam Library','library',steamActions,'subtle');
+    else element('p','note','Import or install this app before opening it in your Library.',steamActions);
+    if (game.SteamInstallState === 'Installed')
+      button('Launch options in Steam','steam-launch-options',steamActions,'subtle');
+    button('Browse Steam Workshop','workshop',steamActions,'subtle');
+    button('Open save backup manager','desktop-saves',steamActions,'subtle');
     const catalog = element('section','',null,content);
-    element('h3','','Recent Steam builds',catalog);
+    element('h3','','Public build history',catalog);
+    element('p','note','Browse public patch notes for reference. To download an older build, select its saved Lua version above.',catalog);
     const commands = element('div','buttons',null,catalog);
-    workingButton(history?.Loading ? 'Loading…' :
-      history ? 'Refresh recent history' : 'Find older builds',
-      'load-build-history',commands,'',Boolean(history?.Loading));
-    actionHandlers['load-build-history'] = () => enqueue('load-build-history');
-    const complete = element('a','btn subtle','Full build history (SteamDB)',commands);
+    const loadingHistory = pending('load-build-history') || Boolean(history?.Loading);
+    workingButton(loadingHistory ? 'Loading recent records…' : 'Load recent records',
+      'load-build-history',commands,'',loadingHistory);
+    actionHandlers['load-build-history'] = () => {
+      if (enqueue('load-build-history')) render(true);
+    };
+    const complete = element('a','btn subtle','Full history on SteamDB',commands);
     complete.href = 'https://steamdb.info/app/' + appId + '/patchnotes/';
     complete.target = '_blank';
     complete.rel = 'noopener noreferrer';
@@ -488,9 +632,9 @@
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
       }
-    } else if (history?.Message) element('p','note',history.Message,catalog);
-    if (history?.Builds?.length && history.Message)
-      element('p','note',history.Message,catalog);
+    }
+    if (history?.Message)
+      element('p','note',history.Message,catalog).setAttribute('role','status');
   }
 
   function renderDepots(content) {
@@ -504,6 +648,8 @@
         const display = depot.LuaState === 'Pinned' ? 'Pinned: ' + depot.LuaManifest :
           depot.InstalledManifest ? 'Installed: ' + depot.InstalledManifest : depot.LuaState;
         element('span','',display,line);
+        if (depot.HasVersionMismatch)
+          element('small','', 'Installed: ' + depot.InstalledManifest,line);
         if (depot.CacheState && (depot.LuaState === 'Pinned' || depot.InstalledManifest))
           element('small','', 'Cache: ' + depot.CacheState,line);
         else if (depot.LuaState === 'Unpinned')
@@ -554,7 +700,7 @@
       for (const fix of fixes) {
         const item = element('div','row',null,list);
         element('span','row-title',fix.Id,item);
-        button('Revert fix','revert:' + fix.Id,item);
+        button(pending('revert-fix') ? 'Reverting…' : 'Revert fix','revert:' + fix.Id,item,'','revert-fix');
         actionHandlers['revert:' + fix.Id] = () => {
           state.pendingRevert = fix.Id;
           render(true);
@@ -565,10 +711,10 @@
         element('h3','','Confirm fix rollback',confirmation);
         element('p','','Close the game first. Restore backups for ' + state.pendingRevert + '?',confirmation);
         const actions = element('div','buttons',null,confirmation);
-        button('Restore backup','confirm-revert',actions,'primary');
+        workingButton('Restore backup','confirm-revert',actions,'primary',pending('revert-fix'));
         button('Cancel','cancel-revert',actions);
         actionHandlers['confirm-revert'] = () => {
-          enqueue('revert-fix',{fixId:state.pendingRevert});
+          if (!enqueue('revert-fix',{fixId:state.pendingRevert})) return;
           state.pendingRevert = null;
           state.message = 'Reverting fix…';
           render(true);
@@ -580,7 +726,63 @@
       }
     } else element('p','note','No local fix records for this game.',content);
     const actions = element('div','buttons',null,content);
-    button('Browse online fixes in LuaTools','open-fixes',actions);
+    const checking = catalog?.Phase === 'checking' || pending('lookup-fixes');
+    workingButton(checking ? 'Checking available fixes…' :
+      catalog?.Phase === 'ready' ? 'Refresh online fixes' : 'Find online fixes',
+      'lookup-fixes',actions,'',checking);
+    if (catalog?.Phase === 'ready') {
+      if (!catalog.Fixes.length) element('p','note','No online fixes listed for this game.',content);
+      for (const fix of catalog.Fixes) {
+        const entry = element('div','row',null,content);
+        element('span','row-title',fix.Title,entry);
+        element('small','',[
+          fix.HasManifest ? 'Manifest' : '',
+          fix.HasFix ? 'Fix package' : '',
+          fix.CreatedAt ?? ''
+        ].filter(Boolean).join(' · '),entry);
+        if (fix.Description) element('p','note',fix.Description,content);
+        const fixActions = element('div','buttons',null,content);
+        const chooseFix = (title,slot) => {
+          const action = 'online-fix:' + fix.Id + ':' + slot;
+          const request = {fixId:fix.Id,slot};
+          const busy = pending(requestKey('desktop-queue-fix',request));
+          const needsInstall = slot === 'fix' && game.SteamInstallState !== 'Installed';
+          const control = workingButton(busy ? 'Queueing…' : needsInstall ? 'Install game to apply fix' : title,
+            action,fixActions,'subtle',busy);
+          if (needsInstall) control.disabled = true;
+          actionHandlers[action] = () => {
+            if (busy || needsInstall) return;
+            state.pendingOnlineFix = {id:fix.Id,title:fix.Title,slot};
+            render(true);
+          };
+        };
+        if (fix.HasManifest) chooseFix('Download manifest','manifest');
+        if (fix.HasFix) chooseFix('Download & apply fix','fix');
+      }
+    }
+    if (state.pendingOnlineFix) {
+      const confirm = element('div','confirm',null,content);
+      element('h3','','Confirm download',confirm);
+      element('p','',state.pendingOnlineFix.title + ' · ' +
+        (state.pendingOnlineFix.slot === 'fix' ? 'Download and apply the patch automatically' :
+         'Download and import the manifest'),confirm);
+      const choices = element('div','buttons',null,confirm);
+      button('Confirm download','confirm-online-fix',choices,'primary');
+      button('Cancel','cancel-online-fix',choices);
+      actionHandlers['confirm-online-fix'] = () => {
+        if (!enqueue('desktop-queue-fix',{fixId:state.pendingOnlineFix.id,
+            slot:state.pendingOnlineFix.slot})) return;
+        state.pendingOnlineFix = null;
+        state.message = desktopQueueActive ? 'Queueing fix…' : 'Opening the download manager…';
+        render(true);
+      };
+      actionHandlers['cancel-online-fix'] = () => {
+        state.pendingOnlineFix = null;
+        render(true);
+      };
+    }
+    if (catalog?.Phase === 'failed') element('p','note',catalog.Message ?? 'Fix lookup failed.',content);
+    button('Open full Fixes catalog in desktop','open-fixes',actions);
     actionHandlers['open-fixes'] = () => enqueue('fixes');
   }
 
@@ -594,7 +796,35 @@
       if (job.Pending && job.Label !== 'Cancelling') button('Cancel','cancel-manifests',actions);
       if (!job.Pending) button('Remove','remove-manifests',actions);
     } else element('p','note','No active manifest sync for this game.',content);
-    if (add && !staleAddFailure) {
+    if (desktopJobs.length) {
+      const list = element('div','list',null,content);
+      element('h3','',desktopQueueActive ? 'Desktop downloads' : 'Desktop downloads (view only)',list);
+      for (const item of desktopJobs) {
+        const percent = item.TotalBytes > 0
+          ? ' · ' + Math.round(Math.min(100, item.BytesRead / item.TotalBytes * 100)) + '%'
+          : '';
+        row(list,item.Title + ' · ' + item.Kind,item.Status + percent);
+        if (item.Message) element('p','note',item.Message,list);
+        if (desktopQueueActive && /^[0-9a-f]{32}$/i.test(item.Id ?? '')) {
+          const controls = element('div','buttons',null,list);
+          const command = (caption,operation) => {
+            const action = 'desktop-' + operation + ':' + item.Id;
+            const request = {itemId:item.Id,operation};
+            button(caption,action,controls,'subtle',requestKey('desktop-queue-control',request));
+            actionHandlers[action] = () => enqueue('desktop-queue-control',request);
+          };
+          if (item.Kind === 'Depot' && ['Downloading','Verifying'].includes(item.Status))
+            command('Pause','pause');
+          if (item.Status === 'Paused') command('Resume','resume');
+          if (['Queued','Downloading','Installing','Paused','Verifying',
+            'AwaitingConfirmation'].includes(item.Status)) command('Cancel','cancel');
+          if (['Failed','Cancelled'].includes(item.Status)) command('Retry','retry');
+          if (['Completed','Failed','Cancelled'].includes(item.Status))
+            command('Remove','remove');
+        }
+      }
+    }
+    if (add && !staleAddFailure && !staleAddResult && !pending('install-game')) {
       row(content,'Store import',add.Phase + (add.Progress !== null && add.Progress !== undefined
         ? ' (' + Math.round(add.Progress) + '%)' : ''));
       if (add.Message) element('p','note',add.Message,content);
@@ -624,6 +854,10 @@
     workingButton(settings.SignInPending ? 'Signing in…' :
       settings.HasSavedSession ? 'Sign in again' : 'Sign in',
       'sign-in',actions,'primary',Boolean(settings.SignInPending));
+    if (!settings.SignInPending && settings.SignInMessage) {
+      const result = element('p','note',settings.SignInMessage,content);
+      result.setAttribute('role','status');
+    }
     function toggle(label,setting,value) {
       const line = element('div','row',null,content);
       element('span','row-title',label,line);
@@ -631,7 +865,7 @@
       actionHandlers['toggle:' + setting] = () =>
         enqueue('set-overlay-setting',{setting,value:String(!value)});
     }
-    toggle('Automatically update apps','auto-update',settings.AutoUpdateApps !== false);
+    toggle('Leave new Lua imports unpinned','auto-update',settings.AutoUpdateApps !== false);
     toggle('Fast source fetching','fast-fetch',Boolean(settings.FastFetch));
     toggle('Donate spare depot keys','donate-keys',settings.DonateKeys !== false);
     const dns = element('div','row',null,content);
@@ -643,9 +877,16 @@
       if (settings.DnsMode === mode) option.selected = true;
     }
     dnsSelect.value = settings.DnsMode || 'Auto';
+    const dnsKey = requestKey('set-overlay-setting',{setting:'dns'});
+    dnsSelect.disabled = pending(dnsKey);
+    if (dnsSelect.disabled) {
+      dnsSelect.setAttribute('aria-busy','true');
+      element('small','note','Saving DNS setting…',dns);
+    }
     dnsSelect.addEventListener('change',event => {
-      if (event.isTrusted && ['Auto','Always','Never'].includes(dnsSelect.value))
-        enqueue('set-overlay-setting',{setting:'dns',value:dnsSelect.value});
+      if (event.isTrusted && state.card.contains(dnsSelect) &&
+          ['Auto','Always','Never'].includes(dnsSelect.value) &&
+          enqueue('set-overlay-setting',{setting:'dns',value:dnsSelect.value})) render(true);
     });
     const advanced = element('div','buttons',null,content);
     button('Mode / runtime','desktop-mode',advanced,'subtle');
@@ -659,19 +900,24 @@
   };
   if (add && ['ready','downloading','installing','registering','completed','failed','cancelled'].includes(add.Phase) &&
       (state.message === 'Requesting manifest bundle…' ||
-       (state.message === 'Requesting Steam installation…' && !state.installPending) ||
+       state.message === 'Requesting Steam installation…' ||
        state.message === 'Checking available sources…' ||
-       state.message === 'Checking sources…'))
+       state.message === 'Checking sources…') && !pending('install-game') &&
+      !pending('lookup-sources') && !pending('download-from-source'))
     state.message = '';
-  const snapshot = JSON.stringify({game,add,job,history,recentDownloads,settings:{
+  const snapshot = JSON.stringify({game,add,job,history,catalog,recentDownloads,desktopJobs,desktopQueueActive,settings:{
     HasSavedSession:settings.HasSavedSession,SignInPending:settings.SignInPending,
+    SignInMessage:settings.SignInMessage,
     AutoUpdateApps:settings.AutoUpdateApps,DnsMode:settings.DnsMode,
     FastFetch:settings.FastFetch,DonateKeys:settings.DonateKeys
   }});
   function render(force = false) {
     const key = state.tab + ':' + state.expanded + ':' + snapshot + ':' + state.message + ':' +
+      JSON.stringify(state.pendingActions) + ':' +
       (state.replacement ? JSON.stringify(state.replacement) : '');
     if (!force && state.previous === key) return;
+    if (!force && state.previous && Date.now() < (state.interactingUntil ?? 0)) return;
+    if (!force && state.renameBuild && state.shadow.activeElement?.type === 'text') return;
     state.previous = key;
     const card = state.card;
     card.replaceChildren();
@@ -684,18 +930,22 @@
     if (!state.expanded) {
       const quick = element('div','quick',null,card);
       if (!game.LuaImported) {
-        const addButton = button('Add with LuaTools','expand-add',quick,'primary');
+        const busy = importBusy();
+        button(busy ? 'Show import status' : 'Add with LuaTools','expand-add',quick,busy ? 'subtle' : 'primary');
         actionHandlers['expand-add'] = () => {
           state.expanded = true;
           state.tab = 'add';
-          if (!add) {
-            enqueue('lookup-sources');
-            state.message = 'Checking available sources…';
-          }
+          if (!add && !importBusy()) enqueue('lookup-sources');
           render(true);
         };
+        if (busy) activity(card);
       } else {
-        const manageButton = button('Manage game','expand-manage',quick);
+        if (game.SteamInstallState !== 'Installed') {
+          installButton(quick);
+          const build = (game.SavedBuilds ?? []).find(item => item.Active);
+          if (build?.BuildId) element('span','note','Selected build ' + build.BuildId,quick);
+        }
+        button('Manage game','expand-manage',quick);
         actionHandlers['expand-manage'] = () => {
           state.expanded = true;
           state.tab = 'versions';
@@ -716,9 +966,7 @@
           render(true);
         };
       }
-      const note = element('div','feedback',state.message,card);
-      note.hidden = !state.message;
-      note.setAttribute('role','status');
+      feedback(card);
       return;
     }
     const close = element('div','buttons',null,card);
@@ -740,6 +988,7 @@
       item.addEventListener('click',event => {
         if (!event.isTrusted) return;
         state.tab = id;
+        if (id === 'fixes' && !catalog) enqueue('lookup-fixes');
         render(true);
         const active = Array.from(state.shadow.querySelectorAll('[role=tab]')).find(
           b => b.textContent === label);
@@ -748,23 +997,29 @@
     }
     const body = element('div','content',null,card);
     renderers[state.tab](body);
-    const message = element('div','feedback',state.message,card);
-    message.hidden = !state.message;
-    message.setAttribute('role','status');
+    feedback(card);
   }
-  globalThis.luatoolsShowStatus = message => {
-    if (globalThis.luatoolsStoreNative?.root !== root) return;
-    const installPending = state.installPending;
-    state.installPending = false;
+  globalThis.luatoolsShowStatus = (message, action, targetAppId) => {
+    if (globalThis.luatoolsStoreNative?.root !== root || (targetAppId != null && targetAppId !== appId)) return;
     state.message = message ?? '';
     state.statusAt = Date.now();
-    if (state.removing && !state.message.startsWith('Removing LuaTools data'))
-      state.removing = false;
-    if (installPending) render(true);
-    else {
-      const status = state.card.querySelector('.feedback');
-      if (status) {status.textContent = state.message;status.hidden = !state.message;}
+    if (action) delete state.pendingActions[action];
+    if (action === 'remove-luatools') state.removing = false;
+    if (action === 'install-game' || action === 'revert-fix' || action?.startsWith('desktop-queue-fix:')) {
+      render(true);
+      return;
     }
+    const status = state.card.querySelector('.feedback');
+    if (status) {
+      status.textContent = state.message;
+      status.hidden = !state.message;
+      status.dataset.pending = 'false';
+    }
+  };
+  globalThis.luatoolsNavigationFinished = (action, completedAppId) => {
+    if (globalThis.luatoolsStoreNative?.root !== root || appId !== completedAppId) return;
+    delete state.pendingActions[action];
+    render();
   };
   globalThis.luatoolsShowImportStatus = (message,review) => {
     if (globalThis.luatoolsStoreNative?.root !== root) return;

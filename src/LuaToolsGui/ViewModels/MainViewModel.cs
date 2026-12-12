@@ -109,7 +109,7 @@ public partial class MainViewModel : ObservableObject
         try
         {
             if (!_steam.RestartSteam())
-                _toast.Show("Steam restart failed", _steam.LastKeySyncError ?? "Steam could not be started.", error: true);
+                _toast.Show("Steam restart failed", "Steam could not be started.", error: true);
         }
         catch (Exception ex)
         {

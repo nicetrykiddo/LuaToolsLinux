@@ -5,21 +5,35 @@ namespace LuaToolsGui.Tests;
 
 public sealed class SteamSessionPreflightTests
 {
-    [Fact]
-    public void RecognizesInjectedHookInProcessMemoryMaps()
+    [Theory]
+    [InlineData("/home/test/.local/share/SLSsteam/SLSsteam.so")]
+    [InlineData("/usr/lib/libSLSsteam.so")]
+    [InlineData("/usr/lib/libSLSsteam.so (deleted)")]
+    public void RecognizesSlssteamModuleInProcessMemoryMaps(string path)
     {
-        const string maps =
-            "7f0000-7f1000 r-xp 0000 00:01 100 /home/test/.local/share/SLSsteam/SLSsteam.so\n";
+        string maps = $"7f0000-7f1000 r-xp 0000 00:01 100 {path}\n";
         Assert.True(SteamSessionPreflight.HasHook(maps));
     }
 
     [Theory]
     [InlineData("7f0000-7f1000 r-xp 0000 00:01 100 /usr/lib/steamclient.so\n")]
     [InlineData("7f0000-7f1000 r-xp 0000 00:01 100 /tmp/not-SLSsteam.so\n")]
+    [InlineData("7f0000-7f1000 r-xp 0000 00:01 100 /tmp/SLSsteam.so.bak\n")]
+    [InlineData("7f0000-7f1000 r-xp 0000 00:01 100 /tmp/libSLSsteam.so/unrelated\n")]
     [InlineData("")]
     public void DoesNotMistakeOtherModulesForHook(string maps)
     {
         Assert.False(SteamSessionPreflight.HasHook(maps));
+    }
+
+    [Theory]
+    [InlineData("/usr/lib/libSLSsteam.so", true)]
+    [InlineData("/usr/lib/libSLSsteam.so (deleted)", false)]
+    [InlineData("/tmp/libSLSsteam.so", false)]
+    public void ApiReadinessRequiresTheDetectedModulePath(string path, bool expected)
+    {
+        string maps = $"7f0000-7f1000 r-xp 0000 00:01 100 {path}\n";
+        Assert.Equal(expected, SteamSessionPreflight.HasMappedModule(maps, "libSLSsteam.so", "/usr/lib/libSLSsteam.so"));
     }
 
     [Fact]
@@ -40,7 +54,6 @@ public sealed class SteamSessionPreflightTests
         string? detail = SteamSessionPreflight.Explain(
             SteamSessionPreflight.HookState.MissingCloud);
         Assert.NotNull(detail);
-        Assert.Contains("CloudRedirect", detail);
         Assert.Contains("CloudRedirect", detail);
         Assert.Contains("no installation was attempted", detail.ToLowerInvariant());
     }

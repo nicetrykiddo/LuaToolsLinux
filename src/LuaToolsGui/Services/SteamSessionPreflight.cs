@@ -7,14 +7,30 @@ internal static class SteamSessionPreflight
     internal enum HookState { NotRunning, Loaded, Missing, MissingCloud, Unknown }
 
     internal static bool HasHook(string maps) =>
-        maps.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-            .Any(line => line.Contains("/SLSsteam.so", StringComparison.Ordinal));
+        HasMappedModule(maps, "SLSsteam.so") || HasMappedModule(maps, "libSLSsteam.so");
 
-    internal static bool HasCloudHook(string maps) =>
-        maps.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-            .Any(line => line.Contains("/cloud_redirect.so", StringComparison.Ordinal));
+    internal static bool HasCloudHook(string maps) => HasMappedModule(maps, "cloud_redirect.so");
 
-    internal static HookState Inspect(bool requireCloudRedirect = false)
+    internal static bool HasMappedModule(string maps, string fileName, string? expectedPath = null)
+    {
+        foreach (var line in maps.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            int slash = line.IndexOf('/');
+            if (slash < 0) continue;
+            ReadOnlySpan<char> path = line.AsSpan(slash).TrimEnd();
+            const string deleted = " (deleted)";
+            if (path.EndsWith(deleted, StringComparison.Ordinal))
+            {
+                if (expectedPath is not null) continue;
+                path = path[..^deleted.Length];
+            }
+            if (expectedPath is not null ? path.Equals(expectedPath, StringComparison.Ordinal)
+                : Path.GetFileName(path).Equals(fileName, StringComparison.Ordinal)) return true;
+        }
+        return false;
+    }
+
+    internal static HookState Inspect(bool requireCloudRedirect = false, string? expectedModulePath = null)
     {
         if (!OperatingSystem.IsLinux()) return HookState.Unknown;
         Process[] processes;
@@ -34,7 +50,8 @@ internal static class SteamSessionPreflight
                 {
                     string maps = File.ReadAllText($"/proc/{process.Id}/maps");
                     inspected = true;
-                    slsLoaded |= HasHook(maps);
+                    slsLoaded |= expectedModulePath is null ? HasHook(maps) :
+                        HasMappedModule(maps, Path.GetFileName(expectedModulePath), expectedModulePath);
                     cloudLoaded |= HasCloudHook(maps);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -75,11 +92,11 @@ internal static class SteamSessionPreflight
 
     internal static async Task<string?> EnsureSlsAsync(SteamService steam, CancellationToken ct)
     {
-        if (!OperatingSystem.IsLinux() || !steam.HasSlsSteam)
-            return "SLSsteam is not configured on this Linux system.";
+        if (!OperatingSystem.IsLinux()) return "SLSsteam requires Linux.";
 
         HookState state = Inspect();
         if (state == HookState.Loaded) return null;
+        if (!steam.HasSlsSteam) return "SLSsteam is not configured on this Linux system.";
         if (state == HookState.Missing) return Explain(state);
         if (state == HookState.Unknown)
             return "The running Steam integration could not be verified. Check SLSsteam and retry.";
@@ -95,7 +112,6 @@ internal static class SteamSessionPreflight
             await Task.Delay(TimeSpan.FromMilliseconds(500), ct);
             state = Inspect();
             if (state == HookState.Loaded) return null;
-            if (state == HookState.Missing) return Explain(state);
         }
         return Explain(state) ?? "Steam did not report SLSsteam loaded. Check its launcher and restart Steam.";
     }

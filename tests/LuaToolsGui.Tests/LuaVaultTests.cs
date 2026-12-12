@@ -48,24 +48,6 @@ public class LuaVaultTests : IDisposable
     private void WriteLive(string text) => File.WriteAllText(LivePath, text);
     private string ReadLive() => File.ReadAllText(LivePath);
 
-    [Fact]
-    public void SwitchingSavedBuildsNotifiesNativePinSync()
-    {
-        WriteLive(AutoUpdatingLua);
-        var calls = new List<string>();
-        var vault = new LuaVault(() => _plugIn, Path.Combine(_tmp, "notify-vault"),
-            (id, path) => calls.Add(id + ":" + File.ReadAllText(path)));
-        var buildFile = Path.Combine(_tmp, "386940_123.lua");
-        File.WriteAllText(buildFile, PinnedBuildLua);
-        var build = vault.Capture(AppId, buildFile, LuaVariantKind.Build, "123");
-        Assert.NotNull(build);
-        Assert.True(vault.Apply(AppId, build!));
-        Assert.True(vault.WriteLive(AppId, AutoUpdatingLua));
-        Assert.Equal(2, calls.Count);
-        Assert.Contains(PinnedBuildLua, calls[0]);
-        Assert.Contains(AutoUpdatingLua, calls[1]);
-    }
-
     // ── Upgrade path ───────────────────────────────────────────────────────────────────────────────
 
     /// <summary>An existing user's plain lua must be preserved before anything else touches it.</summary>

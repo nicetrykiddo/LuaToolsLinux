@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using DownloadHistoryRecord = LuaToolsGui.Services.Downloads.DownloadHistoryRecord;
 
 namespace LuaToolsGui.Services;
 
@@ -59,220 +60,152 @@ public class CacheData
 /// </summary>
 public class CacheService
 {
-    private static readonly string Dir =
-        Path.Combine(global::LuaToolsGui.Services.AppPaths.ConfigRoot, "LuaToolsGui");
-    private static readonly string FilePath = Path.Combine(Dir, "cache.json");
-    private static readonly string TmpPath = FilePath + ".tmp";
+    private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
 
-    /// <summary>
-    /// Serializes every read-modify-write of the cache.
-    /// </summary>
-    /// <remarks>
-    /// Writers now come from several threads at once: the download queue persists history from the
-    /// dispatcher whenever an item finishes, while DepotDownloaderService and SteamlessService record
-    /// tool versions from background threads mid-download. Two unsynchronized writers could interleave
-    /// the file write or lose each other's field, and <see cref="Load"/> silently resets to an empty
-    /// cache on a parse failure — which would quietly wipe DonatedAppIds, a list that is permanent by
-    /// design because the backend accepts each depot only once per IP.
-    /// </remarks>
-    private readonly object _gate = new();
+    private readonly string _directory;
+    private readonly string _filePath;
 
-    private CacheData _cache = new();
+    public CacheService() : this(AppPaths.ConfigRoot) { }
 
-    public CacheService() => Load();
+    internal CacheService(string configRoot)
+    {
+        _directory = Path.Combine(configRoot, "LuaToolsGui");
+        _filePath = Path.Combine(_directory, "cache.json");
+    }
 
-    /// <summary>OpenSteamTools: the release tag last installed (for the up-to-date check).</summary>
     public string? OpenSteamToolsInstalledVersion
     {
-        get => _cache.OpenSteamToolsInstalledVersion;
-        set { _cache.OpenSteamToolsInstalledVersion = string.IsNullOrWhiteSpace(value) ? null : value; Save(); }
+        get => Read().OpenSteamToolsInstalledVersion;
+        set => Update(cache => cache.OpenSteamToolsInstalledVersion = string.IsNullOrWhiteSpace(value) ? null : value);
     }
 
-    /// <summary>OpenSteamTools: sha256 of the release zip last installed (inner DLL hashes aren't published).</summary>
     public string? OpenSteamToolsInstalledZipDigest
     {
-        get => _cache.OpenSteamToolsInstalledZipDigest;
-        set { _cache.OpenSteamToolsInstalledZipDigest = string.IsNullOrWhiteSpace(value) ? null : value; Save(); }
+        get => Read().OpenSteamToolsInstalledZipDigest;
+        set => Update(cache => cache.OpenSteamToolsInstalledZipDigest = string.IsNullOrWhiteSpace(value) ? null : value);
     }
 
-    /// <summary>Unix-ms timestamps of recent Steam appdetails requests (rolling rate-limit window).</summary>
-    public IReadOnlyList<long> GetSteamApiRequestTimes() => _cache.SteamApiRequestTimes;
+    public IReadOnlyList<long> GetSteamApiRequestTimes() => Read().SteamApiRequestTimes;
 
-    /// <summary>Persist the current rate-limit window (called periodically by the limiter, not per request).</summary>
-    public void SaveSteamApiRequestTimes(IEnumerable<long> times)
+    public void SaveSteamApiRequestTimes(IEnumerable<long> times) =>
+        Update(cache => cache.SteamApiRequestTimes = times.ToList());
+
+    public IReadOnlyCollection<string> GetDonatedAppIds() => Read().DonatedAppIds;
+
+    public void SaveDonatedAppIds(IEnumerable<string> appIds) =>
+        Update(cache => cache.DonatedAppIds = cache.DonatedAppIds.Union(appIds).ToList());
+
+    public IReadOnlyList<long> GetHardwareAppIds() => Read().HardwareAppIds;
+
+    public long GetHardwareAppIdsFetchedAt() => Read().HardwareAppIdsFetchedAtMs;
+
+    public void SaveHardwareAppIds(IEnumerable<long> ids, long fetchedAtMs) => Update(cache =>
     {
-        _cache.SteamApiRequestTimes = times.ToList();
-        Save();
-    }
+        if (fetchedAtMs < cache.HardwareAppIdsFetchedAtMs) return;
+        cache.HardwareAppIds = ids.Distinct().ToList();
+        cache.HardwareAppIdsFetchedAtMs = fetchedAtMs;
+    });
 
-    // ── Donate Keys dedup (permanent) ────────────────────────────────
+    public IReadOnlyList<long> GetLoadedAppIds() => Read().LoadedAppIds;
 
-    /// <summary>Appids whose keys have already been donated (never re-sent).</summary>
-    public IReadOnlyCollection<string> GetDonatedAppIds() => _cache.DonatedAppIds;
-
-    public void SaveDonatedAppIds(IEnumerable<string> appIds)
+    public void RecordLoadedAppId(long id) => Update(cache =>
     {
-        _cache.DonatedAppIds = appIds.Distinct().ToList();
-        Save();
-    }
+        if (!cache.LoadedAppIds.Contains(id)) cache.LoadedAppIds.Add(id);
+    });
 
-    // ── Hardware appid blacklist ─────────────────────────────────────
+    public void ClearLoadedAppIds() => Update(cache => cache.LoadedAppIds.Clear());
 
-    /// <summary>Cached hardware appids to filter out of featured/search.</summary>
-    public IReadOnlyList<long> GetHardwareAppIds() => _cache.HardwareAppIds;
+    public void RemoveLoadedAppId(long id) => Update(cache => cache.LoadedAppIds.Remove(id));
 
-    /// <summary>Unix-ms of the last successful blacklist fetch (0 = never), for the TTL check.</summary>
-    public long GetHardwareAppIdsFetchedAt() => _cache.HardwareAppIdsFetchedAtMs;
+    public IReadOnlyList<DownloadHistoryRecord> GetDownloadHistory() => Read().DownloadHistory;
 
-    public void SaveHardwareAppIds(IEnumerable<long> ids, long fetchedAtMs)
-    {
-        _cache.HardwareAppIds = ids.Distinct().ToList();
-        _cache.HardwareAppIdsFetchedAtMs = fetchedAtMs;
-        Save();
-    }
+    public void RecordDownloadHistory(IEnumerable<DownloadHistoryRecord> records) => Update(cache =>
+        cache.DownloadHistory = records.Concat(cache.DownloadHistory)
+            .DistinctBy(record => record.Id)
+            .OrderByDescending(record => record.CompletedAtMs)
+            .Take(100)
+            .ToList());
 
-    // ── Loaded-apps notification list ────────────────────────────────
+    public void ClearDownloadHistory() => Update(cache => cache.DownloadHistory.Clear());
 
-    /// <summary>Appids surfaced as "recently loaded" on the store page (dismissable).</summary>
-    public IReadOnlyList<long> GetLoadedAppIds() => _cache.LoadedAppIds;
+    public void RemoveDownloadHistory(string id) =>
+        Update(cache => cache.DownloadHistory.RemoveAll(record => record.Id == id));
 
-    public void SaveLoadedAppIds(IEnumerable<long> ids)
-    {
-        _cache.LoadedAppIds = ids.Distinct().ToList();
-        Save();
-    }
-
-    // ── Downloads tab history ────────────────────────────────────────
-
-    /// <summary>Finished downloads, newest first.</summary>
-    public IReadOnlyList<Downloads.DownloadHistoryRecord> GetDownloadHistory() => _cache.DownloadHistory;
-
-    /// <summary>Replace the history, keeping only the newest <paramref name="cap"/> entries.</summary>
-    public void SaveDownloadHistory(IEnumerable<Downloads.DownloadHistoryRecord> records, int cap = 100)
-    {
-        _cache.DownloadHistory = records
-            .OrderByDescending(r => r.CompletedAtMs)
-            .Take(cap)
-            .ToList();
-        Save();
-    }
-
-    // ── Downloaded tool fingerprints ─────────────────────────────────
-
-    /// <summary>Release tag of the installed DepotDownloader, or null if never recorded.</summary>
     public string? DepotDownloaderVersion
     {
-        get => _cache.DepotDownloaderVersion;
-        set { _cache.DepotDownloaderVersion = string.IsNullOrWhiteSpace(value) ? null : value; Save(); }
+        get => Read().DepotDownloaderVersion;
+        set => Update(cache => cache.DepotDownloaderVersion = value);
     }
 
-    /// <summary>Unix-ms of the last successful DepotDownloader release check; 0 = never.</summary>
     public long DepotDownloaderCheckedAtMs
     {
-        get => _cache.DepotDownloaderCheckedAtMs;
-        set { _cache.DepotDownloaderCheckedAtMs = value; Save(); }
+        get => Read().DepotDownloaderCheckedAtMs;
+        set => Update(cache => cache.DepotDownloaderCheckedAtMs = value);
     }
 
-    /// <summary>Release tag of the installed Steamless, or null if never recorded.</summary>
     public string? SteamlessVersion
     {
-        get => _cache.SteamlessVersion;
-        set { _cache.SteamlessVersion = string.IsNullOrWhiteSpace(value) ? null : value; Save(); }
+        get => Read().SteamlessVersion;
+        set => Update(cache => cache.SteamlessVersion = value);
     }
 
-    /// <summary>Unix-ms of the last successful Steamless release check; 0 = never.</summary>
     public long SteamlessCheckedAtMs
     {
-        get => _cache.SteamlessCheckedAtMs;
-        set { _cache.SteamlessCheckedAtMs = value; Save(); }
+        get => Read().SteamlessCheckedAtMs;
+        set => Update(cache => cache.SteamlessCheckedAtMs = value);
     }
 
-    /// <summary>Release tag of the installed SteamAutoCrack, or null if never recorded.</summary>
     public string? SteamAutoCrackVersion
     {
-        get => _cache.SteamAutoCrackVersion;
-        set { _cache.SteamAutoCrackVersion = string.IsNullOrWhiteSpace(value) ? null : value; Save(); }
+        get => Read().SteamAutoCrackVersion;
+        set => Update(cache => cache.SteamAutoCrackVersion = value);
     }
 
-    /// <summary>Unix-ms of the last successful SteamAutoCrack release check; 0 = never.</summary>
     public long SteamAutoCrackCheckedAtMs
     {
-        get => _cache.SteamAutoCrackCheckedAtMs;
-        set { _cache.SteamAutoCrackCheckedAtMs = value; Save(); }
+        get => Read().SteamAutoCrackCheckedAtMs;
+        set => Update(cache => cache.SteamAutoCrackCheckedAtMs = value);
     }
 
-    /// <summary>Clear the loaded-apps notification list (ReadLoadedApps → DismissLoadedApps).</summary>
-    public void ClearLoadedAppIds()
-    {
-        _cache.LoadedAppIds = [];
-        Save();
-    }
-
-    /// <summary>Remove a single appid from the loaded-apps notification list (e.g. after its Lua is
-    /// removed) so a removed game doesn't linger in the "recently added" popup.</summary>
-    public void RemoveLoadedAppId(long id)
-    {
-        if (_cache.LoadedAppIds.Remove(id))
-            Save();
-    }
-
-    /// <summary>True once the first-run onboarding overlay has been completed (or auto-skipped because the
-    /// user is already set up). Persisted so it shows at most once.</summary>
     public bool OnboardingComplete
     {
-        get => _cache.OnboardingComplete;
-        set { _cache.OnboardingComplete = value; Save(); }
+        get => Read().OnboardingComplete;
+        set => Update(cache => cache.OnboardingComplete = value);
     }
 
-    private void Load()
+    private CacheData Read()
+    {
+        try { return ReadCurrent(); }
+        catch (IOException) { return new CacheData(); }
+        catch (UnauthorizedAccessException) { return new CacheData(); }
+        catch (JsonException) { return new CacheData(); }
+    }
+
+    private CacheData ReadCurrent()
     {
         try
         {
-            if (File.Exists(FilePath))
-                _cache = JsonSerializer.Deserialize<CacheData>(File.ReadAllText(FilePath)) ?? new CacheData();
+            return JsonSerializer.Deserialize<CacheData>(File.ReadAllText(_filePath)) ?? new CacheData();
         }
-        catch
-        {
-            _cache = new CacheData();
-        }
+        catch (FileNotFoundException) { return new CacheData(); }
+        catch (DirectoryNotFoundException) { return new CacheData(); }
     }
 
-    private void Save()
+    private void Update(Action<CacheData> change)
     {
-        lock (_gate) { SaveLocked(); }
-    }
-
-    private void SaveLocked()
-    {
-        bool empty = _cache.OpenSteamToolsInstalledVersion is null
-            && _cache.OpenSteamToolsInstalledZipDigest is null
-            && _cache.SteamApiRequestTimes.Count == 0
-            && _cache.DonatedAppIds.Count == 0
-            && _cache.HardwareAppIds.Count == 0
-            && _cache.HardwareAppIdsFetchedAtMs == 0
-            && _cache.LoadedAppIds.Count == 0
-            && !_cache.OnboardingComplete
-            && _cache.DownloadHistory.Count == 0
-            && _cache.DepotDownloaderVersion is null
-            && _cache.DepotDownloaderCheckedAtMs == 0
-            && _cache.SteamlessVersion is null
-            && _cache.SteamlessCheckedAtMs == 0
-            && _cache.SteamAutoCrackVersion is null
-            && _cache.SteamAutoCrackCheckedAtMs == 0;
-        if (empty)
+        Directory.CreateDirectory(_directory);
+        using var gate = JsonFileWriteGate.Open(_filePath);
+        CacheData cache;
+        try { cache = ReadCurrent(); }
+        catch (JsonException)
         {
-            try { if (File.Exists(FilePath)) File.Delete(FilePath); } catch { /* best effort */ }
-            return;
+            File.Move(_filePath, _filePath + ".corrupt", overwrite: true);
+            cache = new CacheData();
         }
+        change(cache);
 
-        Directory.CreateDirectory(Dir);
-
-        // Write-then-move, the same shape SettingsService uses. A bare WriteAllText that is interrupted
-        // (crash, power loss, or a second writer) leaves truncated JSON, and Load() answers that by
-        // resetting to an empty cache — silently discarding everything, including the permanent
-        // DonatedAppIds list. File.Move over an existing file is atomic on NTFS.
-        string json = JsonSerializer.Serialize(_cache, new JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(TmpPath, json);
-        File.Move(TmpPath, FilePath, overwrite: true);
+        string temporaryPath = _filePath + ".tmp";
+        File.WriteAllText(temporaryPath, JsonSerializer.Serialize(cache, WriteOptions));
+        File.Move(temporaryPath, _filePath, overwrite: true);
     }
 }

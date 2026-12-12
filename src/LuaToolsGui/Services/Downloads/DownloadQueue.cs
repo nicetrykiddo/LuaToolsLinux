@@ -42,11 +42,15 @@ public class DownloadQueue : IHostedService
 
     private readonly CancellationTokenSource _shutdown = new();
     private Task? _pump;
+    private Task? _snapshotHeartbeat;
+    private long _lastSnapshotAtMs;
 
     public DownloadQueue(CacheService cache, ILogger<DownloadQueue> log)
     {
         _cache = cache;
         _log = log;
+        Items.CollectionChanged += (_, _) => PublishSnapshot(force: true);
+        StateChanged += () => PublishSnapshot(force: true);
     }
 
 
@@ -69,7 +73,9 @@ public class DownloadQueue : IHostedService
         foreach (var r in _cache.GetDownloadHistory().OrderByDescending(r => r.CompletedAtMs))
             History.Add(new DownloadHistoryEntry(r));
 
+        PublishSnapshot(force: true);
         _pump = Task.Run(() => PumpAsync(_shutdown.Token), CancellationToken.None);
+        _snapshotHeartbeat = Task.Run(() => SnapshotHeartbeatAsync(_shutdown.Token), CancellationToken.None);
         return Task.CompletedTask;
     }
 
@@ -91,16 +97,19 @@ public class DownloadQueue : IHostedService
 
         await UiThread.InvokeAsync(() =>
         {
+            List<DownloadHistoryRecord> interrupted = [];
             foreach (var item in active)
             {
                 if (!item.IsActive) continue;
                 item.Message ??= Resources.Strings.Downloads_Err_Interrupted;
                 item.Status = DownloadStatus.Cancelled;
-                History.Insert(0, new DownloadHistoryEntry(
-                    DownloadHistoryEntry.From(item, DownloadStatus.Cancelled)));
+                var record = DownloadHistoryEntry.From(item, DownloadStatus.Cancelled);
+                interrupted.Add(record);
+                History.Insert(0, new DownloadHistoryEntry(record));
                 item.SettleCompletion(null);
             }
-            PersistHistory();
+            if (interrupted.Count > 0)
+                PersistHistory(cache => cache.RecordDownloadHistory(interrupted));
         });
 
         if (_pump is not null)
@@ -108,6 +117,12 @@ public class DownloadQueue : IHostedService
             try { await _pump.WaitAsync(TimeSpan.FromSeconds(3), ct).ConfigureAwait(false); }
             catch { /* pump is parked on _kick; shutdown proceeds regardless */ }
         }
+        if (_snapshotHeartbeat is not null)
+        {
+            try { await _snapshotHeartbeat.WaitAsync(TimeSpan.FromSeconds(3), ct); }
+            catch (Exception ex) when (ex is OperationCanceledException or TimeoutException) { }
+        }
+        DesktopQueueSnapshot.Delete();
     }
 
     // ── Public API ───────────────────────────────────────────────────
@@ -252,18 +267,52 @@ public class DownloadQueue : IHostedService
     public void ClearHistory() => UiThread.Invoke(() =>
     {
         History.Clear();
-        PersistHistory();
+        PersistHistory(cache => cache.ClearDownloadHistory());
     });
 
     /// <summary>Drop one finished download from the history. Nothing on disk is touched.</summary>
     public void RemoveHistory(DownloadHistoryEntry entry) => UiThread.Invoke(() =>
     {
-        if (History.Remove(entry)) PersistHistory();
+        if (History.Remove(entry)) PersistHistory(cache => cache.RemoveDownloadHistory(entry.Id));
     });
 
     private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(DownloadItem.Status)) StateChanged?.Invoke();
+        else if (e.PropertyName is nameof(DownloadItem.BytesRead) or nameof(DownloadItem.TotalBytes) or
+            nameof(DownloadItem.Message))
+            PublishSnapshot();
+    }
+
+    private async Task SnapshotHeartbeatAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), ct);
+                await UiThread.InvokeAsync(() => PublishSnapshot(force: true));
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
+            catch (Exception ex) { _log.LogDebug(ex, "Desktop queue heartbeat failed"); }
+        }
+    }
+
+    private void PublishSnapshot(bool force = false)
+    {
+        if (_shutdown.IsCancellationRequested) return;
+        long now = Environment.TickCount64;
+        if (!force && now - _lastSnapshotAtMs < 300) return;
+        _lastSnapshotAtMs = now;
+        try
+        {
+            DesktopQueueSnapshot.Write(Items.Where(item => item.Status != DownloadStatus.Completed)
+                .Select(item => new DesktopQueueSnapshot.Row(item.AppId, item.Title,
+                    item.Job.Kind.ToString(), item.Status.ToString(), item.BytesRead,
+                    item.TotalBytes, item.Message, item.Id)));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { _log.LogDebug(ex, "Could not update desktop queue snapshot for Steam overlay"); }
     }
 
     // ── Scheduler ────────────────────────────────────────────────────
@@ -433,9 +482,10 @@ public class DownloadQueue : IHostedService
         // result (which carries it) happens further down.
         item.RecordInstalledPath(result?.InstalledPath);
 
-        History.Insert(0, new DownloadHistoryEntry(DownloadHistoryEntry.From(item, status)));
+        var record = DownloadHistoryEntry.From(item, status);
+        History.Insert(0, new DownloadHistoryEntry(record));
         while (History.Count > 100) History.RemoveAt(History.Count - 1);
-        PersistHistory();
+        PersistHistory(cache => cache.RecordDownloadHistory([record]));
 
         item.SettleCompletion(result);
 
@@ -468,9 +518,9 @@ public class DownloadQueue : IHostedService
         catch (Exception ex) { _log.LogDebug(ex, "Auto-dismiss failed"); }
     }
 
-    private void PersistHistory()
+    private void PersistHistory(Action<CacheService> update)
     {
-        try { _cache.SaveDownloadHistory(History.Select(h => h.Record)); }
+        try { update(_cache); }
         catch (Exception ex) { _log.LogDebug(ex, "Persisting download history failed"); }
     }
 

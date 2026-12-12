@@ -1,0 +1,45 @@
+name: Portable Linux previews
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/linux-feature-parity]
+    paths:
+      - 'src/LuaToolsGui/**'
+      - '.github/workflows/portable-preview.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [linux-x64, linux-arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build self-contained desktop preview
+        run: |
+          dotnet publish src/LuaToolsGui/LuaToolsGui.csproj -c Release -r ${{ matrix.rid }} --self-contained true -o preview
+          cp LICENSE preview/LICENSE
+          cat > preview/PREVIEW.txt <<'EOF'
+          Experimental desktop-only preview; not a supported install or official release.
+          The optional native depot helper, systemd startup units and package-managed dependencies
+          are not bundled. Native Steam integration and ARM64 runtime behavior need live verification.
+          Use the existing Arch package for production installations.
+          EOF
+          archive="LuaToolsLinux-desktop-preview-${{ matrix.rid }}-${GITHUB_SHA:0:7}.tar.gz"
+          tar -C preview -czf "$archive" .
+          sha256sum "$archive" > "$archive.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-preview-${{ matrix.rid }}
+          path: |
+            LuaToolsLinux-desktop-preview-*.tar.gz
+            LuaToolsLinux-desktop-preview-*.tar.gz.sha256
+          if-no-files-found: error

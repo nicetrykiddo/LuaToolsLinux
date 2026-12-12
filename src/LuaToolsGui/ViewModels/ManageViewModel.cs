@@ -269,6 +269,11 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
     [RelayCommand]
     private void EditLaunchOptions(LuaTileViewModel tile) => OpenLaunchOptions?.Invoke(tile.AppId, tile.Name);
 
+    public Action<long, string>? OpenGameTools { get; set; }
+
+    [RelayCommand]
+    private void EditGameTools(LuaTileViewModel tile) => OpenGameTools?.Invoke(tile.AppId, tile.Name);
+
     [RelayCommand]
     private static void OpenStorePage(LuaTileViewModel tile) =>
         SteamService.OpenUrl($"steam://store/{tile.AppId}");
@@ -409,6 +414,8 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
             if (!long.TryParse(Path.GetFileNameWithoutExtension(path), out long appId) ||
                 appId is <= 0 or > uint.MaxValue)
                 throw new InvalidDataException("Invalid Lua App ID.");
+            using var gate = SharedDownloadLock.TryAcquireApp(appId)
+                ?? throw new IOException("LuaTools could not lock this game. Wait for the current operation and try again.");
             LuaToolsCleanup.Remove(appId, _steam, new LuaVault(_steam), new CacheService());
             return true;
         }
@@ -430,10 +437,13 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
         ApplyFilter(); // rebuild the (filtered) grid in one pass. Reliable virtualized refresh
     }
 
-    public async Task LoadAsync()
+    private bool _loadingGames;
+
+    public async Task LoadAsync(bool keepSelection = false)
     {
-        if (IsLoading) return;
-        IsLoading = true;
+        if (_loadingGames) return;
+        _loadingGames = true;
+        if (!keepSelection || !HasItems) IsLoading = true;
         try
         {
             string? steamPath = _steam.EffectivePath;
@@ -469,17 +479,37 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
                     .OrderByDescending(t => t.AddedAt)
                     .ToList());
 
+            if (keepSelection)
+            {
+                var previous = _all.ToDictionary(tile => tile.AppId);
+                for (int i = 0; i < tiles.Count; i++)
+                {
+                    var fresh = tiles[i];
+                    if (!previous.TryGetValue(fresh.AppId, out var old)) continue;
+                    if (old.FilePath == fresh.FilePath && old.AddedAt == fresh.AddedAt)
+                        tiles[i] = old;
+                    else
+                        fresh.IsSelected = old.IsSelected;
+                }
+                if (SelectedTile is { } detail)
+                {
+                    var current = tiles.FirstOrDefault(tile => tile.AppId == detail.AppId);
+                    if (current is null) CloseDetail();
+                    else SelectedTile = current;
+                }
+            }
             foreach (var t in tiles) t.SelectionChanged = RecountSelection;
             _all = tiles;
-            SelectedCount = 0; // fresh scan clears any prior selection
+            RecountSelection();
             PopulateFilterOptions();
-            ApplyFilter();
+            ApplyFilter(resetPage: !keepSelection);
             if (_all.Count == 0) SetEmpty(Resources.Strings.Manage_Empty_NoLuas);
 
             StartCoverPrefetch(_all);
         }
         finally
         {
+            _loadingGames = false;
             IsLoading = false;
         }
     }

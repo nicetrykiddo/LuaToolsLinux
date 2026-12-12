@@ -11,6 +11,7 @@ public partial class HomeView : UserControl
     {
         InitializeComponent();
         DataContext = _viewModel = viewModel;
+        SizeChanged += (_, args) => Classes.Set("wide", args.NewSize.Width >= 900);
         Loaded += async (_, _) => await _viewModel.LoadAsync();
     }
 }

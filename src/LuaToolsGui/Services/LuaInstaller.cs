@@ -24,7 +24,7 @@ public record InstallResult(bool LuaInstalled, int ManifestCount, IReadOnlyList<
 /// </summary>
 public partial class LuaInstaller(SteamService steam, SettingsService settings, CacheService cache, LuaVault vault)
 {
-    private bool AutoUpdate => settings.AutoUpdateApps;
+    internal bool AutoUpdate => settings.AutoUpdateApps;
 
     /// <summary>Raised (with the appid) whenever a lua is successfully installed, via any path (plugin,
     /// drag-drop, Add page, Fixes). The UI subscribes to refresh the library live. May fire on a
@@ -85,7 +85,7 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     /// Home/Manage library views refresh (this is the single chokepoint every lua install passes through).</summary>
     private void RecordLoaded(long appId)
     {
-        try { cache.SaveLoadedAppIds(cache.GetLoadedAppIds().Append(appId)); }
+        try { cache.RecordLoadedAppId(appId); }
         catch { /* the notification is cosmetic */ }
         try { Installed?.Invoke(appId); }
         catch { /* a subscriber blowing up must never fail an install */ }
@@ -144,7 +144,15 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     /// <summary>Copy a bare &lt;appid&gt;.lua into stplug-in (overwrites). Used for DLC unlocks.
     /// <paramref name="forceLocked"/> keeps manifest pins (for Denuvo fixes). The build id is read from
     /// <paramref name="luaPath"/>'s own name, so a &lt;appid&gt;_&lt;buildid&gt;.lua is vaulted as that build.</summary>
-    public InstallResult InstallLua(string luaPath, long appId, bool forceLocked = false, string? source = null, bool allowOverwrite = true)
+    public InstallResult InstallLua(string luaPath, long appId, bool forceLocked = false, string? source = null, bool allowOverwrite = true) =>
+        InstallLua(luaPath, Path.GetFileName(luaPath), appId, forceLocked, source, allowOverwrite);
+
+    internal InstallResult InstallDownloadedLua(DownloadedFile file, long appId, bool forceLocked = false,
+        string? source = null, bool allowOverwrite = true) =>
+        InstallLua(file.FilePath, file.FileName, appId, forceLocked, source, allowOverwrite);
+
+    private InstallResult InstallLua(string luaPath, string originalName, long appId, bool forceLocked,
+        string? source, bool allowOverwrite)
     {
         string? dir = steam.StPlugInDir;
         if (dir is null) return InstallResult.Fail(Resources.Strings.Err_SteamNotFound);
@@ -155,23 +163,16 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
                 LuaFileParser.Parse(luaPath, appId) is not { } parsed ||
                 !parsed.Entries.Any(e => e.Id == appId))
                 return InstallResult.Fail("Lua file does not declare the requested app ID, or is too large.");
-            long? namedId = AppIdFromFileName(luaPath);
+            long? namedId = AppIdFromFileName(originalName);
             if (namedId is not null && namedId != appId)
                 return InstallResult.Fail("Lua filename does not match the requested app ID.");
             Directory.CreateDirectory(dir);
             string dest = Path.Combine(dir, $"{appId}.lua");
-            string? buildId = BuildIdFromFileName(luaPath);
+            string? buildId = BuildIdFromFileName(originalName);
 
             WriteLua(luaPath, dest, KeepPinsFor(buildId, forceLocked), allowOverwrite);
             CaptureInstalled(appId, dest, buildId, source); // exactly what Steam now reads → the active build
             RecordLoaded(appId);
-            if (steam.HasSlsSteam)
-                try { SlsManifestPinSync.Sync(appId, dest); }
-                catch (Exception ex) { return new InstallResult(true, 0, [],
-                    "Lua installed, but manifest pins could not be synced: " + ex.Message); }
-            if (steam.HasSteamFlipper && !SteamService.IsSteamRunning() && !steam.PrepareDepotKeys())
-                return new InstallResult(true, 0, [],
-                    "Lua installed, but depot keys could not be synced: " + steam.LastKeySyncError);
             return new InstallResult(LuaInstalled: true, ManifestCount: 0, Failed: [], Error: null);
         }
         catch (Exception ex)
@@ -401,7 +402,6 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
                             CaptureInstalled(appId, dest, buildId, source);
                             luaInstalled = true;
                             RecordLoaded(appId);
-                            if (steam.HasSlsSteam) SlsManifestPinSync.Sync(appId, dest);
                         }
                         finally { try { File.Delete(tmp); } catch { /* best effort */ } }
                     }
@@ -429,9 +429,6 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
             }
         }
 
-        if (luaInstalled && steam.HasSteamFlipper && !SteamService.IsSteamRunning() && !steam.PrepareDepotKeys())
-            return new InstallResult(true, manifestCount, failed,
-                "Lua installed, but depot keys could not be synced: " + steam.LastKeySyncError);
         return new InstallResult(luaInstalled, manifestCount, failed, Error: null);
     }
 

@@ -8,23 +8,30 @@
     xmlns:vm="clr-namespace:LuaToolsGui.ViewModels"
     DragDrop.AllowDrop="True">
 
+    <UserControl.Styles>
+        <Style Selector="Border.dropTarget">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+        </Style>
+        <Style Selector="Border.dropTarget.dragOver">
+            <Setter Property="Background" Value="{DynamicResource AccentSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource FocusStrokeBrush}" />
+        </Style>
+    </UserControl.Styles>
+
     <Grid>
-        <!-- The drop box -->
         <Border
-            MinHeight="104"
-            Padding="16"
-            Background="#202020"
-            BorderBrush="#363636"
-            BorderThickness="1"
-            CornerRadius="12">
+            Classes="dropTarget" Classes.dragOver="{Binding IsDragOver}"
+            Padding="8,16"
+            BorderThickness="0,1">
 
             <Grid ColumnDefinitions="Auto,*,Auto">
-                <Border Width="38" Height="38" CornerRadius="9" Background="#2B2B2B" VerticalAlignment="Top" Margin="0,0,14,0">
-                    <Path Width="18" Height="18" Stretch="Uniform" Stroke="#D5D5D5" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 10,14 L 10,2 M 5,7 L 10,2 L 15,7 M 3,12 L 3,18 L 17,18 L 17,12" />
+                <Border Width="38" Height="38" CornerRadius="8" VerticalAlignment="Center" Margin="0,0,13,0">
+                    <Path Width="18" Height="18" Stretch="Uniform" Stroke="{DynamicResource AccentFillColorDefaultBrush}" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 10,14 L 10,2 M 5,7 L 10,2 L 15,7 M 3,12 L 3,18 L 17,18 L 17,12" />
                 </Border>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4" Margin="0,0,12,0">
-                    <TextBlock FontSize="14" FontWeight="SemiBold" Text="{x:Static res:Strings.Drop_Title}" TextWrapping="Wrap" />
-                    <TextBlock FontSize="12" Classes="muted" Text="{x:Static res:Strings.Drop_LinkHint}" TextWrapping="Wrap" />
+                    <TextBlock FontSize="15" FontWeight="SemiBold" Text="{x:Static res:Strings.Drop_Title}" TextWrapping="Wrap" />
+                    <TextBlock FontSize="13" Classes="muted" Text="{x:Static res:Strings.Drop_LinkHint}" TextWrapping="Wrap" />
                     <TextBlock FontSize="12" Text="{Binding ResultText}" TextWrapping="Wrap" Foreground="#34d399"
                                IsVisible="{Binding HasResult, Converter={StaticResource BoolToVis}}" />
                 </StackPanel>

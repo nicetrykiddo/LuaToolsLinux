@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LuaToolsGui.Models;
 using LuaToolsGui.Services;
@@ -47,7 +47,8 @@ public partial class OnboardingViewModel : ObservableObject
 
     [ObservableProperty] private bool _isSigningIn;
 
-    // The two yes/no choices: both default to "yes".
+    public bool ShowRecommendedOption => !OperatingSystem.IsLinux();
+
     [ObservableProperty] private bool _applyRecommended = !OperatingSystem.IsLinux();
     [ObservableProperty] private bool _installPlugin = true;
 
@@ -86,6 +87,71 @@ public partial class OnboardingViewModel : ObservableObject
         IsOpen = true;
     }
 
+    /// <summary>
+    /// Configure the packaged Store overlay during first-run setup.
+    /// </summary>
+    public async Task InitializeFirstRunAsync()
+    {
+        if (_cache.OnboardingComplete || IsBusy || IsSigningIn) return;
+        OpenSetup();
+        if (!OperatingSystem.IsLinux()) return;
+
+        InstallPlugin = OverlayAutoStart.IsEnabled();
+        IsBusy = true;
+        SetupMessage = "Detecting Steam and preparing LuaTools…";
+        FinishLabel = "Setting up…";
+        var optionalErrors = new List<string>();
+        try
+        {
+            if (!_steam.IsValid)
+                throw new InvalidOperationException("Native Steam was not found. Install Steam or select its location in Settings.");
+
+            if (InstallPlugin && !_pluginDone)
+            {
+                SetupMessage = "Configuring Steam Store integration…";
+                try
+                {
+                    _pluginDone = await Task.Run(() =>
+                    {
+                        if (!OverlayAutoStart.IsEnabled()) return false;
+                        OverlaySetup.EnsureBrowserMarker(_steam);
+                        return OverlayAutoStart.IsWatchActive() ||
+                            (OverlayAutoStart.ActivateWatch() && OverlayAutoStart.IsWatchActive());
+                    });
+                    if (!_pluginDone)
+                        throw new InvalidOperationException("Steam-session watcher is not active. Check the user systemd session or review Store integration settings.");
+                }
+                catch (Exception ex) { optionalErrors.Add("Store integration: " + ex.Message); }
+            }
+
+            if (optionalErrors.Count != 0)
+            {
+                CanContinueWithoutOptional = true;
+                throw new InvalidOperationException(string.Join(Environment.NewLine, optionalErrors));
+            }
+
+            _cache.OnboardingComplete = true;
+            SetupReady = true;
+            SetupMessage = "Ready — automatic desktop setup completed. Start Steam to verify integration.";
+            FinishLabel = "Continue";
+            IsOpen = false;
+        }
+        catch (Exception ex)
+        {
+            SetupReady = false;
+            SetupError = ex.Message;
+            SetupMessage = "Automatic setup needs attention. Review the checks and retry.";
+            FinishLabel = "Retry setup";
+        }
+        finally
+        {
+            RefreshChecks();
+            IsBusy = false;
+            if (RefreshHome is not null)
+                try { await RefreshHome(); } catch { /* status refresh is best effort */ }
+        }
+    }
+
     [RelayCommand]
     private void RefreshChecks()
     {
@@ -95,9 +161,8 @@ public partial class OnboardingViewModel : ObservableObject
             lines.Add(_steam.IsValid ? "Native Steam — detected" : "Native Steam — missing or Steam path is incorrect");
             if (OperatingSystem.IsLinux())
             {
-                var sls = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share", "SLSsteam");
-                bool slsPresent = File.Exists(Path.Combine(sls, "path", "steam")) && File.Exists(Path.Combine(sls, "SLSsteam.so"));
-                lines.Add(slsPresent ? "SLSsteam — existing files detected (user-managed; compatibility not verified)" : "SLSsteam — not detected (optional; no automatic installation)");
+                lines.Add(_steam.HasSlsSteam ? "SLSsteam — launcher detected" :
+                    "SLSsteam — optional, set up separately through the Mode page");
                 bool packaged = OverlayAutoStart.IsPackaged && File.Exists("/usr/lib/systemd/user/luatools-steam-session.path") && File.Exists("/usr/lib/systemd/user/luatools-steam-session.service");
                 lines.Add(packaged ? "Steam-session watcher — packaged" : "Steam-session watcher — missing (install the packaged build)");
                 lines.Add(File.Exists("/usr/bin/systemctl") ? "systemd — available" : "systemd — unavailable");
@@ -179,7 +244,7 @@ public partial class OnboardingViewModel : ObservableObject
             RefreshChecks();
             if (!_steam.IsValid)
                 throw new InvalidOperationException("Native Steam was not found. Install Steam through your package manager or select its location in Settings.");
-            bool applyRecommended = ApplyRecommended && !_recommendedDone;
+            bool applyRecommended = ShowRecommendedOption && ApplyRecommended && !_recommendedDone;
             bool installPlugin = InstallPlugin && !_pluginDone;
             if (installPlugin && OperatingSystem.IsLinux() &&
                 (!OverlayAutoStart.IsPackaged || !File.Exists("/usr/lib/systemd/user/luatools-steam-session.path") ||
@@ -189,7 +254,7 @@ public partial class OnboardingViewModel : ObservableObject
                 installPlugin = false;
             }
 
-            if (((applyRecommended && !OperatingSystem.IsLinux()) || installPlugin) && SteamService.IsSteamRunning())
+            if (!OperatingSystem.IsLinux() && (applyRecommended || installPlugin) && SteamService.IsSteamRunning())
             {
                 SetupMessage = "Closing Steam for setup…";
                 _restartPending = true;
@@ -206,8 +271,7 @@ public partial class OnboardingViewModel : ObservableObject
                 try
                 {
                     _settings.FastFetch = true;
-                    var result = await _unlocker.InstallAsync(OperatingSystem.IsLinux()
-                        ? UnlockerMode.SlsSteam : UnlockerMode.Bst);
+                    var result = await _unlocker.InstallAsync(UnlockerMode.Bst);
                     _recommendedDone = result.Success;
                     if (!result.Success) optionalErrors.Add("Optional Steam integration: " + (result.Error ?? "Setup failed."));
                 }

@@ -70,7 +70,6 @@ public partial class DownloadViewModel : ObservableObject
 {
     private static readonly HttpClient SearchImageHttp = AppHttp.Create(TimeSpan.FromSeconds(15));
     private readonly LuaToolsApiClient _api;
-    private readonly SteamService _steam;
     private readonly HubcapService _hubcap;
     private readonly SettingsService _settings;
     private readonly AuthService _auth;
@@ -239,19 +238,12 @@ public partial class DownloadViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(InstallBannerBorder))]
     [NotifyPropertyChangedFor(nameof(InstallBannerIcon))]
     private bool _installFailed;
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(InstallBannerBackground))]
-    [NotifyPropertyChangedFor(nameof(InstallBannerBorder))]
-    [NotifyPropertyChangedFor(nameof(InstallBannerIcon))]
-    private bool _steamIntegrationWarning;
-    [ObservableProperty] private bool _canRestartSteamForInstall;
-    private bool HasInstallWarning => InstallFailed || SteamIntegrationWarning;
     public Avalonia.Media.IBrush InstallBannerBackground => new Avalonia.Media.SolidColorBrush(
-        Avalonia.Media.Color.Parse(HasInstallWarning ? "#19f59e0b" : "#1422c55e"));
+        Avalonia.Media.Color.Parse(InstallFailed ? "#19f59e0b" : "#1422c55e"));
     public Avalonia.Media.IBrush InstallBannerBorder => new Avalonia.Media.SolidColorBrush(
-        Avalonia.Media.Color.Parse(HasInstallWarning ? "#66f59e0b" : "#4022c55e"));
+        Avalonia.Media.Color.Parse(InstallFailed ? "#66f59e0b" : "#4022c55e"));
     public Avalonia.Media.IBrush InstallBannerIcon => new Avalonia.Media.SolidColorBrush(
-        Avalonia.Media.Color.Parse(HasInstallWarning ? "#f59e0b" : "#22c55e"));
+        Avalonia.Media.Color.Parse(InstallFailed ? "#f59e0b" : "#22c55e"));
     public bool HasInstallResult => InstallStatus is not null;
 
     private long? _installedAppId;
@@ -287,14 +279,13 @@ public partial class DownloadViewModel : ObservableObject
 
     public void SyncFastFetch() => FastFetch = _settings.FastFetch;
 
-    public DownloadViewModel(LuaToolsApiClient api, SteamService steam, HubcapService hubcap, SettingsService settings,
+    public DownloadViewModel(LuaToolsApiClient api, HubcapService hubcap, SettingsService settings,
         AuthService auth, ToastService toast, LuaInstaller installer,
         SteamAppListCache appList, SteamAppInfoCache appInfo, SteamDepotInfo depotInfo,
         HardwareAppIdService hardware, DropInstallViewModel drop,
         DownloadQueue queue, ManifestJobFactory jobs)
     {
         _api = api;
-        _steam = steam;
         _hubcap = hubcap;
         _settings = settings;
         _auth = auth;
@@ -661,8 +652,6 @@ public partial class DownloadViewModel : ObservableObject
     private void OnManifestFinished(DownloadItem item, JobResult? result, bool needsKey)
     {
         _installedAppId = item.AppId; // the banner's "Reveal" target, even after the search is cleared
-        SteamIntegrationWarning = false;
-        CanRestartSteamForInstall = false;
 
         if (result is null)
         {
@@ -678,54 +667,10 @@ public partial class DownloadViewModel : ObservableObject
                 InstallStatus += " " + string.Format(Resources.Strings.Add_FastFetch_Via, _fastFetchSource);
                 _fastFetchSource = null;
             }
-            if (result.Ok && OperatingSystem.IsLinux() && _steam.HasSteamFlipper && !_steam.HasSlsSteam)
-                _ = CheckSteamIntegrationAsync(item.AppId);
         }
 
         _ = needsKey ? ApplyHubcapStateAsync() : RefreshStandardUsageAsync();
     }
-
-    private async Task CheckSteamIntegrationAsync(long appId)
-    {
-        SteamFlipperHealth state = SteamFlipperHealth.ManifestPending;
-        for (int attempt = 0; attempt < 12; attempt++)
-        {
-            state = await SteamFlipperHealthProbe.CheckAsync(appId);
-            if (state != SteamFlipperHealth.ManifestPending) break;
-            await Task.Delay(500);
-        }
-        string note = state switch
-        {
-            SteamFlipperHealth.NotRunning => Resources.Strings.Add_Steam_NotRunning,
-            SteamFlipperHealth.ManifestPending => Resources.Strings.Add_Steam_ManifestPending,
-            SteamFlipperHealth.InjectionFailed => Resources.Strings.Add_Steam_InjectionFailed,
-            SteamFlipperHealth.LibraryRefreshUnavailable => Resources.Strings.Add_Steam_RefreshUnavailable,
-            _ => Resources.Strings.Add_Steam_Ready,
-        };
-        LuaToolsGui.Platform.UiThread.Post(() => SetSteamIntegrationNote(appId, note,
-            state != SteamFlipperHealth.Ready, state == SteamFlipperHealth.ManifestPending));
-    }
-
-    private void SetSteamIntegrationNote(long appId, string note, bool warning, bool canRestart = false)
-    {
-        if (_installedAppId != appId || InstallStatus is null) return;
-        SteamIntegrationWarning = warning;
-        CanRestartSteamForInstall = canRestart;
-        InstallStatus += " " + note;
-    }
-
-    [RelayCommand]
-    private async Task RestartSteamForInstall()
-    {
-        CanRestartSteamForInstall = false;
-        try
-        {
-            bool started = await Task.Run(_steam.RestartSteam);
-            if (!started) Error = _steam.LastKeySyncError ?? "Steam could not be restarted.";
-        }
-        catch (Exception ex) { Error = ex.Message; }
-    }
-
 
     private async Task<bool> ConfirmOverwriteAsync(
         DownloadedFile file, long appId, string gameName, CancellationToken ct)

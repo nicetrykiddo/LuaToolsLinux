@@ -57,6 +57,9 @@ public class AppSettings
     // it is matched in code; the Settings page localizes the display only. Null = never set → "Auto".
     // See AppHttp for what each mode does.
     public string? DnsMode { get; set; }
+
+    // Application release channel (distinct from game's manifest auto-update policy).
+    public string? UpdateChannel { get; set; }
 }
 
 public class SettingsService
@@ -68,11 +71,11 @@ public class SettingsService
 
     public SettingsService() : this(AppPaths.ConfigRoot) { }
 
-    internal SettingsService(string configRoot)
+    internal SettingsService(string configRoot, bool preserveCorrupt = true)
     {
         _dir = Path.Combine(configRoot, "LuaToolsGui");
         _filePath = Path.Combine(_dir, "settings.json");
-        Load();
+        Load(preserveCorrupt);
     }
 
     /// <summary>User-chosen Steam folder. Null = auto-detect from registry. Persisted only when set.</summary>
@@ -179,6 +182,12 @@ public class SettingsService
         set => Update(settings => settings.DnsMode = value);
     }
 
+    public string UpdateChannel
+    {
+        get => ReadSharedPreferences().UpdateChannel == "Beta" ? "Beta" : "Stable";
+        set => Update(settings => settings.UpdateChannel = value == "Beta" ? "Beta" : "Stable");
+    }
+
     private AppSettings ReadSharedPreferences()
     {
         try
@@ -197,7 +206,7 @@ public class SettingsService
     private void Update(Action<AppSettings> change)
     {
         Directory.CreateDirectory(_dir);
-        using var gate = OpenWriteGate();
+        using var gate = JsonFileWriteGate.Open(_filePath);
         // Steam’s overlay and the desktop app write the same file. Merge the field being
         // changed into the latest settings so an older in-memory copy cannot overwrite it.
         Load();
@@ -205,25 +214,16 @@ public class SettingsService
         Save();
     }
 
-    private FileStream OpenWriteGate()
-    {
-        for (int attempt = 0; ; attempt++)
-        {
-            try { return new FileStream(_filePath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-            catch (IOException) when (attempt < 12) { Thread.Sleep(20); }
-        }
-    }
-
     private string TmpPath => _filePath + ".tmp";
     private string BakPath => _filePath + ".bak";
 
-    private void Load()
+    private void Load(bool preserveCorrupt = true)
     {
         // Prefer the primary file; fall back to the last-good .bak. Crucially, NEVER silently reset a
         // corrupt-but-present file to defaults (a later Save would then overwrite it and lose real data).
         // Move it aside to .corrupt so it's preserved and can't be clobbered.
         if (TryLoad(_filePath)) return;
-        PreserveCorrupt(_filePath);
+        if (preserveCorrupt) PreserveCorrupt(_filePath);
         if (TryLoad(BakPath)) return;
         _settings = new AppSettings();
     }
@@ -273,7 +273,8 @@ public class SettingsService
             && _settings.StartWithWindows is null
             && _settings.MinimizeToTray is null
             && _settings.FastFetch is null
-            && _settings.DnsMode is null;
+            && _settings.DnsMode is null
+            && _settings.UpdateChannel is null;
         if (empty)
         {
             foreach (var p in new[] { _filePath, BakPath, TmpPath })

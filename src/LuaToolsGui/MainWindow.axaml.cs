@@ -1,10 +1,13 @@
 using System;
+using System.IO;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using LuaToolsGui.Controls;
 using LuaToolsGui.Services;
+using LuaToolsGui.Services.AppInfo;
 using LuaToolsGui.Services.Downloads;
 using LuaToolsGui.ViewModels;
 using LuaToolsGui.Views;
@@ -20,6 +23,11 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _protocolTimer = new() { Interval = TimeSpan.FromMilliseconds(700) };
     private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private bool _handlingProtocol;
+    private bool _refreshingSharedState;
+    private DateTime? _settingsWrite;
+    private DateTime? _authWrite;
+    private (string? Directory, DateTime Modified)? _importDirectory;
+    private (long AppId, DateTime Lua, DateTime Index)? _activeBuildFiles;
     private EventHandler<RoutedEventArgs>? _toastClick;
 
     public MainWindow(MainViewModel viewModel, IServiceProvider services, SettingsService settings)
@@ -29,6 +37,9 @@ public partial class MainWindow : Window
         _services = services;
         DataContext = viewModel;
         InitializeComponent();
+        string iconPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "icon.png");
+        if (System.IO.File.Exists(iconPath))
+            SidebarIcon.Source = new Avalonia.Media.Imaging.Bitmap(iconPath);
         Classes.Set("motionOn", DesktopMotion.Enabled);
         this.FindControl<OnboardingView>("OnboardingOverlay")!.DataContext = viewModel.Onboarding;
         WireNavigation();
@@ -43,6 +54,7 @@ public partial class MainWindow : Window
             if (_handlingProtocol) return;
             string? url = ProtocolService.TryReadPending();
             if (url is not null) await HandleProtocolAsync(url);
+            else if (OperatingSystem.IsLinux()) await RefreshSharedStateAsync();
         };
 
         Loaded += async (_, _) =>
@@ -56,10 +68,10 @@ public partial class MainWindow : Window
                 return;
             }
             var cache = _services.GetRequiredService<CacheService>();
-            if (!cache.OnboardingComplete && Program.StartupUrl is null)
-                viewModel.Onboarding.OpenSetup();
             viewModel.Onboarding.RefreshHome = () =>
                 _services.GetRequiredService<HomeViewModel>().LoadAsync();
+            if (!cache.OnboardingComplete && Program.StartupUrl is null)
+                await viewModel.Onboarding.InitializeFirstRunAsync();
             _protocolTimer.Start();
             if (Program.StartupUrl is { } startup)
             {
@@ -68,6 +80,66 @@ public partial class MainWindow : Window
             }
         };
         Closed += (_, _) => { _protocolTimer.Stop(); _toastTimer.Stop(); };
+    }
+
+    private async Task RefreshSharedStateAsync()
+    {
+        if (_refreshingSharedState) return;
+        _refreshingSharedState = true;
+        try
+        {
+            var page = PageHost.Content;
+            DateTime settingsWrite = File.GetLastWriteTimeUtc(Path.Combine(AppPaths.DataDir, "settings.json"));
+            DateTime authWrite = File.GetLastWriteTimeUtc(Path.Combine(AppPaths.DataDir, "auth.dat"));
+            if (_settingsWrite is { } oldSettings && settingsWrite != oldSettings)
+            {
+                _settings.Reload();
+                if (page is SettingsView) _services.GetRequiredService<SettingsViewModel>().ReloadSharedSettings();
+            }
+            if (_authWrite is { } oldAuth && authWrite != oldAuth)
+                _services.GetRequiredService<AuthService>().ReloadSavedSession();
+            _settingsWrite = settingsWrite;
+            _authWrite = authWrite;
+
+            var vault = _services.GetRequiredService<LuaVault>();
+            var builds = page is BuildsView ? _services.GetRequiredService<BuildsViewModel>() : null;
+            var manage = page is ManageView ? _services.GetRequiredService<ManageViewModel>() : null;
+            var activeBuild = builds?.ActiveGame;
+            if (activeBuild is not null)
+            {
+                string? lua = vault.LivePath(activeBuild.AppId);
+                var files = (activeBuild.AppId, lua is null ? DateTime.MinValue : File.GetLastWriteTimeUtc(lua),
+                    File.GetLastWriteTimeUtc(vault.IndexPath(activeBuild.AppId)));
+                if (_activeBuildFiles is { } previous && previous.AppId == activeBuild.AppId && previous != files)
+                    builds!.RefreshExternalApp();
+                _activeBuildFiles = files;
+            }
+            else _activeBuildFiles = null;
+
+            string? importDirectory = _services.GetRequiredService<SteamService>().StPlugInDir;
+            var importStamp = (importDirectory, importDirectory is null ? DateTime.MinValue : Directory.GetLastWriteTimeUtc(importDirectory));
+            // A page load or an editor already in progress gets priority. Check again next tick.
+            if (manage?.IsLoading == true || builds is { IsLoading: true } ||
+                builds is { IsEditing: true } || builds is { IsRenaming: true }) return;
+            bool importsChanged = _importDirectory is { } previousImport && previousImport != importStamp;
+            _importDirectory = importStamp;
+            if (!importsChanged) return;
+            switch (page)
+            {
+                case HomeView:
+                    await _services.GetRequiredService<HomeViewModel>().RefreshLibraryAsync();
+                    break;
+                case ManageView:
+                    await manage!.LoadAsync(keepSelection: true);
+                    break;
+                case BuildsView:
+                    await builds!.LoadAsync(keepSelection: true);
+                    break;
+            }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        finally { _refreshingSharedState = false; }
     }
 
     private async Task RunSmokeAsync()
@@ -102,11 +174,56 @@ public partial class MainWindow : Window
                     throw new InvalidOperationException("Fixes scroll viewport missing");
                 if (page == typeof(ManageView) &&
                     this.FindControl<ContentControl>("PageHost")?.Content is ManageView manage &&
-                    manage.FindControl<LuaToolsGui.Controls.SmoothScrollViewer>("TileScrollerViewport") is null)
+                    manage.FindControl<LuaToolsGui.Controls.SmoothScrollViewer>("GameListViewport") is null)
                     throw new InvalidOperationException("Manage scroll viewport missing");
                 await Task.Delay(100);
             }
-            Console.WriteLine("Full GUI smoke passed: " + pages.Length + " pages");
+            var notes = new FixNotes
+            {
+                Markdown = "# Test instructions\n\n1. Check " + new string('x', 300) + "\n2. Continue."
+            };
+            var noteWindow = new Window { Width = 360, Height = 260, Content = new ScrollViewer
+            {
+                Content = notes,
+                HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled
+            } };
+            noteWindow.Show();
+            noteWindow.UpdateLayout();
+            var noteText = notes.GetVisualDescendants().OfType<SelectableTextBlock>().ToArray();
+            if (noteText.Length != 3 || !noteText.Any(block => block.TextLayout.TextLines.Count > 1) ||
+                noteText.Any(block => block.TextLayout.Width > block.Bounds.Width + 1))
+                throw new InvalidOperationException("Fix notes did not wrap inside the available width.");
+            noteWindow.Close();
+
+            // Instantiate and lay out the parity editor inside Xvfb, without editing Steam files.
+            var toolsDialog = new GameToolsDialog(
+                _services.GetRequiredService<Services.GameData.GameStatsService>(),
+                _services.GetRequiredService<Services.GameData.PlaytimeService>(),
+                480, "Smoke test game");
+            toolsDialog.Show();
+            toolsDialog.UpdateLayout();
+            if (toolsDialog.FindControl<ListBox>("AchievementList") is null ||
+                toolsDialog.FindControl<ListBox>("StatList") is null ||
+                toolsDialog.FindControl<TextBox>("PlaytimeMinutes") is null ||
+                toolsDialog.FindControl<Button>("SaveStats") is null)
+                throw new InvalidOperationException("Game tools dialog controls did not initialize.");
+            toolsDialog.Close();
+
+            var launchService = new LaunchOptionsService(() => null, () => false, () => { }, () => { },
+                _services.GetRequiredService<LaunchModStore>(), backupDir: null);
+            var launchViewModel = new LaunchOptionsViewModel(launchService, _services.GetRequiredService<ToastService>());
+            var launchDialog = new LaunchOptionsDialog(launchViewModel, 480, "Smoke test game");
+            var launchClosed = launchDialog.ShowDialog(this);
+            for (int attempt = 0; attempt < 80 && launchViewModel.IsLoading; attempt++)
+                await Task.Delay(25);
+            var loadMessage = launchDialog.FindControl<TextBlock>("LoadMessage");
+            if (launchViewModel.AppId != 480 || launchViewModel.IsLoading ||
+                loadMessage is not { IsVisible: true } || string.IsNullOrWhiteSpace(loadMessage.Text))
+                throw new InvalidOperationException("The Launch Options dialog did not show the missing cache message.");
+            launchDialog.Close();
+            await launchClosed;
+
+            Console.WriteLine("Full GUI smoke passed: " + pages.Length + " pages, wrapping fix notes, and game-data and Launch Options dialogs");
             Environment.Exit(0);
         }
         catch (Exception ex)
@@ -149,6 +266,14 @@ public partial class MainWindow : Window
         manage.OpenLaunchOptions = (id, name) =>
         {
             var dialog = new LaunchOptionsDialog(_services.GetRequiredService<LaunchOptionsViewModel>(), id, name);
+            _ = dialog.ShowDialog(this);
+        };
+
+        manage.OpenGameTools = (id, name) =>
+        {
+            var dialog = new GameToolsDialog(
+                _services.GetRequiredService<Services.GameData.GameStatsService>(),
+                _services.GetRequiredService<Services.GameData.PlaytimeService>(), id, name);
             _ = dialog.ShowDialog(this);
         };
 
@@ -212,6 +337,12 @@ public partial class MainWindow : Window
                     break;
                 case "settings":
                     NavigateToSettings();
+                    break;
+                case "saves":
+                    NavigateToSettings();
+                    string? name = _services.GetRequiredService<SteamLibraryService>()
+                        .EnumerateTracked().FirstOrDefault(item => item.AppId == appId.Value)?.Name;
+                    await new SaveBackupDialog(name, appId.Value).ShowDialog(this);
                     break;
                 case "mode":
                     NavigateToMode();

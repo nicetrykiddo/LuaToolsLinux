@@ -11,7 +11,7 @@
         <!-- Section card: one bordered container that groups a section's rows. -->
         <Style Selector="Border.settingsCard">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="#2b2b2b" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="CornerRadius" Value="8" />
         </Style>
@@ -20,12 +20,12 @@
             <Setter Property="Margin" Value="0,24,0,8" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="#a5a5a5" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
         </Style>
         <!-- Thin divider between rows inside a card. -->
         <Style Selector="Border.rowDivider">
             <Setter Property="Height" Value="1" />
-            <Setter Property="Background" Value="#303030" />
+            <Setter Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}" />
             <Setter Property="Margin" Value="16,0" />
         </Style>
     </UserControl.Styles>
@@ -37,7 +37,7 @@
                 
                 Text="{x:Static res:Strings.Settings_Title}" />
 
-            <Border Margin="0,16,0,0" Padding="12" Background="#202020" BorderBrush="#343434" BorderThickness="1" CornerRadius="8">
+            <Border Margin="0,16,0,0" Padding="0,12" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
                 <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Spacing="4" Margin="0,0,12,0">
                         <TextBlock Classes="sectionTitle" Text="Setup &amp; dependencies"/>
@@ -45,6 +45,46 @@
                     </StackPanel>
                     <Button Grid.Column="1" VerticalAlignment="Center" Content="Open setup" Command="{Binding OpenSetupCommand}"/>
                 </Grid>
+            </Border>
+
+            <Border Margin="0,12,0,0" Padding="0,12" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+                <StackPanel Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="4" Margin="0,0,12,0">
+                            <TextBlock Classes="sectionTitle" Text="Game save backups"/>
+                            <TextBlock Classes="muted" FontSize="12" Text="Optional Google Drive synchronization or local backups with Ludusavi." TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" VerticalAlignment="Center" Content="Manage saves" Click="Saves_Click"/>
+                    </Grid>
+                    <Border Height="1" Background="#343434"/>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="4" Margin="0,0,12,0">
+                            <TextBlock Classes="sectionTitle" Text="System diagnostics"/>
+                            <TextBlock Classes="muted" FontSize="12" Text="Inspect dependencies and local Steam configuration." TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" VerticalAlignment="Center" Content="Run diagnostics" Click="Health_Click"/>
+                    </Grid>
+                    <Border Height="1" Background="#343434"/>
+                    <StackPanel Spacing="6">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Spacing="4" Margin="0,0,12,0">
+                                <TextBlock Classes="sectionTitle" Text="Application updates"/>
+                                <TextBlock Classes="muted" FontSize="12" Text="Check releases of this Linux port. System packages stay managed by pacman." TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <Button x:Name="ReleaseCheckButton" Grid.Column="1" VerticalAlignment="Center" Content="Check for updates" Click="ReleaseCheck_Click"/>
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock VerticalAlignment="Center" Text="Release channel" Classes="muted"/>
+                            <ComboBox x:Name="ReleaseChannelPicker" Grid.Column="1" Width="125"
+                                      SelectionChanged="ReleaseChannel_Changed">
+                                <ComboBoxItem Content="Stable"/>
+                                <ComboBoxItem Content="Beta"/>
+                            </ComboBox>
+                        </Grid>
+                        <TextBlock x:Name="ReleaseCheckStatus" Classes="muted" TextWrapping="Wrap"/>
+                        <Button HorizontalAlignment="Left" Content="Open releases" Click="Releases_Click"/>
+                    </StackPanel>
+                </StackPanel>
             </Border>
 
             <!-- Account -->
@@ -83,7 +123,7 @@
                             Text="{Binding DisplayName}" />
                         <TextBlock
                             FontSize="12"
-                            Foreground="#999999"
+                            Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                             Text="{Binding Email}" />
                     </StackPanel>
                         <Button
@@ -114,7 +154,7 @@
                                     <TextBlock
                                         Margin="0,2,0,0"
                                         FontSize="12"
-                                        Foreground="#a5a5a5"
+                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                         Text="{x:Static res:Strings.Settings_BotLink_Body}"
                                         TextWrapping="Wrap" />
                                 </StackPanel>
@@ -141,7 +181,7 @@
                             </StackPanel>
                             <TextBlock
                                 Margin="0,8,0,0"
-                                FontSize="11.5"
+                                FontSize="12"
                                 Foreground="#f87171"
                                 Text="{Binding CodeError}"
                                 TextWrapping="Wrap"
@@ -201,7 +241,7 @@
                                     Text="{x:Static res:Strings.Settings_BrowsingAsGuest}" />
                                 <TextBlock
                                     FontSize="12"
-                                    Foreground="#999999"
+                                    Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                     Text="{x:Static res:Strings.Settings_GuestHint}" />
                             </StackPanel>
                             <Button
@@ -216,7 +256,7 @@
                         <TextBlock
                             Margin="0,12,0,0"
                             FontSize="12"
-                            Foreground="#a5a5a5"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                             Text="{x:Static res:Strings.Settings_BotCode_Hint}" />
                         <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
                             <TextBox
@@ -232,7 +272,7 @@
                         </StackPanel>
                         <TextBlock
                             Margin="0,8,0,0"
-                            FontSize="11.5"
+                            FontSize="12"
                             Foreground="#f87171"
                             Text="{Binding CodeError}"
                             TextWrapping="Wrap"
@@ -263,7 +303,7 @@
                                 Content="{x:Static res:Strings.Settings_HubcapClear}" />
                         </Grid>
                         <!-- Usage progress card -->
-                        <Border Margin="0,0,0,10" Padding="12" Background="#1d1d1d" BorderBrush="#2b2b2b" BorderThickness="1" CornerRadius="6"
+                        <Border Margin="0,0,0,10" Padding="12,10" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1"
                                 IsVisible="{Binding ShowHubcapStats, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
                                 <ProgressBar
@@ -288,7 +328,7 @@
                         <TextBlock
                             Margin="0,4,0,0"
                             FontSize="12"
-                            Foreground="#999999"
+                            Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                             Text="{x:Static res:Strings.Settings_HubcapKey_Hint}"
                             TextWrapping="Wrap" />
                         <Grid Margin="0,8,0,0">
@@ -320,7 +360,7 @@
                         <TextBlock
                             Margin="0,8,0,0"
                             FontSize="12"
-                            Foreground="#999999"
+                            Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                             Text="{x:Static res:Strings.Settings_HubcapGetKey}" />
                         <TextBlock
                             Margin="0,0,0,0"
@@ -347,12 +387,12 @@
                             <TextBlock
                                 FontSize="13"
                                 FontWeight="Medium"
-                                Text="{x:Static res:Strings.Settings_AutoUpdateApps}" />
+                                Text="{Binding AutoUpdateAppsLabel}" />
                             <TextBlock
                                 Margin="0,4,0,0"
                                 FontSize="12"
-                                Foreground="#999999"
-                                Text="{x:Static res:Strings.Settings_AutoUpdateApps_Hint}"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                Text="{Binding AutoUpdateAppsHint}"
                                 TextWrapping="Wrap" />
                         </StackPanel>
                         <ToggleSwitch
@@ -376,7 +416,7 @@
                             <TextBlock
                                 Margin="0,4,0,0"
                                 FontSize="12"
-                                Foreground="#999999"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                 Text="{x:Static res:Strings.Add_FastFetch_Hint}"
                                 TextWrapping="Wrap" />
                         </StackPanel>
@@ -412,7 +452,7 @@
                     <TextBlock
                         Margin="0,8,0,0"
                         FontSize="12"
-                        Foreground="#999999"
+                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                         Text="{x:Static res:Strings.Settings_Language_Hint}"
                         TextWrapping="Wrap" />
                     <Border Classes="rowDivider" Margin="0,12,0,0" />
@@ -436,7 +476,7 @@
                     <TextBlock
                         Margin="0,8,0,0"
                         FontSize="12"
-                        Foreground="#999999"
+                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                         Text="{x:Static res:Strings.Settings_Dns_Hint}"
                         TextWrapping="Wrap" />
                 </StackPanel>
@@ -480,7 +520,7 @@
                     <TextBlock
                         Margin="0,8,0,0"
                         FontSize="12"
-                        Foreground="#999999"
+                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                         Text="{Binding SteamSource}" />
                     <TextBlock
                         Margin="0,6,0,0"
@@ -506,7 +546,7 @@
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock FontSize="13" FontWeight="Medium"
                                            Text="{x:Static res:Strings.Settings_OverlayStartup}" />
-                                <TextBlock Margin="0,4,0,0" FontSize="12" Foreground="#999999"
+                                <TextBlock Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                            Text="{x:Static res:Strings.Settings_OverlayStartup_Hint}"
                                            TextWrapping="Wrap" />
                                 <TextBlock Margin="0,6,0,0" FontSize="12" Foreground="#f87171"
@@ -532,7 +572,7 @@
                             <TextBlock
                                 Margin="0,4,0,0"
                                 FontSize="12"
-                                Foreground="#999999"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                 Text="{x:Static res:Strings.Settings_StartWithWindows_Hint}"
                                 TextWrapping="Wrap" />
                         </StackPanel>
@@ -557,7 +597,7 @@
                             <TextBlock
                                 Margin="0,4,0,0"
                                 FontSize="12"
-                                Foreground="#999999"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                 Text="{x:Static res:Strings.Settings_MinimizeToTray_Hint}"
                                 TextWrapping="Wrap" />
                         </StackPanel>
@@ -586,7 +626,7 @@
                         <TextBlock
                             Margin="0,4,0,0"
                             FontSize="12"
-                            Foreground="#999999"
+                            Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                             Text="{x:Static res:Strings.Settings_DonateKeys_Hint}"
                             TextWrapping="Wrap" />
                     </StackPanel>

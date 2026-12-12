@@ -36,7 +36,7 @@ public static class ProtocolService
 
         string action = uri.Authority.ToLowerInvariant();
         if (action is not ("game" or "install" or "manage" or "fix" or
-            "add" or "builds" or "downloads" or "settings" or "mode" or "plugin" or
+            "add" or "builds" or "downloads" or "settings" or "saves" or "mode" or "plugin" or
             "launch-options"))
             return (null, null, false);
 

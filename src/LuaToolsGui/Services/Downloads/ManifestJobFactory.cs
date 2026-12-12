@@ -45,9 +45,8 @@ public class ManifestJobFactory(
             title,
             SourceMeta.Get(sourceName).DisplayName ?? sourceName,
             covers.GetLocalPath(appId),
-            (_, progress, ct) => needsKey
-                ? hubcap.DownloadManifestAsync(appId.ToString(), settings.HubcapApiKey ?? "", progress, ct)
-                : api.DownloadManifestAsync(appId.ToString(), sourceName, gameName, progress, ct),
+            (_, progress, ct) => ManifestImportPipeline.DownloadAsync(
+                api, hubcap, settings, appId, sourceName, gameName, needsKey, progress, ct),
             (file, _, _) => Task.FromResult(InstallManifest(file, appId, title)),
             confirm,
             onFinished,
@@ -75,6 +74,8 @@ public class ManifestJobFactory(
             OnReveal: onReveal);
     }
 
+    internal static string DenuvoJobKey(long appId, string fixId, string slot) => $"denuvo:{appId}:{fixId}:{slot}";
+
     /// <summary>
     /// A Denuvo fix slot. "manifest" installs force-locked into Steam (fixes must stay version-pinned);
     /// "fix" extracts the zip into the game's install folder. Neither restarts Steam.
@@ -87,7 +88,7 @@ public class ManifestJobFactory(
         bool isManifestSlot = slot == "manifest";
         return new DownloadJob(
             isManifestSlot ? DownloadKind.DenuvoManifest : DownloadKind.DenuvoFix,
-            $"denuvo:{fixId}:{slot}",
+            DenuvoJobKey(appId, fixId, slot),
             appId,
             gameName,
             fixTitle,
@@ -122,7 +123,8 @@ public class ManifestJobFactory(
     /// </remarks>
     public DownloadJob CreateDepotJob(
         long appId, string gameName, IReadOnlyList<DepotSelection> selections, string outDir,
-        Action<DownloadItem, JobResult?>? onFinished = null)
+        Action<DownloadItem, JobResult?>? onFinished = null,
+        IReadOnlyDictionary<long, string>? selectedKeys = null)
     {
         return new DownloadJob(
             DownloadKind.Depot,
@@ -131,7 +133,7 @@ public class ManifestJobFactory(
             gameName,
             Resources.Strings.Downloads_Kind_Depot,
             covers.GetLocalPath(appId),
-            (item, progress, ct) => RunDepotsAsync(item, appId, gameName, selections, outDir, progress, ct),
+            (item, progress, ct) => RunDepotsAsync(item, appId, gameName, selections, outDir, progress, ct, selectedKeys),
             // Nothing to install: the depots were written straight to outDir.
             (_, _, _) => Task.FromResult(new JobResult(true,
                 string.Format(Resources.Strings.Depot_Status_Done, selections.Count, outDir), outDir)),
@@ -207,9 +209,10 @@ public class ManifestJobFactory(
 
     private async Task<DownloadedFile> RunDepotsAsync(
         DownloadItem item, long appId, string gameName, IReadOnlyList<DepotSelection> selections,
-        string outDir, IProgress<DownloadProgress> progress, CancellationToken ct)
+        string outDir, IProgress<DownloadProgress> progress, CancellationToken ct,
+        IReadOnlyDictionary<long, string>? selectedKeys)
     {
-        var keys = depotTool.ResolveKeys(appId);
+        var keys = selectedKeys ?? depotTool.ResolveKeys(appId);
         if (keys.Count == 0) throw new DownloadAbortedException(Resources.Strings.Depot_Err_NoKeys);
 
         // Sampled ONCE, before anything runs. Checking it inside the loop would be self-fulfilling:
@@ -458,7 +461,7 @@ public class ManifestJobFactory(
     {
         try
         {
-            var result = ManifestImportPipeline.Import(installer, file.FilePath, appId,
+            var result = ManifestImportPipeline.Import(installer, file, appId,
                 allowOverwrite: true);
 
             if (result.Error is not null) return new JobResult(false, result.Error);
@@ -499,7 +502,7 @@ public class ManifestJobFactory(
             // The base-game path already checks the bytes; fixes need the same rule.
             var result = IsZip(file.FilePath)
                 ? installer.InstallZip(file.FilePath, appId, forceLocked: true)
-                : installer.InstallLuaFile(file.FilePath, appId, forceLocked: true);
+                : installer.InstallDownloadedLua(file, appId, forceLocked: true);
 
             if (result.AnyFailed || (!result.LuaInstalled && result.ManifestCount == 0))
             {
@@ -623,14 +626,15 @@ public class ManifestJobFactory(
 
             // ── Phase 3: apply, recording what really happened rather than what was planned. ───────
             var applied = new List<DenuvoFixRecordEntry>(plan.Count);
+            var createdBackups = new List<string>();
 
             foreach (var (relPath, dest, bakRel, entry) in plan)
             {
+                DenuvoFixRecordEntry recordEntry;
                 try
                 {
                     if (ResolvePatchFile(installDir, relPath) != dest)
                         throw new IOException("The patch destination changed.");
-                    DenuvoFixRecordEntry recordEntry;
                     if (bakRel is not null)
                     {
                         string bakAbs = ResolveInside(fixDir, bakRel)
@@ -642,6 +646,7 @@ public class ManifestJobFactory(
                             Directory.CreateDirectory(Path.GetDirectoryName(bakAbs)!);
                             ReplaceFile(bakAbs, staged => File.Copy(dest, staged, overwrite: false),
                                 overwrite: false, expectedHash: originalHash);
+                            createdBackups.Add(bakAbs);
                         }
                         if (!FileHash.Matches(bakAbs, originalHash))
                             throw new IOException("The patch backup does not match the original game file.");
@@ -662,14 +667,29 @@ public class ManifestJobFactory(
                     Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
                     ReplaceFile(dest, staged => entry.ExtractToFile(staged, overwrite: false),
                         overwrite: bakRel is not null);
-
-                    // Hash what we just wrote. This is what a later revert checks the file against to
-                    // prove nothing has replaced it since — another fix layered on top, a game update, a
-                    // hand-edit. Set after the extract so it describes the file as it really landed.
-                    recordEntry.HashAfter = FileHash.Sha256(dest);
-                    applied.Add(recordEntry);
                 }
-                catch { failed++; } // entry stays OUT of `applied`, so the settled record won't claim it
+                catch { failed++; continue; }
+
+                // A revert checks the file against this hash before replacing it.
+                recordEntry.HashAfter = FileHash.Sha256(dest);
+                applied.Add(recordEntry);
+            }
+
+            if (applied.Count == 0)
+            {
+                // Every destination write failed. Clear the journal so this fix can be retried.
+                // If removing it fails, leave its backups in place for recovery.
+                string error = string.Format(Resources.Strings.Fixes_Toast_PartiallyApplied_Body, failed);
+                try
+                {
+                    File.Delete(recordPath);
+                    foreach (var backup in createdBackups) File.Delete(backup);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    throw new IOException($"{error} {ex.Message}", ex);
+                }
+                throw new IOException(error);
             }
 
             // ── Phase 4: settle. Replace the promise with the facts. ───────────────────────────────

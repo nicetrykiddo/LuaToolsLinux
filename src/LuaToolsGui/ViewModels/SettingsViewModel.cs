@@ -69,25 +69,35 @@ public partial class SettingsViewModel : ObservableObject
     /// <summary>Auto Update Apps (Don't Lock Manifests). Persisted via SettingsService.</summary>
     [ObservableProperty] private bool _autoUpdateApps;
 
+    public string AutoUpdateAppsLabel => OperatingSystem.IsLinux()
+        ? "Leave new Lua imports unpinned" : Resources.Strings.Settings_AutoUpdateApps;
+
+    public string AutoUpdateAppsHint => OperatingSystem.IsLinux()
+        ? "Keep manifest pins only for explicitly selected builds. Steam update settings are managed separately."
+        : Resources.Strings.Settings_AutoUpdateApps_Hint;
+
     partial void OnAutoUpdateAppsChanged(bool value)
     {
         if (_loadingSharedSettings) return;
         _settings.AutoUpdateApps = value;
-        if (_steam.HasSlsSteam)
-            try { SlsManifestPinSync.SetAutoUpdate(value); }
-            catch (Exception ex) { SteamWarning = ex.Message; }
     }
 
     /// <summary>FastFetch: auto-download from the first available source. Same persisted setting the Add
     /// screen's toggle drives (both read/write SettingsService.FastFetch).</summary>
     [ObservableProperty] private bool _fastFetch;
 
-    partial void OnFastFetchChanged(bool value) => _settings.FastFetch = value;
+    partial void OnFastFetchChanged(bool value)
+    {
+        if (!_loadingSharedSettings) _settings.FastFetch = value;
+    }
 
     /// <summary>Donate spare Steam decryption keys to the community pool. Persisted via SettingsService.</summary>
     [ObservableProperty] private bool _donateKeys;
 
-    partial void OnDonateKeysChanged(bool value) => _settings.DonateKeys = value;
+    partial void OnDonateKeysChanged(bool value)
+    {
+        if (!_loadingSharedSettings) _settings.DonateKeys = value;
+    }
 
     // ── Startup behavior ────────────────────────────────────────────
     public bool ShowOverlayStartup => OperatingSystem.IsLinux();
@@ -455,19 +465,22 @@ public partial class SettingsViewModel : ObservableObject
     /// <summary>Called by the View when loaded. Auto-refreshes stats if a key is saved.</summary>
     public void OnViewLoaded()
     {
+        ReloadSharedSettings();
+        if (HubcapIsKeyConfigured)
+            RefreshHubcapStatsCommand.Execute(null);
+    }
+
+    internal void ReloadSharedSettings()
+    {
         _loadingSharedSettings = true;
         try
         {
             AutoUpdateApps = _settings.AutoUpdateApps;
+            FastFetch = _settings.FastFetch;
+            DonateKeys = _settings.DonateKeys;
             SelectedDnsMode = DnsModeOptions.FirstOrDefault(option => option.Tag == _settings.DnsMode) ?? DnsModeOptions[0];
         }
         finally { _loadingSharedSettings = false; }
-        if (HubcapIsKeyConfigured)
-            RefreshHubcapStatsCommand.Execute(null);
-        // Re-sync FastFetch in case the Add screen's toggle changed it this session (both are singletons
-        // that only read the setting at construction). No-op if unchanged; a real change writes back the
-        // same value, so no feedback loop.
-        FastFetch = _settings.FastFetch;
     }
 
     /// <summary>Re-fetch usage stats for the saved key. Silent no-op if no key is saved.</summary>

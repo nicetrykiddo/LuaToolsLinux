@@ -31,6 +31,20 @@ public static class Program
             Environment.ExitCode = Services.OverlaySetup.Run(Console.Out);
             return;
         }
+        int doctorIndex = Array.IndexOf(args, "--doctor-app");
+        if (doctorIndex >= 0)
+        {
+            if (doctorIndex + 1 >= args.Length ||
+                !uint.TryParse(args[doctorIndex + 1], NumberStyles.None, CultureInfo.InvariantCulture, out uint appId) ||
+                appId == 0)
+            {
+                Console.Error.WriteLine("Usage: luatools-linux --doctor-app <Steam App ID>");
+                Environment.ExitCode = 2;
+                return;
+            }
+            Services.LinuxDoctor.PrintApp(Console.Out, appId);
+            return;
+        }
         if (args.Contains("--doctor", StringComparer.Ordinal))
         {
             Services.LinuxDoctor.Print(Console.Out);
@@ -40,7 +54,7 @@ public static class Program
         {
             try
             {
-                string path = Services.SlsManifestPinSync.ConfigPath;
+                string path = Services.SlsConfig.ConfigPath;
                 bool changed = Services.SlsYamlValidation.RepairFile(path);
                 Console.WriteLine(changed
                     ? "SLSsteam config repaired and backed up. Restart Steam with SLSsteam."

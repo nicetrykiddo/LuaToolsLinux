@@ -28,6 +28,22 @@ public sealed class SettingsServiceTests
     }
 
     [Fact]
+    public void ReleaseChannelIsPersistentAndValidatesValues()
+    {
+        string root = Directory.CreateTempSubdirectory("luatools-release-").FullName;
+        try
+        {
+            var prefs = new SettingsService(root);
+            Assert.Equal("Stable", prefs.UpdateChannel);
+            prefs.UpdateChannel = "Beta";
+            Assert.Equal("Beta", new SettingsService(root).UpdateChannel);
+            prefs.UpdateChannel = "whatever";
+            Assert.Equal("Stable", new SettingsService(root).UpdateChannel);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void DnsModeSurvivesAsOnlySavedPreference()
     {
         string root = Path.Combine(Path.GetTempPath(), "luatools-settings-" + Guid.NewGuid().ToString("N"));

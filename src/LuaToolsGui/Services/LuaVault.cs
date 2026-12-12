@@ -88,26 +88,17 @@ public class LuaVault
 
     private readonly string _root;
     private readonly Func<string?> _stPlugInDir;
-    private Action<long, string>? _onLiveWritten;
-
-    public LuaVault(SteamService steam) : this(() => steam.StPlugInDir, DefaultRoot)
-    {
-        _onLiveWritten = (appId, path) =>
-        {
-            if (steam.HasSlsSteam) SlsManifestPinSync.Sync(appId, path);
-        };
-    }
+    public LuaVault(SteamService steam) : this(() => steam.StPlugInDir, DefaultRoot) { }
 
     /// <summary>
     /// Test seam: point the vault at throwaway directories instead of %AppData% and the real Steam
     /// install. Worth having. This class rewrites the files Steam loads, so "it destroys your luas" is
     /// the failure mode, and that's not something to only find out by hand.
     /// </summary>
-    internal LuaVault(Func<string?> stPlugInDir, string root, Action<long, string>? onLiveWritten = null)
+    internal LuaVault(Func<string?> stPlugInDir, string root)
     {
         _stPlugInDir = stPlugInDir;
         _root = root;
-        _onLiveWritten = onLiveWritten;
     }
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -125,7 +116,7 @@ public class LuaVault
     public event Action<long>? VaultChanged;
 
     private string AppDir(long appId) => Path.Combine(_root, appId.ToString());
-    private string IndexPath(long appId) => Path.Combine(AppDir(appId), "index.json");
+    internal string IndexPath(long appId) => Path.Combine(AppDir(appId), "index.json");
     private string VariantPath(long appId, string hash) => Path.Combine(AppDir(appId), hash + ".lua");
 
     /// <summary>Steam's live copy for this game (config\stplug-in\&lt;appid&gt;.lua), or null if Steam
@@ -465,7 +456,6 @@ public class LuaVault
             if (!FileHash.Matches(staged, variant.Hash) || GetActiveHash(appId) != outgoing) return false;
             StampNow(staged);
             File.Move(staged, live, overwrite: outgoing is not null);
-            _onLiveWritten?.Invoke(appId, live);
             SetEditBase(appId, null); // live matches a stored variant again, no pending edit
             VaultChanged?.Invoke(appId);
             return true;
@@ -485,10 +475,10 @@ public class LuaVault
         if (live is null) return false;
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(live)!);
-            File.WriteAllText(live, text);
+            byte[] bytes = Encoding.UTF8.GetBytes(text);
+            using var data = new MemoryStream(bytes, writable: false);
+            SafeFiles.WriteReplace(data, live, maxBytes: 16 * 1024 * 1024);
             StampNow(live);
-            _onLiveWritten?.Invoke(appId, live);
             VaultChanged?.Invoke(appId);
             return true;
         }

@@ -27,6 +27,8 @@ public sealed partial class SteamBuildHistory
         public bool Available => Error is null;
     }
 
+    internal const string RecentRecordsMessage = "SteamDB's recent patch feed may omit older records.";
+
     private readonly HttpClient _http;
     private readonly ConcurrentDictionary<long, (DateTimeOffset At, Result Data)> _cache = new();
     private static readonly TimeSpan SuccessTtl = TimeSpan.FromHours(12);
@@ -51,7 +53,8 @@ public sealed partial class SteamBuildHistory
             using var res = await _http.GetAsync(
                 $"https://steamdb.info/api/PatchnotesRSS/?appid={appId}", ct);
             if (!res.IsSuccessStatusCode)
-                return Cache(appId, new([], $"Build history unavailable (HTTP {(int)res.StatusCode})."));
+                return Cache(appId, new([],
+                    $"SteamDB's feed is unavailable (HTTP {(int)res.StatusCode}). Open full history in your browser."));
 
             await using var stream = await res.Content.ReadAsStreamAsync(ct);
             var settings = new XmlReaderSettings
@@ -65,14 +68,14 @@ public sealed partial class SteamBuildHistory
             XDocument doc = await XDocument.LoadAsync(reader, LoadOptions.None, ct);
             var builds = Parse(doc);
             return Cache(appId, builds.Length == 0
-                ? new([], "The build feed contains no usable build IDs.")
+                ? new([], "No build records in the recent SteamDB feed. Open full history in your browser.")
                 : new(builds, null));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or XmlException
                                    or IOException or InvalidOperationException)
         {
-            return Cache(appId, new([], "Could not read SteamDB's build feed. Open full history instead."));
+            return Cache(appId, new([], "Could not read SteamDB's build feed. Open full history in your browser."));
         }
     }
 
