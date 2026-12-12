@@ -365,7 +365,7 @@ public class DownloadQueue : IHostedService
 
         try
         {
-            await using var appLock = await SharedDownloadLock.AcquireAppAsync(item.Job.AppId, ct);
+            await using var appLock = await SharedDownloadLock.AcquireDownloadAsync(item.Job.AppId, ct);
 
             // ── 1. Download ──────────────────────────────────────────
             // Progress is time-throttled here rather than in the services: a report arrives per 80 KB
