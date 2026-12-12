@@ -62,6 +62,24 @@ public sealed class SettingsServiceTests
     }
 
     [Fact]
+    public void AutomaticApplicationUpdateOptOutPersistsIndependentlyOfGameUpdates()
+    {
+        string root = Directory.CreateTempSubdirectory("luatools-updates-").FullName;
+        try
+        {
+            var settings = new SettingsService(root);
+            Assert.True(settings.AutomaticApplicationUpdates);
+            settings.AutomaticApplicationUpdates = false;
+            var reloaded = new SettingsService(root);
+            Assert.False(reloaded.AutomaticApplicationUpdates);
+            Assert.True(reloaded.AutoUpdateApps);
+            reloaded.AutomaticApplicationUpdates = true;
+            Assert.True(new SettingsService(root).AutomaticApplicationUpdates);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void DnsModeSurvivesAsOnlySavedPreference()
     {
         string root = Path.Combine(Path.GetTempPath(), "luatools-settings-" + Guid.NewGuid().ToString("N"));
