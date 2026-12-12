@@ -1,7 +1,7 @@
 name: Linux distro smoke
 on:
   push:
-    branches: [feat/linux-feature-parity]
+    branches: [main]
     paths:
       - 'src/**'
       - 'tests/**'
@@ -31,11 +31,11 @@ jobs:
           set -e
           if command -v apt-get >/dev/null; then
             apt-get update
-            DEBIAN_FRONTEND=noninteractive apt-get install -y nodejs bash
+            DEBIAN_FRONTEND=noninteractive apt-get install -y nodejs bash tar gzip
           elif command -v dnf >/dev/null; then
-            dnf install -y nodejs bash
+            dnf install -y nodejs bash tar gzip
           elif command -v pacman >/dev/null; then
-            pacman -Sy --noconfirm nodejs bash
+            pacman -Sy --noconfirm nodejs bash tar gzip
           fi
       - name: Test Steam Store controls
         run: node --test tests/steam-store-native.test.cjs tests/steam-library-native.test.cjs

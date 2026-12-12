@@ -3,7 +3,6 @@ on:
   workflow_dispatch:
   push:
     tags: ['v[0-9]*']
-    branches: [feat/linux-feature-parity]
 permissions:
   contents: write
 jobs:
@@ -45,7 +44,8 @@ jobs:
           cp "${name}.tar.gz" LuaToolsLinux-linux-x64.tar.gz
           sha256sum LuaToolsLinux-linux-x64.tar.gz > LuaToolsLinux-linux-x64.tar.gz.sha256
           cp scripts/install-portable.sh install-portable.sh
-          echo "RELEASE_ARCHIVE=${name}" >> "$GITHUB_ENV"
+      - name: Verify portable install and upgrade with the release archive
+        run: bash scripts/test-portable-installer.sh LuaToolsLinux-linux-x64.tar.gz
       - uses: actions/upload-artifact@v4
         with:
           name: LuaToolsLinux-linux-x64

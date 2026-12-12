@@ -2,11 +2,6 @@ name: Portable Linux previews
 
 on:
   workflow_dispatch:
-  push:
-    branches: [feat/linux-feature-parity]
-    paths:
-      - 'src/LuaToolsGui/**'
-      - '.github/workflows/portable-preview.yml'
 
 permissions:
   contents: read

@@ -163,8 +163,8 @@ public partial class OnboardingViewModel : ObservableObject
             {
                 lines.Add(_steam.HasSlsSteam ? "SLSsteam — launcher detected" :
                     "SLSsteam — optional, set up separately through the Mode page");
-                bool packaged = OverlayAutoStart.IsPackaged && File.Exists("/usr/lib/systemd/user/luatools-steam-session.path") && File.Exists("/usr/lib/systemd/user/luatools-steam-session.service");
-                lines.Add(packaged ? "Steam-session watcher — packaged" : "Steam-session watcher — missing (install the packaged build)");
+                lines.Add(OverlayAutoStart.HasWatcher ? "Steam-session watcher — installed" :
+                    "Steam-session watcher — missing (run the portable installer or install the Arch package)");
                 lines.Add(File.Exists("/usr/bin/systemctl") ? "systemd — available" : "systemd — unavailable");
                 string helpers = Path.Combine(AppContext.BaseDirectory, "tools", "depotdownloader");
                 lines.Add(Directory.Exists(helpers) && Directory.EnumerateFiles(helpers).Any() ? "Depot helper — files detected" : "Depot helper — missing (optional for basic setup)");
@@ -246,11 +246,9 @@ public partial class OnboardingViewModel : ObservableObject
                 throw new InvalidOperationException("Native Steam was not found. Install Steam through your package manager or select its location in Settings.");
             bool applyRecommended = ShowRecommendedOption && ApplyRecommended && !_recommendedDone;
             bool installPlugin = InstallPlugin && !_pluginDone;
-            if (installPlugin && OperatingSystem.IsLinux() &&
-                (!OverlayAutoStart.IsPackaged || !File.Exists("/usr/lib/systemd/user/luatools-steam-session.path") ||
-                 !File.Exists("/usr/lib/systemd/user/luatools-steam-session.service")))
+            if (installPlugin && OperatingSystem.IsLinux() && !OverlayAutoStart.HasWatcher)
             {
-                optionalErrors.Add("Store integration: Steam-session startup files are missing. Install the current LuaTools package.");
+                optionalErrors.Add("Store integration: Steam-session startup files are missing. Run the portable installer or install the Arch package.");
                 installPlugin = false;
             }
 

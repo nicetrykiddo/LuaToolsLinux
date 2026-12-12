@@ -84,7 +84,7 @@ The Plugin page installs the store overlay into the user's Linux config director
 
 ## Standalone Steam overlay setup
 
-The packaged overlay starts when native Steam starts, after the session watcher has been activated. Initial browser setup is still required. Restart Steam after the first install, then open a **game Store page** and find the inline LuaTools section above the purchase area. There is no bottom-right popup. For manual troubleshooting, `luatools-linux --setup-overlay` and `luatools-linux --doctor` are available. The feature branch also offers a minimal Library selected-game panel in recognized
+The packaged overlay starts when native Steam starts, after the session watcher has been activated. Initial browser setup is still required. Restart Steam after the first install, then open a **game Store page** and find the inline LuaTools section above the purchase area. There is no bottom-right popup. For manual troubleshooting, `luatools-linux --setup-overlay` and `luatools-linux --doctor` are available. The Library also shows a selected-game panel in recognized
 Steam loopback Library detail views, with Install, Manage, Fixes, Downloads and
 Workshop actions. It does not replace Steam's native Library controls or touch the
 Shift+Tab in-game overlay. On the current Steam client the Library details DOM
@@ -117,7 +117,7 @@ Steam files, and saved Lua builds. They still have separate in-flight download q
 
 The full GUI navigation smoke test opens every main page. The test suite covers the full client's model and service logic, including key sync. On this machine, a saved session authenticated against `lua.tools`, the Luie source downloaded `2406770.lua`, and the Lua imported successfully into an isolated Steam fixture. The GUI opened the Bodycam detail view through `luatools://game/2406770`. Plugin installation was also tested in isolated config. These probes did not alter the user's Steam files.
 
-In one earlier local session, Steam displayed Bodycam (2406770) and started a native download. That observation did not establish a completed download or successful launch. The old duplicate depot folder in Downloads was later moved to Trash at the user's request; it should not be treated as a current install test. The public Fixes API returned Bodycam's manifest and fix slots, but authenticated fix application remains untested. Other source providers and interactive Discord OAuth also need live validation. CloudRedirect is currently hidden on Linux. The auto-updater only applies AppImage assets when running from an installed AppImage; this fork has no AppImage release yet, and the published folder has no in-place update path.
+In one earlier local session, Steam displayed Bodycam (2406770) and started a native download. That observation did not establish a completed download or successful launch. The old duplicate depot folder in Downloads was later moved to Trash at the user's request; it should not be treated as a current install test. The public Fixes API returned Bodycam's manifest and fix slots, but authenticated fix application remains untested. Other source providers and interactive Discord OAuth also need live validation. CloudRedirect is currently hidden on Linux. Portable installs use the release updater. An unpacked development folder has no in-place update path.
 
 ## Rootless install (Steam Deck and immutable Linux)
 
@@ -131,9 +131,13 @@ the stable archive and checksum without a checkout. A checksum is required
 for both paths. The self-contained app still needs system ICU and desktop
 libraries such as fontconfig and X11. The installer creates a
 desktop launcher and a user-level systemd Steam session watcher without root.
+The watcher uses the two `luatools-steam-session` units under
+`$XDG_CONFIG_HOME/systemd/user` (normally `~/.config/systemd/user`).
+**Settings → Startup** controls the overlay on both portable and Arch installs.
+Upgrading keeps a disabled overlay off. If you customized the launcher,
+desktop entry or units, the installer stops before replacing them.
 Run `~/.local/bin/luatools-linux --doctor`, then
-`~/.local/bin/luatools-linux --setup-overlay`. Use `luatools-linux --doctor-app <appid>` to see one app’s import, Steam install, and depot cache status. Steam and
-SLSsteam must be configured separately. SteamOS runtime compatibility is pending
+`~/.local/bin/luatools-linux --setup-overlay`. Use `luatools-linux --doctor-app <appid>` to see one app’s import, Steam install, and depot cache status. Set up native Steam separately. SLSsteam is optional. SteamOS runtime compatibility is pending
 verification. To remove the portable client and startup units, run
 `bash scripts/install-portable.sh --uninstall`. This deliberately preserves
 your game files, Lua imports and application settings. AUR-managed installs
@@ -149,14 +153,14 @@ builds are never overwritten. Beta builds are opt-in and can be less stable.
 
 ## Distribution, CI and releases
 
-On pushes to the feature branch, `linux-distro-smoke.yml` runs the browser-overlay Node
+On relevant pushes to `main`, `linux-distro-smoke.yml` runs the browser-overlay Node
 tests and shell syntax checks in Ubuntu, Fedora and Arch containers. These are
 **distribution compatibility smoke checks**, not Steam Deck validation or an
 end-to-end Steam download test. A physical Steam session is still required to
 validate SLSsteam, store embedding, downloads, game launch and uninstallation.
 
 The `linux-release.yml` workflow packages a full, self-contained **linux-x64**
-tarball including the pinned native depot helper. Manual dispatch publishes CI
+tarball including the pinned native depot helper. The installer tests run against that archive before publication. Manual dispatch publishes CI
 artifacts only. A version tag such as `v1.1.4` publishes to GitHub
 Releases with versioned and stable-download archive names, SHA-256 files and
 the standalone installer. Prerelease tags use a GitHub prerelease. The workflow
@@ -164,7 +168,7 @@ does not verify a tag signature, and no public release has been published yet.
 The tarball alone does not install systemd units or desktop launchers. Use
 the rootless install script above to configure those per-user integrations,
 or install the Arch package for system integration. The GitHub release workflow does not publish the AUR. Portable installs made through
-`install-portable.sh` automatically check signed-in-user release metadata, stage
+`install-portable.sh` automatically check GitHub release metadata, stage
 new archives after SHA-256 verification, and hand them to the rootless installer on
 exit. AUR builds remain owned by pacman. No in-place updates are made to Steam files.
 ARM64 remains a desktop-only experimental preview until the native helper

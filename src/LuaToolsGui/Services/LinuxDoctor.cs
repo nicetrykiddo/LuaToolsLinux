@@ -1,6 +1,7 @@
 using System.IO;
 using System.Diagnostics;
 using System.Linq;
+using System.Reflection;
 using LuaToolsGui.Platform;
 
 namespace LuaToolsGui.Services;
@@ -9,7 +10,9 @@ internal static class LinuxDoctor
 {
     internal static void Print(TextWriter output)
     {
-        output.WriteLine($"LuaTools {typeof(Program).Assembly.GetName().Version}");
+        var assembly = typeof(Program).Assembly;
+        output.WriteLine($"LuaTools {assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? assembly.GetName().Version?.ToString()}");
+        output.WriteLine($"Application directory: {AppContext.BaseDirectory}");
         if (!OperatingSystem.IsLinux())
         {
             output.WriteLine("Platform: this diagnostic is for Linux.");
@@ -17,9 +20,10 @@ internal static class LinuxDoctor
         }
 
         var platform = new LinuxPlatformService();
-        string? steam = new SteamService(new SettingsService(), platform).EffectivePath;
+        string? steam = new SteamService(ReadSettings(AppPaths.ConfigRoot), platform).EffectivePath;
         output.WriteLine($"Steam root: {steam ?? "not found"}");
-        output.WriteLine($"Steam running: {(platform.IsSteamRunning() ? "yes" : "no")}");
+        bool steamRunning = OverlayAutoStart.IsSteamRunningForCurrentUser();
+        output.WriteLine($"Steam running: {(steamRunning ? "yes" : "no")}");
 
         var sls = NativeSlsInstallation.Find();
         output.WriteLine($"SLSsteam launcher: {sls?.LauncherPath ?? "not detected"}");
@@ -30,19 +34,23 @@ internal static class LinuxDoctor
         catch { browserPort = null; }
         output.WriteLine($"Steam browser debugging: {(browserPort is { } port ? $"reachable on port {port}" : "unavailable")}");
         output.WriteLine($"Steam browser marker: {(steam is not null && File.Exists(Path.Combine(steam, OverlaySetup.BrowserMarker)) ? "present" : "missing")}");
-        output.WriteLine($"Overlay autostart: {(OverlayAutoStart.IsEnabled() ? "enabled" : "disabled or not installed")}");
+        bool hasWatcher = OverlayAutoStart.HasWatcher;
+        bool enabled = OverlayAutoStart.IsEnabled(hasWatcher: hasWatcher);
+        output.WriteLine($"Overlay autostart: {(!hasWatcher ? "not installed" : enabled ? "enabled" : "disabled")}");
         output.WriteLine($"Steam session watcher: {(OverlayAutoStart.IsWatchActive() ? "active" : "inactive")}");
         bool overlayRunning = OverlayAutoStart.IsRunning();
         output.WriteLine($"Overlay service: {(overlayRunning ? "running" : "not running")}");
-        if (!overlayRunning && OverlayAutoStart.IsEnabled() && platform.IsSteamRunning())
+        if (!overlayRunning && enabled && steamRunning)
             output.WriteLine("Overlay repair: luatools-linux --setup-overlay");
-        if (!overlayRunning && !platform.IsSteamRunning())
+        if (!overlayRunning && !steamRunning)
             output.WriteLine("Overlay is idle while Steam is closed.");
         output.WriteLine($"Steam Lua directory: {(steam is not null && Directory.Exists(Path.Combine(steam, "config", "stplug-in")) ? "present" : "missing")}");
         output.WriteLine($"LuaTools config: {AppPaths.DataDir}");
         output.WriteLine($"SLSsteam config: {SlsConfigStatus()}");
         output.WriteLine("These checks do not verify download completion or game launch.");
     }
+
+    internal static SettingsService ReadSettings(string root) => new(root, preserveCorrupt: false);
 
     internal static void PrintApp(TextWriter output, long appId)
     {
@@ -54,7 +62,7 @@ internal static class LinuxDoctor
 
         output.WriteLine($"Steam App ID: {appId}");
         var steam = new SteamService(
-            new SettingsService(AppPaths.ConfigRoot, preserveCorrupt: false), new LinuxPlatformService());
+            ReadSettings(AppPaths.ConfigRoot), new LinuxPlatformService());
         if (steam.EffectivePath is null)
         {
             output.WriteLine("Steam location: not found. Check the Steam path in Settings.");

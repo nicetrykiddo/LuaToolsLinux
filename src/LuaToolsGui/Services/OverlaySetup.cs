@@ -24,20 +24,20 @@ internal static class OverlaySetup
         try
         {
             bool created = EnsureBrowserMarker(steam);
-            if (OverlayAutoStart.IsPackaged)
+            bool hasWatcher = OverlayAutoStart.HasWatcher;
+            if (hasWatcher)
                 OverlayAutoStart.SetEnabled(true);
 
             if (OverlayAutoStart.IsDisabled())
             {
-                output.WriteLine("Overlay is disabled. Install the Arch package and enable overlay startup.");
+                output.WriteLine("Overlay is disabled. Run the portable installer or install the Arch package, then enable overlay startup.");
                 return 1;
             }
 
-            string? executable = File.Exists("/usr/bin/luatools-linux")
-                ? "/usr/bin/luatools-linux" : Environment.ProcessPath;
-            bool ready = OverlayAutoStart.IsPackaged
-                ? OverlayAutoStart.ActivateWatch(restart: true)
-                : !OverlayAutoStart.IsSteamRunningForCurrentUser() || OverlayAutoStart.Restart(executable);
+            bool watching = hasWatcher && OverlayAutoStart.ActivateWatch(restart: true);
+            bool manual = !hasWatcher || (!watching && PortableReleaseUpdate.IsPortableInstall(Environment.ProcessPath));
+            bool ready = watching || (manual && (!OverlayAutoStart.IsSteamRunningForCurrentUser() ||
+                OverlayAutoStart.Restart(Environment.ProcessPath)));
             if (!ready)
             {
                 output.WriteLine("Steam is configured, but overlay startup could not be activated.");
@@ -58,8 +58,8 @@ internal static class OverlaySetup
             else
                 output.WriteLine("Start Steam, then open a game Store page for the inline LuaTools controls.");
 
-            if (!OverlayAutoStart.IsPackaged)
-                output.WriteLine("This session is configured. Install the Arch package for Steam-session activation.");
+            if (!watching)
+                output.WriteLine("Automatic startup is unavailable. Run luatools-linux --setup-overlay while Steam is open for a manual session.");
             return 0;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)

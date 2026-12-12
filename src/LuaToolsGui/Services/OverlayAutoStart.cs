@@ -9,40 +9,86 @@ internal static class OverlayAutoStart
     private const string PackageEntry = "/etc/xdg/autostart/luatools-overlay.desktop";
     private const string WatchUnit = "luatools-steam-session.path";
     private const string SessionUnit = "luatools-steam-session.service";
+    private const string DisabledEntry = "[Desktop Entry]\nType=Application\nName=LuaTools overlay\nHidden=true\n";
 
     private static string UserEntry(string configRoot) => Path.Combine(configRoot, "autostart", EntryName);
 
     internal static bool IsDisabled(string? configRoot = null)
     {
         string path = UserEntry(configRoot ?? AppPaths.ConfigRoot);
-        try { return File.Exists(path) && File.ReadLines(path).Any(line =>
-            line.Trim().Equals("Hidden=true", StringComparison.OrdinalIgnoreCase)); }
-        catch { return false; }
+        try
+        {
+            if (!File.Exists(path)) return false;
+            bool desktop = false;
+            foreach (string row in File.ReadLines(path))
+            {
+                string line = row.Trim();
+                if (line.StartsWith('[')) desktop = line == "[Desktop Entry]";
+                else if (desktop && line.Equals("Hidden=true", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return false;
     }
 
-    internal static bool IsEnabled(string? configRoot = null, string? packageEntry = null) =>
-        File.Exists(packageEntry ?? PackageEntry) && !IsDisabled(configRoot);
+    internal static bool HasWatcher => WatcherInstalled(AppPaths.ConfigRoot,
+        Environment.ProcessPath, PortableReleaseUpdate.RootPath,
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), PackageEntry, "/usr/lib/systemd/user");
 
-    internal static bool IsPackaged => File.Exists(PackageEntry);
+    internal static bool WatcherInstalled(string configRoot, string? executable, string portableRoot,
+        string home, string packageEntry, string systemUnits)
+    {
+        static bool HasUnits(string dir) =>
+            File.Exists(Path.Combine(dir, WatchUnit)) && File.Exists(Path.Combine(dir, SessionUnit));
 
-    internal static void SetEnabled(bool enabled, string? configRoot = null, string? packageEntry = null)
+        if (PortableReleaseUpdate.IsPortableInstall(executable, portableRoot))
+            return File.Exists(Path.Combine(portableRoot, "install-portable.sh")) &&
+                File.Exists(Path.Combine(home, ".local", "bin", "luatools-linux")) &&
+                HasUnits(Path.Combine(configRoot, "systemd", "user"));
+        return File.Exists(packageEntry) && HasUnits(systemUnits);
+    }
+
+    internal static bool IsEnabled(string? configRoot = null, bool? hasWatcher = null) =>
+        (hasWatcher ?? HasWatcher) && !IsDisabled(configRoot);
+
+    internal static void SetEnabled(bool enabled, string? configRoot = null, bool? hasWatcher = null)
     {
         string path = UserEntry(configRoot ?? AppPaths.ConfigRoot);
-        if (enabled)
+        if (enabled && !(hasWatcher ?? HasWatcher))
+            throw new FileNotFoundException("Install the Arch package or run the portable installer to enable automatic overlay startup.");
+
+        // Never delete a user's launcher or unrelated desktop settings during setup.
+        bool currentlyEnabled = !IsDisabled(configRoot);
+        if (currentlyEnabled != enabled)
         {
-            if (!File.Exists(packageEntry ?? PackageEntry))
-                throw new FileNotFoundException("Install the Arch package to enable automatic overlay startup.");
-            if (File.Exists(path)) File.Delete(path);
-        }
-        else
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, "[Desktop Entry]\nType=Application\nName=LuaTools overlay\nHidden=true\n");
-            if (configRoot is null && packageEntry is null && OperatingSystem.IsLinux())
+            if (new FileInfo(path).LinkTarget is not null)
+                throw new IOException($"Startup is controlled by a symbolic link. Check {path}.");
+            if (!File.Exists(path))
             {
-                Systemctl("stop", WatchUnit, SessionUnit);
-                StopRunning();
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, DisabledEntry);
             }
+            else if (enabled && File.ReadAllText(path) == DisabledEntry)
+                File.Delete(path);
+            else
+            {
+                var lines = File.ReadAllLines(path).ToList();
+                int header = lines.FindIndex(line => line.Trim() == "[Desktop Entry]");
+                if (header < 0) throw new IOException($"Check the desktop entry in {path}.");
+                int index = lines.FindIndex(header + 1, line => line.TrimStart().StartsWith('['));
+                if (index < 0) index = lines.Count;
+                for (int i = index - 1; i > header; i--)
+                    if (lines[i].TrimStart().StartsWith("Hidden=", StringComparison.OrdinalIgnoreCase))
+                        lines.RemoveAt(i);
+                lines.Insert(header + 1, enabled ? "Hidden=false" : "Hidden=true");
+                File.WriteAllLines(path, lines);
+            }
+        }
+        if (!enabled && configRoot is null && hasWatcher is null && OperatingSystem.IsLinux())
+        {
+            Systemctl("stop", WatchUnit, SessionUnit);
+            StopRunning();
         }
     }
 
@@ -55,7 +101,12 @@ internal static class OverlayAutoStart
     internal static bool ActivateWatch(bool restart = false)
     {
         if (!OperatingSystem.IsLinux() || !IsEnabled()) return false;
-        if (!Systemctl("daemon-reload") || !Systemctl("start", WatchUnit)) return false;
+        if (!Systemctl("daemon-reload")) return false;
+        // Portable users have no system-wide XDG login entry to start the watcher again.
+        bool started = PortableReleaseUpdate.IsPortableInstall(Environment.ProcessPath)
+            ? Systemctl("enable", "--now", WatchUnit)
+            : Systemctl("start", WatchUnit);
+        if (!started) return false;
 
         // Migrate a legacy login-started process and replace an outdated deployed process.
         if (restart || !IsSteamRunningForCurrentUser() ||
@@ -204,6 +255,7 @@ internal static class OverlayAutoStart
             if (Path.GetFileName(exe) == "dotnet")
                 start.ArgumentList.Add(typeof(Program).Assembly.Location);
             start.ArgumentList.Add("--overlay-service");
+            start.ArgumentList.Add("--steam-session");
             using var process = Process.Start(start);
             return process is not null;
         }

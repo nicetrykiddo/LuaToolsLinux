@@ -2,11 +2,11 @@
 
 A native Linux desktop port of [LuaTools](https://github.com/madoiscool/LuaTools), built with Avalonia and .NET 8. It provides Home, Add, Manage, Builds, Depots, Mode, Fixes, Downloads, Plugin, and Settings pages, plus 29 translations. The [feature and test record](LINUX.md) distinguishes implemented features from live verification.
 
-This feature branch adds a scoped Steam Library panel, offline achievements/stat/playtime editing, a rootless portable installer and release update checks. The Store panel works without a separate Steam UI framework. The desktop app and Steam controls share Lua files, settings and saved builds; Steam still performs game installation and launching.
+LuaTools includes a selected-game panel in Steam Library, offline editing for achievements, stats and playtime, a rootless installer and release update checks. The Store panel works without a separate Steam UI framework. The desktop app and Steam controls share Lua files, settings and saved builds; Steam still performs game installation and launching.
 
 ## Portable install on Linux x64
 
-The feature branch can build a self-contained archive with the pinned native depot helper. **No public release has been published yet.** After the first tagged release, download the installer asset and let it fetch the latest stable archive and matching SHA-256 file:
+The self-contained archive includes the pinned native depot helper. **No public release has been published yet.** After the first tagged release, download the installer asset and let it fetch the latest stable archive and matching SHA-256 file:
 
 ```sh
 curl -fsSLO https://github.com/nicetrykiddo/LuaToolsLinux/releases/latest/download/install-portable.sh
@@ -66,7 +66,7 @@ On Arch, the installed background service integrates LuaTools **into each game's
 
 Steam remains responsible for account access, game installation and launching. The Store panel shows desktop download status, but the Store and desktop do not share every active download queue. A small selected-game Library panel is available on recognized native Steam details views. It was tested live on the current Steam client; other layouts still need validation. The integration does not modify Steam's internal React state.
 
-For diagnostics only, use `luatools-linux --doctor` or `luatools-linux --setup-overlay`. Neither command is needed for everyday imports.
+Use **Settings → Run diagnostics** or `luatools-linux --doctor` to identify the build, application directory and watcher status. Run `luatools-linux --setup-overlay` to enable or repair the overlay.
 
 The [Steam test record](tasks/todo.md) distinguishes prior sessions from the upstream migration checks.
 
@@ -80,7 +80,7 @@ Run `luatools-linux --doctor` for a **read-only** report of the Steam path, inte
 
 ## What is different here?
 
-This port combines a desktop client and Steam Store controls without requiring an extra Steam UI framework. The feature branch adds a selected-game Library panel, offline game-data editing, a rootless installer and a bounded Steam install retry. [The implementation comparison](COMPARISON.md) discusses other Linux approaches without claiming unverified feature parity.
+This port combines a desktop client and Steam Store controls without requiring an extra Steam UI framework. [The implementation comparison](COMPARISON.md) discusses other Linux approaches without claiming unverified feature parity.
 
 ## Current limits
 
@@ -93,6 +93,8 @@ This port combines a desktop client and Steam Store controls without requiring a
 
 ```sh
 dotnet test tests/LuaToolsGui.Tests -c Release
+node --test tests/steam-store-native.test.cjs tests/steam-library-native.test.cjs
+bash scripts/test-portable-installer.sh
 dotnet run --project src/LuaToolsGui -c Release -- --smoke-test
 ```
 

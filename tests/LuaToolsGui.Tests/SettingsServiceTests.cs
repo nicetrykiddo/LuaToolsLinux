@@ -6,6 +6,24 @@ namespace LuaToolsGui.Tests;
 public sealed class SettingsServiceTests
 {
     [Fact]
+    public void DoctorReadsTheBackupWithoutRenamingOrReplacingDamagedPreferences()
+    {
+        string root = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var settings = new SettingsService(root) { SteamPathOverride = "/fixture" };
+            settings.FastFetch = true;
+            string file = Path.Combine(root, "LuaToolsGui", "settings.json");
+            File.WriteAllText(file, "partial");
+            File.WriteAllText(file + ".corrupt", "previous");
+            Assert.Equal("/fixture", LinuxDoctor.ReadSettings(root).SteamPathOverride);
+            Assert.Equal("partial", File.ReadAllText(file));
+            Assert.Equal("previous", File.ReadAllText(file + ".corrupt"));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void OverlayAndDesktopWritesKeepEachOthersSettings()
     {
         string root = Directory.CreateTempSubdirectory("luatools-settings-").FullName;
