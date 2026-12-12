@@ -188,7 +188,10 @@ public sealed class LinuxPackageUpdateService(GithubProxy github)
     {
         // The desktop's registered Polkit agent provides the native authentication dialog.
         // Do not run a shell, collect passwords, or ask makepkg to build as root.
-        return RunAsync(Pkexec, [Pacman, "-U", "--noconfirm", "--", Path.GetFullPath(path)]);
+        // GUI processes have no controlling terminal: require the desktop's
+        // registered Polkit agent instead of hanging on pkexec's text fallback.
+        return RunAsync(Pkexec,
+            ["--disable-internal-agent", Pacman, "-U", "--noconfirm", "--", Path.GetFullPath(path)]);
     }
 
     private static string PackageError(CommandResult result) =>
