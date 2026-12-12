@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using LuaToolsGui.Services;
 
 namespace LuaToolsGui.Platform;
 
@@ -66,21 +67,22 @@ public sealed class LinuxPlatformService : IPlatformService
     {
         try
         {
-            // Desktop file + mimeapps registration via xdg-utils.
-            string appsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share", "applications");
-            Directory.CreateDirectory(appsDir);
-            string desktopFile = Path.Combine(appsDir, $"{scheme}.desktop");
-            string icon = Path.GetFullPath(IconPath);
-
-            string contents =
-                $"[Desktop Entry]\n" +
-                $"Type=Application\n" +
-                $"Name={scheme}\n" +
-                $"Exec=\"{exePath}\" %u\n" +
-                $"MimeType=x-scheme-handler/{scheme};\n" +
-                $"Icon={icon}\n" +
-                $"NoDisplay=true\n";
-            File.WriteAllText(desktopFile, contents);
+            // Reuse the installer's desktop entry so removing the app also removes its handler.
+            string appsDir = Path.Combine(AppPaths.DataRoot, "applications");
+            string desktop = ProtocolDesktop(scheme, exePath, appsDir, "/usr/share/applications");
+            if (desktop == $"{scheme}.desktop")
+            {
+                Directory.CreateDirectory(appsDir);
+                string contents =
+                    $"[Desktop Entry]\n" +
+                    $"Type=Application\n" +
+                    $"Name={scheme}\n" +
+                    $"Exec=\"{exePath}\" %u\n" +
+                    $"MimeType=x-scheme-handler/{scheme};\n" +
+                    $"Icon={Path.GetFullPath(IconPath)}\n" +
+                    $"NoDisplay=true\n";
+                File.WriteAllText(Path.Combine(appsDir, desktop), contents);
+            }
 
             var psi = new ProcessStartInfo("xdg-mime")
             {
@@ -89,11 +91,26 @@ public sealed class LinuxPlatformService : IPlatformService
                 UseShellExecute = false,
             };
             psi.ArgumentList.Add("default");
-            psi.ArgumentList.Add($"{scheme}.desktop");
+            psi.ArgumentList.Add(desktop);
             psi.ArgumentList.Add($"x-scheme-handler/{scheme}");
-            Process.Start(psi)?.WaitForExit(5000);
+            using var registration = Process.Start(psi);
+            registration?.WaitForExit(5000);
         }
         catch { /* best effort */ }
+    }
+
+    internal static string ProtocolDesktop(string scheme, string exePath, string userApps, string systemApps)
+    {
+        const string installed = "luatools-linux.desktop";
+        if (scheme == "luatools")
+        {
+            string portableRoot = Path.Combine(userApps, "..", "luatools-linux");
+            bool userEntry = File.Exists(Path.Combine(userApps, installed));
+            if (userEntry && PortableReleaseUpdate.IsPortableInstall(exePath, portableRoot)) return installed;
+            if (!userEntry && exePath == "/usr/lib/luatools-linux/LuaTools" &&
+                File.Exists(Path.Combine(systemApps, installed))) return installed;
+        }
+        return $"{scheme}.desktop";
     }
 
     /// <summary>Path to an icon for the .desktop entry, resolved at runtime.</summary>
@@ -114,27 +131,36 @@ public sealed class LinuxPlatformService : IPlatformService
     public bool RevealInFileManager(string path)
     {
         if (string.IsNullOrWhiteSpace(path)) return false;
+        if (Directory.Exists(path)) return ShowFolder(path);
+        if (!File.Exists(path)) return false;
+        string fullPath = Path.GetFullPath(path);
         try
         {
-            if (File.Exists(path))
+            using var process = Process.Start(RevealRequest(fullPath));
+            if (process is not null)
             {
-                string? parent = Path.GetDirectoryName(path);
-                if (parent is null) return false;
-                var psi = new ProcessStartInfo("dbus-send") { UseShellExecute = false };
-                psi.ArgumentList.Add("--session");
-                psi.ArgumentList.Add("--dest=org.freedesktop.FileManager1");
-                psi.ArgumentList.Add("/org/freedesktop/FileManager1");
-                psi.ArgumentList.Add("org.freedesktop.FileManager1.ShowItems");
-                psi.ArgumentList.Add($"[\"{path}\"]");
-                psi.ArgumentList.Add("\"\"");
-                Process.Start(psi);
-                return true;
+                if (!process.WaitForExit(2500)) process.Kill();
+                else if (process.ExitCode == 0) return true;
             }
-            if (Directory.Exists(path))
-                return ShowFolder(path);
-            return false;
         }
-        catch { return false; }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+        return Path.GetDirectoryName(fullPath) is { } parent && ShowFolder(parent);
+    }
+
+    internal static ProcessStartInfo RevealRequest(string fullPath)
+    {
+        // ShowItems takes an array of file URIs. dbus-send uses commas to split array items.
+        string uri = new Uri(fullPath).AbsoluteUri.Replace(",", "%2C");
+        return new ProcessStartInfo("dbus-send")
+        {
+            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
+            ArgumentList =
+            {
+                "--session", "--print-reply", "--reply-timeout=2000", "--dest=org.freedesktop.FileManager1",
+                "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems",
+                "array:string:" + uri, "string:"
+            }
+        };
     }
 
     public bool ShowFolder(string path)
@@ -144,14 +170,14 @@ public sealed class LinuxPlatformService : IPlatformService
         {
             var psi = new ProcessStartInfo("xdg-open") { UseShellExecute = false };
             psi.ArgumentList.Add(path);
-            Process.Start(psi);
-            return true;
+            using var folder = Process.Start(psi);
+            return folder is not null;
         }
         catch { return false; }
     }
 
     public bool ShowInExplorer(string? path) =>
-        !string.IsNullOrWhiteSpace(path) && (RevealInFileManager(path) || ShowFolder(path));
+        !string.IsNullOrWhiteSpace(path) && RevealInFileManager(path);
 
     public bool CopyToClipboard(string? text)
     {

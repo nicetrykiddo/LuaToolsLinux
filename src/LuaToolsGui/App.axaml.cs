@@ -114,6 +114,7 @@ public partial class App : Application
         try
         {
             await _host.StartAsync();
+            if (Program.SmokeTest) return;
             // Only portable/AppImage installations stage updates. The package manager owns AUR builds.
             _ = Task.Run(async () =>
             {

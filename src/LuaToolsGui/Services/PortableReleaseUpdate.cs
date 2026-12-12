@@ -11,11 +11,7 @@ namespace LuaToolsGui.Services;
 /// </summary>
 internal static class PortableReleaseUpdate
 {
-    internal static string RootPath => Path.Combine(
-        Environment.GetEnvironmentVariable("XDG_DATA_HOME") is { Length: > 0 } xdg &&
-        Path.IsPathFullyQualified(xdg)
-            ? xdg : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                ".local", "share"), "luatools-linux");
+    internal static string RootPath => Path.Combine(AppPaths.DataRoot, "luatools-linux");
 
     internal static bool IsPortableInstall(string? executable, string? root = null)
     {

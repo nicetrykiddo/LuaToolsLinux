@@ -283,8 +283,13 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
         SteamService.OpenUrl($"steam://nav/games/details/{tile.AppId}");
 
     [RelayCommand]
-    private static void RevealFile(LuaTileViewModel tile) =>
-        SteamService.RevealInExplorer(tile.FilePath);
+    private async Task RevealFile(LuaTileViewModel tile)
+    {
+        string path = tile.FilePath;
+        if (!await Task.Run(() => SteamService.RevealInExplorer(path)))
+            _toast.Show(Resources.Strings.Common_ShowInFolder,
+                string.Format(Resources.Strings.Err_PathMissing, path), error: true);
+    }
 
     [RelayCommand]
     private void CopyAppId(LuaTileViewModel tile)

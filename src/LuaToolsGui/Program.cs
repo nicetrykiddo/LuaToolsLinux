@@ -74,12 +74,12 @@ public static class Program
         PrepareFontCache();
 
         // Register the luatools:// protocol handler so browser links can open the app.
-        Services.ProtocolService.Register();
+        SmokeTest = args.Contains("--smoke-test", StringComparer.Ordinal);
+        if (!SmokeTest) Services.ProtocolService.Register();
 
         string? protocolUrl = null;
         bool startMinimized = false;
         bool trayLocked = false;
-        SmokeTest = args.Contains("--smoke-test", StringComparer.Ordinal);
         if (args is { Length: > 0 })
         {
             foreach (var arg in args)

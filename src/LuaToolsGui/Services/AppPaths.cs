@@ -18,4 +18,9 @@ public static class AppPaths
     }
 
     public static string DataDir => Path.Combine(ConfigRoot, "LuaToolsGui");
+
+    public static string DataRoot =>
+        Environment.GetEnvironmentVariable("XDG_DATA_HOME") is { Length: > 0 } xdg &&
+        Path.IsPathFullyQualified(xdg) ? xdg :
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share");
 }

@@ -155,10 +155,10 @@ public partial class DownloadsViewModel : ObservableObject
     private void CopyHistoryAppId(DownloadHistoryEntry entry) => CopyId(entry.AppId);
 
     [RelayCommand]
-    private void ShowInFolder(DownloadItem item) => Show(item.RevealPath);
+    private Task ShowInFolder(DownloadItem item) => ShowAsync(item.RevealPath);
 
     [RelayCommand]
-    private void ShowHistoryInFolder(DownloadHistoryEntry entry) => Show(entry.Record.RevealPath);
+    private Task ShowHistoryInFolder(DownloadHistoryEntry entry) => ShowAsync(entry.Record.RevealPath);
 
     private void CopyId(long appId)
     {
@@ -170,9 +170,9 @@ public partial class DownloadsViewModel : ObservableObject
     /// Open the install location. The path is recorded when the job finishes, so by the time a row can be
     /// right-clicked it is either real or absent — but the user can still have deleted it since.
     /// </summary>
-    private void Show(string? path)
+    private async Task ShowAsync(string? path)
     {
-        if (!SteamService.ShowInExplorer(path))
+        if (!await Task.Run(() => SteamService.ShowInExplorer(path)))
             _toast.Show(Resources.Strings.Common_ShowInFolder,
                 string.Format(Resources.Strings.Err_PathMissing, path ?? ""), error: true);
     }
