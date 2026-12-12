@@ -276,6 +276,19 @@ public class DownloadQueue : IHostedService
         if (History.Remove(entry)) PersistHistory(cache => cache.RemoveDownloadHistory(entry.Id));
     });
 
+    /// <summary>Update the completed depot row after its files were handed to Steam.</summary>
+    public void MarkDepotHistoryImported(DownloadHistoryEntry entry, string destination) => UiThread.Invoke(() =>
+    {
+        int index = History.IndexOf(entry);
+        if (index < 0 || !entry.CanImportToSteam) return;
+        History[index] = new DownloadHistoryEntry(entry.Record with
+        {
+            RevealPath = destination,
+            Message = "Downloaded files placed in Steam's game folder. Steam still needs to validate them."
+        });
+        PersistHistory(cache => cache.MarkDepotHistoryImported(entry.Id, destination));
+    });
+
     private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(DownloadItem.Status)) StateChanged?.Invoke();
