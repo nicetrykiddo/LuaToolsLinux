@@ -12,14 +12,17 @@ public partial class SettingsView : UserControl
     private readonly SettingsViewModel _vm;
     private readonly SettingsService _settings;
     private readonly UpdateService _updates;
+    private readonly LinuxPackageUpdateService _packages;
 
-    public SettingsView(SettingsViewModel viewModel, SettingsService settings, UpdateService updates)
+    public SettingsView(SettingsViewModel viewModel, SettingsService settings, UpdateService updates,
+        LinuxPackageUpdateService packages)
     {
         InitializeComponent();
         DataContext = viewModel;
         _vm = viewModel;
         _settings = settings;
         _updates = updates;
+        _packages = packages;
         ReleaseChannelPicker.SelectedIndex = settings.UpdateChannel == "Beta" ? 1 : 0;
         Loaded += (_, _) => _vm.OnViewLoaded();
     }
@@ -60,6 +63,37 @@ public partial class SettingsView : UserControl
         }
         catch (Exception ex) { ReleaseCheckStatus.Text = "Update check failed: " + ex.Message; }
         finally { ReleaseCheckButton.IsEnabled = true; }
+    }
+
+    private async void UpdateLuaTools_Click(object? sender, RoutedEventArgs e) =>
+        await RunPackageUpdateAsync("LuaTools", () => _packages.RebuildLuaToolsAsync(
+            new Progress<string>(text => ReleaseCheckStatus.Text = text)));
+
+    private async void UpdateSlsSteam_Click(object? sender, RoutedEventArgs e) =>
+        await RunPackageUpdateAsync("upstream SLSsteam", () => _packages.UpdateSlsAsync(
+            new Progress<string>(text => ReleaseCheckStatus.Text = text)));
+
+    private async Task RunPackageUpdateAsync(string package, Func<Task<string>> update)
+    {
+        if (!LinuxPackageUpdateService.CanManageArchPackages)
+        {
+            ReleaseCheckStatus.Text = "Native pacman updates require Arch and pkexec with a Polkit agent.";
+            return;
+        }
+        var consent = LuaToolsGui.Platform.DialogService.Show(
+            "Check/build the official " + package + " package, then install it using pacman? " +
+            "Your desktop's authentication agent will request administrator permission. " +
+            "No password is read by LuaTools.",
+            "Update " + package, LuaToolsGui.Platform.DialogButton.YesNo,
+            LuaToolsGui.Platform.DialogIcon.Warning, LuaToolsGui.Platform.DialogResult.No);
+        if (consent != LuaToolsGui.Platform.DialogResult.Yes) return;
+
+        PackageUpdateButton.IsEnabled = false;
+        SlsUpdateButton.IsEnabled = false;
+        ReleaseCheckStatus.Text = "Starting " + package + " update…";
+        try { ReleaseCheckStatus.Text = await update(); }
+        catch (Exception ex) { ReleaseCheckStatus.Text = "Update failed: " + ex.Message; }
+        finally { PackageUpdateButton.IsEnabled = true; SlsUpdateButton.IsEnabled = true; }
     }
 
     private void Releases_Click(object? sender, RoutedEventArgs e)
