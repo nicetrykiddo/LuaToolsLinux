@@ -55,7 +55,8 @@ public partial class SettingsView : UserControl
             await _updates.CheckAndStageAsync(manual: true);
             ReleaseCheckStatus.Text = _updates.HasStagedUpdate
                 ? "Verified update downloaded. It will install after LuaTools exits."
-                : await ReleaseCheck.CheckAsync(timeout.Token, _settings.UpdateChannel);
+                : _updates.PackageRevisionStatus ??
+                  await ReleaseCheck.CheckAsync(timeout.Token, _settings.UpdateChannel);
         }
         catch (Exception ex) { ReleaseCheckStatus.Text = "Update check failed: " + ex.Message; }
         finally { ReleaseCheckButton.IsEnabled = true; }
