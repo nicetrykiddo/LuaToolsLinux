@@ -257,10 +257,19 @@
                     IsVisible="{Binding HasEditBase, Converter={StaticResource BoolToVis}}" />
                 <Button
                     Margin="8,0,0,0"
+                    Classes="accent"
+                    Command="{Binding InstallInSteamCommand}"
+                    Content="{Binding InstallSteamLabel}"
+                    IsEnabled="{Binding CanInstallInSteam}"
+                    IsVisible="{Binding IsBrowseMode, Converter={StaticResource BoolToVis}}"
+                    ToolTip.Tip="Ask Steam to install and verify this game in its selected library" />
+                <Button
+                    Margin="8,0,0,0"
                     Command="{Binding StartDepotDownloadCommand}"
-                    Content="{x:Static res:Strings.Builds_Action_Download}"
+                    Content="Advanced: Download depots"
                     IsEnabled="{Binding CanStartDepotDownload}"
-                    IsVisible="{Binding IsBrowseMode, Converter={StaticResource BoolToVis}}" />
+                    IsVisible="{Binding IsBrowseMode, Converter={StaticResource BoolToVis}}"
+                    ToolTip.Tip="Download raw depot files separately for selected builds" />
                 <Button
                     Margin="8,0,0,0"
                     Command="{Binding OpenInManageCommand}"
