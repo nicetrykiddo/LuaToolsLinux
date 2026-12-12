@@ -749,11 +749,14 @@
                         </Grid.RowDefinitions>
 
                         <Grid>
-                            <TextBlock
-                                VerticalAlignment="Center"
-                                FontSize="13"
-                                FontWeight="SemiBold"
-                                Text="{x:Static res:Strings.Builds_Select_Title}" />
+                            <StackPanel Spacing="2" Margin="0,0,100,0">
+                                <TextBlock FontSize="13" FontWeight="SemiBold"
+                                           Text="{x:Static res:Strings.Builds_Select_Title}" />
+                                <TextBlock FontSize="11"
+                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                           Text="Advanced: downloads raw files only. Use Install in Steam for normal installation."
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
                             <Button
                                 HorizontalAlignment="Right"
                                 Command="{Binding SelectAllDepotsCommand}"
