@@ -1,0 +1,117 @@
+using System.IO;
+
+namespace LuaToolsGui.Services;
+
+/// <summary>
+/// Ask Steam to install a game, then observe its real appmanifest. Never forge Steam
+/// metadata or report the game installed merely because the request was sent.
+/// </summary>
+internal sealed class SteamInstallCoordinator(SteamService steam, SteamLibraryService library)
+{
+    internal sealed record Result(bool Acknowledged, bool AlreadyInstalled, string Message, string? Destination);
+
+    internal async Task<Result> StartAsync(long appId,
+        IReadOnlyDictionary<long, string>? manifestPins = null, CancellationToken ct = default)
+    {
+        if (appId is <= 0 or > uint.MaxValue)
+            throw new ArgumentOutOfRangeException(nameof(appId));
+        if (!steam.IsValid)
+            return new(false, false, "Steam could not be found. Configure its location in Settings.", null);
+
+        manifestPins ??= new Dictionary<long, string>();
+        var beforeGame = ReadGame();
+        if (beforeGame?.State == SteamLibraryService.InstallState.Installed)
+        {
+            bool wrongBuild = manifestPins.Any(pin =>
+                beforeGame.InstalledDepots.GetValueOrDefault(pin.Key) != pin.Value);
+            return new(!wrongBuild, !wrongBuild,
+                wrongBuild ? "Steam has a different build installed. Apply the right build or use advanced depot downloads."
+                           : "Steam already reports this game as installed.",
+                beforeGame.InstallDir);
+        }
+
+        if (!SteamService.IsSteamRunning())
+        {
+            if (!await Task.Run(steam.StartSteam, ct))
+                return new(false, false, "Steam could not be launched. Try starting it from the desktop menu.", null);
+            for (int i = 0; i < 40 && !SteamService.IsSteamRunning(); i++)
+                await Task.Delay(500, ct);
+            if (!SteamService.IsSteamRunning())
+                return new(false, false, "Steam never started. No installation was attempted.", null);
+        }
+
+        var options = NativeSteamOperations.ReadSlsOptions(SlsConfig.ConfigPath);
+        bool slsLoaded = NativeSlsInstallation.Find() is { } sls &&
+            SteamSessionPreflight.Inspect(expectedModulePath: sls.ModulePath) ==
+                SteamSessionPreflight.HookState.Loaded;
+        bool apiReady = options?.ApiEnabled == true && slsLoaded &&
+            File.Exists(SlsSteamPipe.DefaultPath);
+        var route = NativeSteamOperations.SelectInstallRoute(manifestPins, options, apiReady);
+        if (route == NativeSteamOperations.InstallRoute.DownloadDepots)
+            return new(false, false,
+                "This build pins depot manifests that don't match the active SLSsteam configuration. Apply the matching build/settings first, or use Advanced → Download depots.",
+                beforeGame?.InstallDir);
+
+        // When there are several libraries, Steam's install dialog lets users choose their
+        // own drive. The SLSsteam API only takes a numeric index; index zero isn't always
+        // the user's preferred library. For a single library it needs no extra clicks.
+        bool useApi = route == NativeSteamOperations.InstallRoute.SlsApi &&
+            (manifestPins.Count != 0 || library.GetAvailableLibraryRoots().Count <= 1);
+        if (manifestPins.Count != 0 && !useApi)
+            return new(false, false, "Pinned builds require the active SLSsteam API. No Steam install was started.", null);
+
+        long before = beforeGame?.BytesDownloaded ?? 0;
+        try
+        {
+            var outcome = await SteamInstallRequestProbe.ExecuteAsync(
+                () =>
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (useApi)
+                    {
+                        if (manifestPins.Count != 0 &&
+                            NativeSteamOperations.ReadSlsOptions(SlsConfig.ConfigPath)?.Matches(manifestPins) != true)
+                            throw new IOException("The SLSsteam pinned manifests changed before the install request.");
+                        SlsSteamPipe.Send($"install|{appId}|0");
+                    }
+                    else
+                    {
+                        string uri = NativeSteamOperations.Url(
+                            NativeSteamOperations.Operation.OpenInstallDialog, appId)!;
+                        SteamService.OpenUrl(uri);
+                    }
+                },
+                () =>
+                {
+                    var game = ReadGame();
+                    return (game?.State ?? SteamLibraryService.InstallState.NotStarted,
+                        game?.BytesDownloaded ?? 0);
+                },
+                before, ct, isSteamRunning: SteamService.IsSteamRunning,
+                retry: useApi);
+            var tracked = ReadGame();
+            return outcome switch
+            {
+                SteamInstallRequestProbe.Outcome.DownloadStarted => new(true, false,
+                    "Steam acknowledged the installation. Steam Downloads will finish and verify the files.",
+                    tracked?.InstallDir),
+                SteamInstallRequestProbe.Outcome.AlreadyInstalled => new(true, true,
+                    "Steam reports the game installed.", tracked?.InstallDir),
+                SteamInstallRequestProbe.Outcome.SteamExited => new(false, false,
+                    "Steam exited before acknowledging the install request.", tracked?.InstallDir),
+                _ => new(false, false, useApi
+                    ? "Steam did not report an install after the SLSsteam request. Check Steam Downloads."
+                    : "Confirm the Steam installation dialog, then retry if Steam has not started downloading.",
+                    tracked?.InstallDir),
+            };
+        }
+        catch (IOException ex)
+        {
+            return new(false, false, "Could not request Steam installation: " + ex.Message,
+                ReadGame()?.InstallDir);
+        }
+
+        SteamLibraryService.TrackedGame? ReadGame() =>
+            library.EnumerateTracked().FirstOrDefault(game => game.AppId == appId);
+    }
+}
