@@ -60,6 +60,10 @@ public class AppSettings
 
     // Application release channel (distinct from game's manifest auto-update policy).
     public string? UpdateChannel { get; set; }
+
+    // Automatic application release updates; distinct from per-game Lua manifest updates.
+    // Null preserves existing startup update behavior (enabled) until the user opts out.
+    public bool? AutomaticApplicationUpdates { get; set; }
 }
 
 public class SettingsService
@@ -188,6 +192,12 @@ public class SettingsService
         set => Update(settings => settings.UpdateChannel = value == "Beta" ? "Beta" : "Stable");
     }
 
+    public bool AutomaticApplicationUpdates
+    {
+        get => ReadSharedPreferences().AutomaticApplicationUpdates ?? true;
+        set => Update(settings => settings.AutomaticApplicationUpdates = value);
+    }
+
     private AppSettings ReadSharedPreferences()
     {
         try
@@ -274,7 +284,8 @@ public class SettingsService
             && _settings.MinimizeToTray is null
             && _settings.FastFetch is null
             && _settings.DnsMode is null
-            && _settings.UpdateChannel is null;
+            && _settings.UpdateChannel is null
+            && _settings.AutomaticApplicationUpdates is null;
         if (empty)
         {
             foreach (var p in new[] { _filePath, BakPath, TmpPath })
