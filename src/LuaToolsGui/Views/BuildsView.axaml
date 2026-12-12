@@ -266,7 +266,7 @@
                 <Button
                     Margin="8,0,0,0"
                     Command="{Binding StartDepotDownloadCommand}"
-                    Content="Advanced: Download depots"
+                    Content="Depots…"
                     IsEnabled="{Binding CanStartDepotDownload}"
                     IsVisible="{Binding IsBrowseMode, Converter={StaticResource BoolToVis}}"
                     ToolTip.Tip="Download raw depot files separately for selected builds" />
