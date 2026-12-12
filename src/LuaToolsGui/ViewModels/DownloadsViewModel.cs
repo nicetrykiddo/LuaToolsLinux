@@ -19,6 +19,7 @@ public partial class DownloadsViewModel : ObservableObject
     private readonly ToastService _toast;
     private readonly SteamLibraryService _steamLibrary;
     private readonly SteamService _steam;
+    private readonly SteamInstallCoordinator _steamInstaller;
 
     [ObservableProperty] private bool _isImportingDepot;
 
@@ -29,7 +30,8 @@ public partial class DownloadsViewModel : ObservableObject
     public bool HasDepotImportStatus => DepotImportStatus.Length > 0;
 
     public DownloadsViewModel(DownloadQueue queue, ManifestJobFactory jobs, SteamAutoCrackService sac,
-        ToastService toast, SteamLibraryService steamLibrary, SteamService steam)
+        ToastService toast, SteamLibraryService steamLibrary, SteamService steam,
+        SteamInstallCoordinator steamInstaller)
     {
         _queue = queue;
         _jobs = jobs;
@@ -37,6 +39,7 @@ public partial class DownloadsViewModel : ObservableObject
         _toast = toast;
         _steamLibrary = steamLibrary;
         _steam = steam;
+        _steamInstaller = steamInstaller;
 
         _queue.Items.CollectionChanged += (_, _) => RaiseCounts();
         _queue.History.CollectionChanged += (_, _) => RaiseCounts();
@@ -209,8 +212,16 @@ public partial class DownloadsViewModel : ObservableObject
 
         try
         {
-            // Resolve BEFORE stopping Steam so a missing appmanifest does not
-            // interrupt the user's current game or ongoing download.
+            // Steam owns the install location. If the game is not yet registered,
+            // request its installation first instead of making the user hunt for folders.
+            // Never stop the user's running game merely because an appmanifest is missing.
+            if (!_steamLibrary.EnumerateTracked().Any(game => game.AppId == entry.AppId))
+            {
+                DepotImportStatus = "Asking Steam to register the game library…";
+                var registration = await _steamInstaller.StartAsync(entry.AppId);
+                if (!registration.Acknowledged)
+                    throw new IOException(registration.Message);
+            }
             string target = DepotSteamImport.ResolveDestination(_steamLibrary, entry.AppId);
             if (SteamService.IsSteamRunning())
             {
