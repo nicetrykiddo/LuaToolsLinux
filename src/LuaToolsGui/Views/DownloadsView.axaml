@@ -275,6 +275,7 @@
                             CommandParameter="{Binding}"
                             Content="Install to Steam"
                             IsVisible="{Binding CanImportToSteam, Converter={StaticResource BoolToVis}}"
+                            IsEnabled="{Binding DataContext.IsImportingDepot, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource InverseBoolToVis}}"
                             ToolTip.Tip="Reuse these downloaded game files in Steam's selected library" />
                         <Button
                             Classes="queueAction"
