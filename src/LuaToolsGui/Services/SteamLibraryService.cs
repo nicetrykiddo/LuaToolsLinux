@@ -169,6 +169,15 @@ public partial class SteamLibraryService(SteamService steam)
         return depots;
     }
 
+    /// <summary>Valid Steam libraries, deduplicated for the desktop install chooser.</summary>
+    internal IReadOnlyList<string> GetAvailableLibraryRoots()
+    {
+        string? root = steam.EffectivePath;
+        if (root is null) return [];
+        return GetLibraryRoots(root).Distinct(OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal).ToArray();
+    }
+
     /// <summary>Every Steam library root (the main install plus any added libraries).</summary>
     private static IEnumerable<string> GetLibraryRoots(string steamRoot)
     {
