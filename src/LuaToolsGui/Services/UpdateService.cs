@@ -90,17 +90,31 @@ public class UpdateService
                 if (latest is null) continue;
                 if (latest <= current) return; // up to date, and the cascade stops here
 
-                var assetUrl = await FindAssetUrlAsync(repo, tag!);
-                if (assetUrl is null) continue; // latest release exists but has no usable asset. Try next repo
+                var asset = await FindVerifiedAssetAsync(repo, tag!);
+                if (asset is null) continue; // Never install an unsigned/unhashed asset.
 
-                // Staging beside the target makes the final replacement atomic on the same filesystem.
+                // Staging beside the target makes replacement atomic on the same filesystem.
                 string stagePath = Path.Combine(Path.GetDirectoryName(installed)!,
                     "." + Path.GetFileName(installed) + ".update-" + Guid.NewGuid().ToString("N"));
-                await _github.DownloadAsync(assetUrl, stagePath, progress: null);
-                _stagedAsset = stagePath;
-                _willApplyOnExit = true;
-                UpdateReady?.Invoke();
-                return; // staged from this repo. Done
+                string digestPath = stagePath + ".sha256";
+                try
+                {
+                    await _github.DownloadAsync(asset.Url, stagePath, progress: null);
+                    await _github.DownloadAsync(asset.ChecksumUrl, digestPath, progress: null);
+                    string digest = await File.ReadAllTextAsync(digestPath);
+                    if (!PortableReleaseUpdate.ChecksumMatches(digest, asset.Name, stagePath))
+                        continue; // Never replace a working AppImage with unverified data.
+                    _stagedAsset = stagePath;
+                    _willApplyOnExit = true;
+                    UpdateReady?.Invoke();
+                    return; // verified and staged
+                }
+                finally
+                {
+                    try { File.Delete(digestPath); } catch (IOException) { }
+                    if (_stagedAsset != stagePath)
+                        try { File.Delete(stagePath); } catch (IOException) { }
+                }
             }
             catch
             {
@@ -176,22 +190,31 @@ public class UpdateService
             .FirstOrDefault();
     }
 
-    private async Task<string?> FindAssetUrlAsync(string repo, string tag)
+    private sealed record VerifiedAsset(string Url, string ChecksumUrl, string Name);
+
+    private async Task<VerifiedAsset?> FindVerifiedAssetAsync(string repo, string tag)
     {
-        // Only an AppImage can replace the installed AppImage. Archives are not executable updates.
-        var url = $"https://api.github.com/repos/{repo}/releases/tags/{Uri.EscapeDataString(tag)}";
-        using var res = await _github.SendAsync(url);
+        // Only AppImage + its matching SHA-256 sidecar may replace the current AppImage.
+        string api = $"https://api.github.com/repos/{repo}/releases/tags/{Uri.EscapeDataString(tag)}";
+        using var res = await _github.SendAsync(api);
         if (res is null || !res.IsSuccessStatusCode) return null;
-
         using var doc = JsonDocument.Parse(await res.Content.ReadAsStreamAsync());
-        if (!doc.RootElement.TryGetProperty("assets", out var assets)) return null;
-
+        if (!doc.RootElement.TryGetProperty("assets", out var assets) ||
+            assets.ValueKind != JsonValueKind.Array) return null;
         var candidates = assets.EnumerateArray()
-            .Where(a => a.TryGetProperty("browser_download_url", out var u) && u.GetString() is { } && a.TryGetProperty("name", out var n))
-            .Select(a => (Url: a.GetProperty("browser_download_url").GetString()!, Name: a.GetProperty("name").GetString()!))
+            .Where(a => a.TryGetProperty("browser_download_url", out var url) &&
+                        url.ValueKind == JsonValueKind.String &&
+                        a.TryGetProperty("name", out var name) &&
+                        name.ValueKind == JsonValueKind.String)
+            .Select(a => (Url: a.GetProperty("browser_download_url").GetString()!,
+                          Name: a.GetProperty("name").GetString()!))
+            .Where(a => a.Url.StartsWith($"https://github.com/{repo}/releases/download/",
+                StringComparison.Ordinal))
             .ToList();
-
-        return candidates.FirstOrDefault(c => c.Name.EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase)).Url;
+        var image = candidates.FirstOrDefault(asset => asset.Name.EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase));
+        if (image.Url is null) return null;
+        var hash = candidates.FirstOrDefault(asset => asset.Name == image.Name + ".sha256");
+        return hash.Url is null ? null : new VerifiedAsset(image.Url, hash.Url, image.Name);
     }
 
     /// <summary>Parse "v1.2.3" / "1.2.3.4" tags into a comparable version.</summary>
