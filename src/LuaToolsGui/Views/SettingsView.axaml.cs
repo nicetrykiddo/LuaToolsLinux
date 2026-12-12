@@ -11,13 +11,15 @@ public partial class SettingsView : UserControl
 {
     private readonly SettingsViewModel _vm;
     private readonly SettingsService _settings;
+    private readonly UpdateService _updates;
 
-    public SettingsView(SettingsViewModel viewModel, SettingsService settings)
+    public SettingsView(SettingsViewModel viewModel, SettingsService settings, UpdateService updates)
     {
         InitializeComponent();
         DataContext = viewModel;
         _vm = viewModel;
         _settings = settings;
+        _updates = updates;
         ReleaseChannelPicker.SelectedIndex = settings.UpdateChannel == "Beta" ? 1 : 0;
         Loaded += (_, _) => _vm.OnViewLoaded();
     }
@@ -50,7 +52,10 @@ public partial class SettingsView : UserControl
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            ReleaseCheckStatus.Text = await ReleaseCheck.CheckAsync(timeout.Token, _settings.UpdateChannel);
+            await _updates.CheckAndStageAsync(manual: true);
+            ReleaseCheckStatus.Text = _updates.HasStagedUpdate
+                ? "Verified update downloaded. It will install after LuaTools exits."
+                : await ReleaseCheck.CheckAsync(timeout.Token, _settings.UpdateChannel);
         }
         catch (Exception ex) { ReleaseCheckStatus.Text = "Update check failed: " + ex.Message; }
         finally { ReleaseCheckButton.IsEnabled = true; }
