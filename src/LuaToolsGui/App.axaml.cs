@@ -58,6 +58,7 @@ public partial class App : Application
                 services.AddSingleton<LuaToolsApiClient>();
                 services.AddSingleton<HubcapService>();
                 services.AddSingleton<UpdateService>();
+                services.AddSingleton<LinuxPackageUpdateService>();
                 services.AddSingleton<Services.Downloads.DownloadQueue>();
                 services.AddHostedService(sp => sp.GetRequiredService<Services.Downloads.DownloadQueue>());
                 services.AddSingleton<Services.Downloads.ManifestJobFactory>();
@@ -116,21 +117,67 @@ public partial class App : Application
         {
             await _host.StartAsync();
             if (Program.SmokeTest) return;
-            // Auto-update user-owned portable builds; notify instead of rewriting pacman packages.
+            // Never silently elevate privileges. Package-managed updates show an action and
+            // use a system Polkit authentication dialog after explicit user approval.
             _host.Services.GetRequiredService<UpdateService>().PackageUpdateAvailable += message =>
-                _host.Services.GetRequiredService<ToastService>().Show("LuaTools update available", message);
+                _host.Services.GetRequiredService<ToastService>().ShowAction(
+                    "LuaTools update available", message, "Build & install",
+                    () => ConfirmPackageUpdate("LuaTools", () =>
+                        _host.Services.GetRequiredService<LinuxPackageUpdateService>().RebuildLuaToolsAsync()));
             if (_host.Services.GetRequiredService<SettingsService>().AutomaticApplicationUpdates)
+            {
                 _ = Task.Run(async () =>
                 {
                     try { await _host.Services.GetRequiredService<UpdateService>().CheckAndStageAsync(); }
                     catch (Exception ex) { Console.Error.WriteLine("Auto-update check: " + ex.Message); }
                 });
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        var latest = await _host.Services.GetRequiredService<LinuxPackageUpdateService>().CheckSlsAsync();
+                        if (latest is null) return;
+                        _host.Services.GetRequiredService<ToastService>().ShowAction(
+                            "Upstream SLSsteam update available",
+                            "Version " + latest.Tag + " is ready from AceSLS. Restart Steam after installation.",
+                            "Update via pacman",
+                            () => ConfirmPackageUpdate("SLSsteam", () =>
+                                _host.Services.GetRequiredService<LinuxPackageUpdateService>().UpdateSlsAsync()));
+                    }
+                    catch (Exception ex) { Console.Error.WriteLine("SLSsteam update check: " + ex.Message); }
+                });
+            }
         }
         catch (Exception ex)
         {
             _host.Services.GetRequiredService<ToastService>()
                 .Show("Startup failed", ex.Message, error: true);
         }
+    }
+
+    private void ConfirmPackageUpdate(string package, Func<Task<string>> install)
+    {
+        var confirm = Platform.DialogService.Show(
+            "Download/build the official " + package + " package and install it with pacman? " +
+            "Your desktop's Polkit agent will request administrator authorization. " +
+            "Steam and LuaTools will not be forcibly restarted.",
+            "Update " + package, Platform.DialogButton.YesNo,
+            Platform.DialogIcon.Warning, Platform.DialogResult.No);
+        if (confirm != Platform.DialogResult.Yes) return;
+
+        var toast = _host.Services.GetRequiredService<ToastService>();
+        toast.Show("Updating " + package, "Preparing package as your normal user…");
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                string result = await install();
+                toast.Show("Update " + package, result,
+                    error: result.Contains("failed", StringComparison.OrdinalIgnoreCase) ||
+                           result.Contains("unavailable", StringComparison.OrdinalIgnoreCase));
+            }
+            catch (Exception ex) { toast.Show("Update " + package, ex.Message, error: true); }
+        });
     }
 
     /// <summary>Finish service shutdown after Avalonia's UI loop returns to Program.Main.</summary>
