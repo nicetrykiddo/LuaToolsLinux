@@ -69,14 +69,14 @@
                         <Grid ColumnDefinitions="*,Auto">
                             <StackPanel Spacing="4" Margin="0,0,12,0">
                                 <TextBlock Classes="sectionTitle" Text="Application updates"/>
-                                <TextBlock Classes="muted" FontSize="12" Text="Portable installs can update automatically. Arch packages remain owned by pacman." TextWrapping="Wrap"/>
+                                <TextBlock Classes="muted" FontSize="12" Text="Portable updates run automatically when enabled. Arch package updates use pacman with native Polkit authentication." TextWrapping="Wrap"/>
                             </StackPanel>
                             <Button x:Name="ReleaseCheckButton" Grid.Column="1" VerticalAlignment="Center" Content="Check / update now" Click="ReleaseCheck_Click"/>
                         </Grid>
                         <Grid ColumnDefinitions="*,Auto">
                             <StackPanel Spacing="3" Margin="0,0,12,0">
                                 <TextBlock Text="Automatic application updates" />
-                                <TextBlock Classes="muted" FontSize="12" Text="Check on launch and install verified portable updates on exit. Manual mode checks only on click." TextWrapping="Wrap" />
+                                <TextBlock Classes="muted" FontSize="12" Text="Check on launch and offer verified upstream/package updates. Privileged Arch installs require your approval; manual mode checks on click." TextWrapping="Wrap" />
                             </StackPanel>
                             <CheckBox Grid.Column="1" VerticalAlignment="Center"
                                       IsChecked="{Binding AutomaticApplicationUpdates, Mode=TwoWay}" />
@@ -88,6 +88,18 @@
                                 <ComboBoxItem Content="Stable"/>
                                 <ComboBoxItem Content="Beta"/>
                             </ComboBox>
+                        </Grid>
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <Button x:Name="PackageUpdateButton"
+                                    Grid.Column="0"
+                                    Content="Update LuaTools via pacman"
+                                    Click="UpdateLuaTools_Click"
+                                    ToolTip.Tip="Build latest main as your user, then install the Arch package with Polkit authentication" />
+                            <Button x:Name="SlsUpdateButton"
+                                    Grid.Column="1"
+                                    Content="Update upstream SLSsteam"
+                                    Click="UpdateSlsSteam_Click"
+                                    ToolTip.Tip="Install the official SHA-256-verified AceSLS Arch package through pacman" />
                         </Grid>
                         <TextBlock x:Name="ReleaseCheckStatus" Classes="muted" TextWrapping="Wrap"/>
                         <Button HorizontalAlignment="Left" Content="Open releases" Click="Releases_Click"/>
