@@ -508,10 +508,11 @@ internal static class StandaloneOverlay
                             }
                             if (action is { Action: "set-overlay-setting", Setting: { } option, SettingValue: { } value })
                             {
-                                string status = SaveOverlaySetting(settings, option, value)
+                                bool saved = SaveOverlaySetting(settings, option, value);
+                                await connection.ShowStatusAsync(saved
                                     ? "Saved. Steam and the desktop app share these settings."
-                                    : "Could not save that setting.";
-                                await connection.ShowStatusAsync(status, stop.Token, action);
+                                    : "Could not save that setting.", stop.Token, action,
+                                    saved ? settings : null);
                                 continue;
                             }
                             if (action is { Action: "sign-in" })
@@ -1143,14 +1144,19 @@ internal static class StandaloneOverlay
             }
         }
 
-        internal async Task ShowStatusAsync(string status, CancellationToken ct, OverlayRequest request)
+        internal async Task ShowStatusAsync(string status, CancellationToken ct, OverlayRequest request,
+            SettingsService? saved = null)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(2));
             string actionJson = JsonSerializer.Serialize(request.StatusKey);
+            // Return the same four public preferences as the normal Store snapshot.
+            // The next click must use the new value even before the next browser poll.
+            string preferences = saved is null ? "null" : JsonSerializer.Serialize(new
+                { saved.AutoUpdateApps, saved.DnsMode, saved.FastFetch, saved.DonateKeys });
             await EvaluateAsync(
                 $"if (location.origin === '{StoreOrigin}') " +
-                $"globalThis.luatoolsShowStatus?.({JsonSerializer.Serialize(status)}, {actionJson}, {request.AppId}); " +
+                $"globalThis.luatoolsShowStatus?.({JsonSerializer.Serialize(status)}, {actionJson}, {request.AppId}, {preferences}); " +
                 $"else if (location.origin === '{LibraryOrigin}' && globalThis.luatoolsLibraryState?.appId === {request.AppId}) {{ " +
                 $"globalThis.luatoolsLibraryStatus = {JsonSerializer.Serialize(status)}; " +
                 $"globalThis.luatoolsLibraryStatusAction = {actionJson}; }}",

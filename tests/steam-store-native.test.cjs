@@ -1023,15 +1023,19 @@ test('Store acknowledgements unlock only the matching setting on the originating
   toggle('fast-fetch').click();
   toggle('auto-update').click();
   assert.equal(f.evaluate().setting,'fast-fetch');
-  f.context.luatoolsShowStatus('Saved.','set-overlay-setting:fast-fetch',1888660);
+  f.context.luatoolsShowStatus('Saved.','set-overlay-setting:fast-fetch',1888660,{FastFetch:true});
   assert.equal(toggle('fast-fetch').disabled,true);
+  assert.equal(toggle('fast-fetch').textContent,'Off');
   f.context.luatoolsShowStatus('Could not save.','set-overlay-setting:fast-fetch',105600);
   assert.notEqual(toggle('fast-fetch').disabled,true);
   assert.equal(toggle('auto-update').disabled,true);
   assert.equal(f.evaluate().setting,'auto-update');
-  f.context.luatoolsShowStatus('Saved.','set-overlay-setting:auto-update',105600);
+  f.context.luatoolsShowStatus('Saved.','set-overlay-setting:auto-update',105600,{AutoUpdateApps:false});
   assert.notEqual(toggle('auto-update').disabled,true);
+  assert.equal(toggle('auto-update').textContent,'Off');
   assert.equal(shadow.querySelector('.feedback').dataset.pending,'false');
+  toggle('auto-update').click();
+  assert.equal(f.evaluate([],[],[],{AutoUpdateApps:false}).value,'true');
 });
 
 test('a failed preset save can be retried immediately',()=>{

@@ -1003,8 +1003,11 @@
     renderers[state.tab](body);
     feedback(card);
   }
-  globalThis.luatoolsShowStatus = (message, action, targetAppId) => {
+  globalThis.luatoolsShowStatus = (message, action, targetAppId, preferences) => {
     if (globalThis.luatoolsStoreNative?.root !== root || (targetAppId != null && targetAppId !== appId)) return;
+    if (preferences && action?.startsWith('set-overlay-setting:')) {
+      Object.assign(settings,preferences);
+    }
     state.message = message ?? '';
     state.statusAt = Date.now();
     if (action) delete state.pendingActions[action];
