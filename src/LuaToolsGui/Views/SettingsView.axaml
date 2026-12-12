@@ -89,14 +89,14 @@
                                 <ComboBoxItem Content="Beta"/>
                             </ComboBox>
                         </Grid>
-                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                        <Grid ColumnDefinitions="*,*">
                             <Button x:Name="PackageUpdateButton"
                                     Grid.Column="0"
                                     Content="Update LuaTools via pacman"
                                     Click="UpdateLuaTools_Click"
                                     ToolTip.Tip="Build latest main as your user, then install the Arch package with Polkit authentication" />
                             <Button x:Name="SlsUpdateButton"
-                                    Grid.Column="1"
+                                    Grid.Column="1" Margin="8,0,0,0"
                                     Content="Update upstream SLSsteam"
                                     Click="UpdateSlsSteam_Click"
                                     ToolTip.Tip="Install the official SHA-256-verified AceSLS Arch package through pacman" />
