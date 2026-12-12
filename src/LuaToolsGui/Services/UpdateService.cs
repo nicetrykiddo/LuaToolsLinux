@@ -29,6 +29,10 @@ public class UpdateService
 
     /// <summary>Raised on the thread pool when an update has finished downloading and is ready.</summary>
     public event Action? UpdateReady;
+    /// <summary>Notifies package-managed users about newer source revisions without touching pacman.</summary>
+    public event Action<string>? PackageUpdateAvailable;
+
+    public string? PackageRevisionStatus { get; private set; }
 
     private string? _stagedAsset;
     private string? _stagedPortableArchive;
@@ -76,7 +80,14 @@ public class UpdateService
             return;
         }
         string? installed = InstalledAppImage;
-        if (installed is null) return; // development / package-managed build
+        if (installed is null)
+        {
+            // Arch packages belong to pacman; report a newer main revision but never mutate /usr/lib.
+            PackageRevisionStatus = await CheckPackageMainRevisionAsync();
+            if (PackageRevisionStatus?.StartsWith("Update available:", StringComparison.Ordinal) == true)
+                PackageUpdateAvailable?.Invoke(PackageRevisionStatus);
+            return;
+        }
 
         var current = Assembly.GetEntryAssembly()?.GetName().Version;
         if (current is null) return;
@@ -215,6 +226,36 @@ public class UpdateService
         if (image.Url is null) return null;
         var hash = candidates.FirstOrDefault(asset => asset.Name == image.Name + ".sha256");
         return hash.Url is null ? null : new VerifiedAsset(image.Url, hash.Url, image.Name);
+    }
+
+    /// <summary>For -git builds, determine whether current main contains newer commits.</summary>
+    private async Task<string?> CheckPackageMainRevisionAsync()
+    {
+        string? info = Assembly.GetEntryAssembly()?
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        int plus = info?.IndexOf('+') ?? -1;
+        if (plus < 0) return null;
+        string revision = info![(plus + 1)..];
+        if (revision.Length is < 7 or > 40 || !revision.All(Uri.IsHexDigit))
+            return null;
+
+        const string repo = "nicetrykiddo/LuaToolsLinux";
+        using var res = await _github.SendAsync(
+            $"https://api.github.com/repos/{repo}/compare/{revision}...main");
+        if (res is null || !res.IsSuccessStatusCode) return null;
+        using var doc = JsonDocument.Parse(await res.Content.ReadAsStreamAsync());
+        if (!doc.RootElement.TryGetProperty("status", out var status)) return null;
+        int commits = doc.RootElement.TryGetProperty("ahead_by", out var ahead) &&
+                      ahead.TryGetInt32(out int value) ? value : 0;
+        return status.GetString() switch
+        {
+            "ahead" when commits > 0 =>
+                $"Update available: main has {commits} newer commits. Install through your package manager or rebuild the source package.",
+            "identical" => "Your installed source matches main.",
+            "diverged" => "Your build has diverged from main. Review changes before updating.",
+            "behind" => "Your installed source is ahead of main.",
+            _ => null,
+        };
     }
 
     /// <summary>Parse "v1.2.3" / "1.2.3.4" tags into a comparable version.</summary>
