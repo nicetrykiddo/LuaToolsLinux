@@ -33,6 +33,8 @@ public class UpdateService
     private string? _stagedAsset;
     private string? _stagedPortableArchive;
     private bool _willApplyOnExit;
+    private bool _manuallyRequestedUpdate;
+    private readonly SemaphoreSlim _checkGate = new(1, 1);
 
     /// <summary>True once an update is downloaded and waiting to be applied.</summary>
     public bool HasStagedUpdate => _stagedAsset is not null || _stagedPortableArchive is not null;
@@ -42,7 +44,24 @@ public class UpdateService
     /// in order until one yields a usable update; the first success wins. No-op unless running an installed
     /// AppImage build (so `dotnet run` / dev builds never self-update).
     /// </summary>
-    public async Task CheckAndStageAsync()
+    public async Task CheckAndStageAsync(bool manual = false)
+    {
+        if (!manual && !new SettingsService().AutomaticApplicationUpdates) return;
+        await _checkGate.WaitAsync();
+        try
+        {
+            if (HasStagedUpdate)
+            {
+                if (manual) _manuallyRequestedUpdate = true;
+                return;
+            }
+            await CheckAndStageCoreAsync();
+            if (manual && HasStagedUpdate) _manuallyRequestedUpdate = true;
+        }
+        finally { _checkGate.Release(); }
+    }
+
+    private async Task CheckAndStageCoreAsync()
     {
         string channel = new SettingsService().UpdateChannel;
         if (PortableReleaseUpdate.IsPortableInstall(Environment.ProcessPath))
@@ -113,6 +132,7 @@ public class UpdateService
 
     /// <summary>Called when the desktop session exits after its services have stopped.</summary>
     public bool TryApplyOnExit() => _willApplyOnExit &&
+        (_manuallyRequestedUpdate || new SettingsService().AutomaticApplicationUpdates) &&
         (_stagedPortableArchive is { } archive
             ? PortableReleaseUpdate.LaunchInstaller(archive)
             : ApplyStaged());
