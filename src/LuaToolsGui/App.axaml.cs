@@ -115,7 +115,9 @@ public partial class App : Application
         {
             await _host.StartAsync();
             if (Program.SmokeTest) return;
-            // Only opted-in portable/AppImage installs stage updates. Package managers own AUR builds.
+            // Auto-update user-owned portable builds; notify instead of rewriting pacman packages.
+            _host.Services.GetRequiredService<UpdateService>().PackageUpdateAvailable += message =>
+                _host.Services.GetRequiredService<ToastService>().Show("LuaTools update available", message);
             if (_host.Services.GetRequiredService<SettingsService>().AutomaticApplicationUpdates)
                 _ = Task.Run(async () =>
                 {
