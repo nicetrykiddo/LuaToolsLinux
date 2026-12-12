@@ -17,14 +17,26 @@ public partial class DownloadsViewModel : ObservableObject
     private readonly ManifestJobFactory _jobs;
     private readonly SteamAutoCrackService _sac;
     private readonly ToastService _toast;
+    private readonly SteamLibraryService _steamLibrary;
+    private readonly SteamService _steam;
+
+    [ObservableProperty] private bool _isImportingDepot;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDepotImportStatus))]
+    private string _depotImportStatus = "";
+
+    public bool HasDepotImportStatus => DepotImportStatus.Length > 0;
 
     public DownloadsViewModel(DownloadQueue queue, ManifestJobFactory jobs, SteamAutoCrackService sac,
-        ToastService toast)
+        ToastService toast, SteamLibraryService steamLibrary, SteamService steam)
     {
         _queue = queue;
         _jobs = jobs;
         _sac = sac;
         _toast = toast;
+        _steamLibrary = steamLibrary;
+        _steam = steam;
 
         _queue.Items.CollectionChanged += (_, _) => RaiseCounts();
         _queue.History.CollectionChanged += (_, _) => RaiseCounts();
@@ -182,6 +194,68 @@ public partial class DownloadsViewModel : ObservableObject
 
     [RelayCommand]
     private void MoveDown(DownloadItem item) => _queue.Move(item, +1);
+
+    /// <summary>
+    /// Reuse a completed depot download in the exact game directory Steam registered.
+    /// No manual path selection, fake appmanifest, or overwrite of existing Steam files.
+    /// Steam must be closed for the transfer; the user approves that shutdown.
+    /// </summary>
+    [RelayCommand]
+    private async Task ImportDepotToSteam(DownloadHistoryEntry entry)
+    {
+        if (IsImportingDepot || !entry.CanImportToSteam) return;
+        string? folder = entry.Record.RevealPath;
+        if (folder is null) return;
+
+        try
+        {
+            // Resolve BEFORE stopping Steam so a missing appmanifest does not
+            // interrupt the user's current game or ongoing download.
+            string target = DepotSteamImport.ResolveDestination(_steamLibrary, entry.AppId);
+            if (SteamService.IsSteamRunning())
+            {
+                var confirm = LuaToolsGui.Platform.DialogService.Show(
+                    "LuaTools will close Steam normally, move the completed depot files into the library Steam selected, then reopen Steam. Existing Steam files will not be overwritten. Continue?",
+                    "Use downloaded files in Steam",
+                    LuaToolsGui.Platform.DialogButton.YesNo,
+                    LuaToolsGui.Platform.DialogIcon.Warning,
+                    LuaToolsGui.Platform.DialogResult.No);
+                if (confirm != LuaToolsGui.Platform.DialogResult.Yes) return;
+            }
+
+            IsImportingDepot = true;
+            DepotImportStatus = "Closing Steam and transferring downloaded files…";
+            var result = await Task.Run(() =>
+            {
+                if (SteamService.IsSteamRunning()) _steam.StopSteam();
+                if (SteamService.IsSteamRunning())
+                    throw new IOException("Steam is still running. No game files were moved.");
+                // Steam's appmanifest might have been changed at shutdown.
+                string currentTarget = DepotSteamImport.ResolveDestination(_steamLibrary, entry.AppId);
+                if (!string.Equals(target, currentTarget, OperatingSystem.IsWindows()
+                        ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                    throw new IOException("Steam changed the game install folder. No game files were moved.");
+                return DepotSteamImport.MoveFiles(folder, currentTarget);
+            });
+
+            _queue.MarkDepotHistoryImported(entry, result.Destination);
+            bool opened = _steam.StartSteam();
+            if (opened)
+                SteamService.OpenUrl("steam://install/" + entry.AppId);
+            DepotImportStatus = "Game files transferred to Steam's library. Steam must validate the download before the game is installed.";
+            _toast.Show("Steam depot handoff",
+                "Transferred " + result.Moved + " files; " + result.Existing +
+                " already existed in Steam. " + (opened
+                    ? "Check Steam Downloads for verification."
+                    : "Open Steam to validate the installation."));
+        }
+        catch (Exception ex)
+        {
+            DepotImportStatus = ex.Message;
+            _toast.Show("Steam depot handoff", ex.Message, error: true);
+        }
+        finally { IsImportingDepot = false; }
+    }
 
     [RelayCommand]
     private void ClearHistory()
