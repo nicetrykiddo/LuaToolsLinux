@@ -62,6 +62,11 @@ public partial class DownloadHistoryEntry : ObservableObject
 
     public bool CanShowInFolder => !string.IsNullOrWhiteSpace(Record.RevealPath);
 
+    // A completed depot download is reusable even after the desktop app restarts.
+    public bool CanImportToSteam => Status == DownloadStatus.Completed &&
+        Record.Kind == nameof(DownloadKind.Depot) && AppId > 0 &&
+        DepotDownloaderService.HasDownloadedContent(Record.RevealPath);
+
     public string WhenLabel =>
         DateTimeOffset.FromUnixTimeMilliseconds(Record.CompletedAtMs).LocalDateTime.ToString("g");
 
