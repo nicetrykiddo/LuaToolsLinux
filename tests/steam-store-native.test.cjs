@@ -176,6 +176,51 @@ test('trusted click sends source lookup for this app, not another app', () => {
   assert.equal(next.action, 'lookup-sources');
   assert.equal(next.appId, 1888660);
 });
+test('Store drops unprocessed commands when navigation changes the game', () => {
+  const game={AppId:1888660,LuaImported:true,SteamInstallState:'Installed'};
+  const f=fixture('https://store.steampowered.com/app/1888660/',[game]);
+  f.evaluate();
+  const shadow=f.document.getElementById('luatools-store-controls').shadow;
+  findButton(shadow,'Manage game').click();
+  findButton(shadow,'Add game').click();
+  findButton(shadow,'Remove from LuaTools').click();
+  findButton(shadow,'Confirm removal').click();
+  f.context.location.pathname='/app/105600/';
+  assert.equal(f.evaluate(),null);
+  const current=f.document.getElementById('luatools-store-controls').shadow;
+  findButton(current,'Add with LuaTools').click();
+  const request=f.evaluate();
+  assert.equal(request.action,'lookup-sources');
+  assert.equal(request.appId,105600);
+  assert.equal(f.evaluate(),null);
+});
+test('Store drops pending actions if the purchase section disappears before a poll', () => {
+  const f=fixture('https://store.steampowered.com/app/1888660/');
+  f.evaluate();
+  const shadow=f.document.getElementById('luatools-store-controls').shadow;
+  findButton(shadow,'Add with LuaTools').click();
+  f.purchase.remove();
+  assert.equal(f.evaluate(),null);
+  assert.equal(f.document.getElementById('luatools-store-controls'),null);
+  f.product.append(f.purchase);
+  assert.equal(f.evaluate(),null);
+  assert.ok(findButton(f.document.getElementById('luatools-store-controls').shadow,'Add with LuaTools'));
+});
+test('Store discards selected files and late file picker results after switching apps', () => {
+  const f=fixture('https://store.steampowered.com/app/1888660/');
+  f.evaluate();
+  const shadow=f.document.getElementById('luatools-store-controls').shadow;
+  findButton(shadow,'More LuaTools options').click();
+  const input=children(shadow).find(node=>node.type==='file');
+  input.files=[{name:'1888660.lua'}];
+  input.events.change[0]({isTrusted:true});
+  assert.equal(f.context.luatoolsSelectedFile,input.files[0]);
+  f.context.location.pathname='/app/105600/';
+  assert.equal(f.evaluate(),null);
+  assert.equal(f.context.luatoolsSelectedFile,null);
+  input.events.change[0]({isTrusted:true});
+  assert.equal(f.evaluate(),null);
+});
 test('imported Lua offers a Steam install retry for a game not installed', () => {
   const game={
     AppId:2406770,Name:'Bodycam',LuaImported:true,SteamInstallState:'NotStarted',
@@ -291,7 +336,9 @@ test('file import keeps a spinner until the import callback finishes', () => {
   const action=f.evaluate();
   assert.equal(action.action,'import-file');
   f.context.luatoolsSelectedFile=null;
-  f.context.luatoolsShowImportStatus('Lua metadata imported.',null);
+  f.context.luatoolsShowImportStatus('Different game.',null,105600);
+  assert.equal(findButton(root.shadow,'Importing…').disabled,true);
+  f.context.luatoolsShowImportStatus('Lua metadata imported.',null,1888660);
   assert.ok(findButton(root.shadow,'Import a file'));
 });
 
@@ -850,6 +897,48 @@ test('Store preserves a draft build name across download updates',()=>{
   assert.equal(f.evaluate().label,'New name');
 });
 
+test('Store delete confirmation belongs only to the selected inactive build',()=>{
+  const active={Hash:'a'.repeat(64),Label:'Current',Active:true};
+  const older={Hash:'b'.repeat(64),Label:'Old version',Active:false};
+  const game={AppId:1888660,LuaImported:true,SavedBuilds:[active,older]};
+  const f=fixture('https://store.steampowered.com/app/1888660/',[game]);
+  f.evaluate();
+  const shadow=f.document.getElementById('luatools-store-controls').shadow;
+  findButton(shadow,'Manage game').click();
+  const select=build=>{
+    const picker=children(shadow).find(n=>n.tagName==='select');
+    picker.value=build.Hash;
+    picker.events.change[0]({isTrusted:true});
+  };
+  select(older);
+  findButton(shadow,'Delete saved version').click();
+  const stale=findButton(shadow,'Confirm delete');
+  assert.ok(stale);
+  assert.ok(children(shadow).some(n=>n.textContent.includes('Delete “Old version”')));
+  select(active);
+  assert.equal(findButton(shadow,'Confirm delete'),undefined);
+  stale.click();
+  assert.equal(f.evaluate(),null);
+
+  select(older);
+  findButton(shadow,'Delete saved version').click();
+  f.evaluate([{...game,SavedBuilds:[{...older,Active:true}]}]);
+  assert.equal(findButton(shadow,'Confirm delete'),undefined);
+  f.evaluate();
+  assert.equal(findButton(shadow,'Confirm delete'),undefined);
+  findButton(shadow,'Delete saved version').click();
+  f.evaluate([{...game,SavedBuilds:[active]}]);
+  assert.equal(findButton(shadow,'Confirm delete'),undefined);
+  assert.equal(findButton(shadow,'Delete saved version').disabled,true);
+  f.evaluate();
+  select(older);
+  findButton(shadow,'Delete saved version').click();
+  findButton(shadow,'Confirm delete').click();
+  const request=f.evaluate();
+  assert.equal(request.action,'delete-build');
+  assert.equal(request.buildHash,older.Hash);
+});
+
 test('Store keeps working desktop shortcuts but omits Library navigation for an untracked app',()=>{
   const f=fixture('https://store.steampowered.com/app/105600/');
   f.evaluate();
@@ -884,6 +973,8 @@ test('desktop queue controls show pending feedback for the specific operation',(
   assert.equal(request.operation,'pause');
   assert.equal(request.itemId,'a'.repeat(32));
   assert.equal(f.evaluate([],[],[],settings),null);
+  f.context.luatoolsShowStatus('Unavailable.','desktop-queue-control:'+request.itemId+':pause',105600);
+  assert.notEqual(findButton(shadow,'Pause').disabled,true);
 });
 
 test('the Store unlocks a navigation button only for the matching handoff',()=>{
@@ -898,4 +989,64 @@ test('the Store unlocks a navigation button only for the matching handoff',()=>{
   assert.equal(findButton(shadow,'All settings').disabled,true);
   f.context.luatoolsNavigationFinished('desktop-settings',105600);
   assert.notEqual(findButton(shadow,'All settings').disabled,true);
+});
+
+test('fast duplicate Fixes and source results end the right spinner without waiting for a timeout', () => {
+  const f=fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/');
+  const poll=(sources,fixes)=>f.evaluate([],[
+    {AppId:1888660,RequestId:sources,Phase:'failed',Busy:false,Message:'Offline',Sources:[]}
+  ],[],{FixCatalog:[{AppId:1888660,RequestId:fixes,Phase:'ready',Fixes:[]}]});
+  poll(1,1);
+  const {shadow}=f.document.getElementById('luatools-store-controls');
+  findButton(shadow,'Add with LuaTools').click();
+  findButton(shadow,'Find available sources').click();
+  assert.equal(poll(1,1).action,'lookup-sources');
+  assert.equal(findButton(shadow,'Checking available sources…').disabled,true);
+  findButton(shadow,'Fixes').click();
+  findButton(shadow,'Refresh online fixes').click();
+  assert.equal(poll(1,1).action,'lookup-fixes');
+  poll(1,2);
+  assert.notEqual(findButton(shadow,'Refresh online fixes').disabled,true);
+  findButton(shadow,'Add game').click();
+  assert.equal(findButton(shadow,'Checking available sources…').disabled,true);
+  poll(2,2);
+  assert.notEqual(findButton(shadow,'Find available sources').disabled,true);
+});
+
+test('Store acknowledgements unlock only the matching setting on the originating game',()=>{
+  const f=fixture('https://store.steampowered.com/app/105600/');
+  f.evaluate();
+  const {shadow}=f.document.getElementById('luatools-store-controls');
+  const toggle=key=>children(shadow).find(n=>n.dataset.action==='toggle:'+key);
+  findButton(shadow,'More LuaTools options').click();
+  findButton(shadow,'Account').click();
+  toggle('fast-fetch').click();
+  toggle('auto-update').click();
+  assert.equal(f.evaluate().setting,'fast-fetch');
+  f.context.luatoolsShowStatus('Saved.','set-overlay-setting:fast-fetch',1888660);
+  assert.equal(toggle('fast-fetch').disabled,true);
+  f.context.luatoolsShowStatus('Could not save.','set-overlay-setting:fast-fetch',105600);
+  assert.notEqual(toggle('fast-fetch').disabled,true);
+  assert.equal(toggle('auto-update').disabled,true);
+  assert.equal(f.evaluate().setting,'auto-update');
+  f.context.luatoolsShowStatus('Saved.','set-overlay-setting:auto-update',105600);
+  assert.notEqual(toggle('auto-update').disabled,true);
+  assert.equal(shadow.querySelector('.feedback').dataset.pending,'false');
+});
+
+test('a failed preset save can be retried immediately',()=>{
+  const game={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'Installed',
+    SavedBuilds:[],Depots:[],Fixes:[],CanFetchManifests:false};
+  const f=fixture('https://store.steampowered.com/app/105600/',[game]);
+  f.evaluate();
+  const {shadow}=f.document.getElementById('luatools-store-controls');
+  findButton(shadow,'Manage game').click();
+  const save=()=>findButton(shadow,'Save current as preset');
+  save().click();
+  assert.equal(f.evaluate().action,'save-preset');
+  assert.equal(save().disabled,true);
+  f.context.luatoolsShowStatus('Could not save changes.','save-preset',105600);
+  assert.notEqual(save().disabled,true);
+  save().click();
+  assert.equal(f.evaluate().action,'save-preset');
 });

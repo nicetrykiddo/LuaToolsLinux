@@ -10,7 +10,7 @@ internal sealed class OverlayFixCatalog(CancellationToken stopping)
 {
     internal sealed record Fix(string Id, string Title, string? Description, bool HasManifest,
         bool HasFix, string? CreatedAt, string? ManifestFilename, string? FixFilename);
-    internal sealed record View(long AppId, string Phase, string? Message, Fix[] Fixes);
+    internal sealed record View(long AppId, string Phase, string? Message, Fix[] Fixes, long RequestId = 0);
     private sealed class Entry(long appId)
     {
         internal View Current = new(appId, "idle", null, []);
@@ -27,7 +27,8 @@ internal sealed class OverlayFixCatalog(CancellationToken stopping)
         {
             var current = Volatile.Read(ref entry.Current);
             if (current.Phase == "checking") return false;
-            Volatile.Write(ref entry.Current, new View(appId, "checking", "Checking fix catalog…", []));
+            var pending = new View(appId, "checking", "Checking fix catalog…", [], current.RequestId + 1);
+            Volatile.Write(ref entry.Current, pending);
             _ = Task.Run(async () =>
             {
                 try
@@ -38,28 +39,38 @@ internal sealed class OverlayFixCatalog(CancellationToken stopping)
                         "/api/denuvo/fixes?appid=" + appId, stopping);
                     if (response.StatusCode == HttpStatusCode.NotFound)
                     {
-                        Volatile.Write(ref entry.Current, new View(appId, "ready", null, []));
+                        Volatile.Write(ref entry.Current, pending with { Phase = "ready", Message = null });
                         return;
                     }
                     response.EnsureSuccessStatusCode();
                     var data = await response.Content.ReadFromJsonAsync<DenuvoFixesResponse>(
                         cancellationToken: stopping);
-                    var fixes = data?.Fixes?.Take(30)
-                        .Select(fix => new Fix(fix.Id, fix.Title.Length > 200 ? fix.Title[..200] : fix.Title,
-                            fix.Description?.Length > 800 ? fix.Description[..800] : fix.Description,
-                            fix.HasManifest, fix.HasFix, fix.CreatedAt,
-                            fix.ManifestFilename, fix.FixFilename)).ToArray() ?? [];
-                    Volatile.Write(ref entry.Current, new View(appId, "ready", null, fixes));
+                    Volatile.Write(ref entry.Current, pending with
+                    {
+                        Phase = "ready", Message = null, Fixes = ReadFixes(data)
+                    });
                 }
                 catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
-                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or
-                    System.Text.Json.JsonException or NotSupportedException)
+                catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or
+                    System.Text.Json.JsonException or NotSupportedException or IOException)
                 {
-                    Volatile.Write(ref entry.Current, new View(appId, "failed",
-                        "Could not load fixes: " + ex.Message, []));
+                    Volatile.Write(ref entry.Current, pending with
+                    {
+                        Phase = "failed", Message = "Could not load fixes: " + ex.Message
+                    });
                 }
             }, stopping);
             return true;
         }
     }
+
+    // A malformed catalog row must not leave the page stuck on "Checking fix catalog".
+    internal static Fix[] ReadFixes(DenuvoFixesResponse? data) =>
+        data?.Fixes?.Where(fix => fix is { Id.Length: > 0 and <= 128 } &&
+                !string.IsNullOrWhiteSpace(fix.Id) && !string.IsNullOrWhiteSpace(fix.Title))
+            .Take(30)
+            .Select(fix => new Fix(fix.Id, fix.Title.Length > 200 ? fix.Title[..200] : fix.Title,
+                fix.Description?.Length > 800 ? fix.Description[..800] : fix.Description,
+                fix.HasManifest, fix.HasFix, fix.CreatedAt,
+                fix.ManifestFilename, fix.FixFilename)).ToArray() ?? [];
 }

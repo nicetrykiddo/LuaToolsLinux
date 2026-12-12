@@ -14,7 +14,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
 {
     internal sealed record Source(string Name, string Label, bool CanDownload, string? Hint = null);
     internal sealed record View(long AppId, string Phase, string? Message, Source[] Sources,
-        double? Progress = null, bool SteamInstallAttempt = false, int InstallRequests = 0)
+        double? Progress = null, bool SteamInstallAttempt = false, int RequestId = 0)
     {
         public bool Busy => Phase is "checking" or "downloading" or "installing" or "registering";
     }
@@ -23,7 +23,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
     {
         internal View Current = initial;
         internal CancellationTokenSource? Cancellation;
-        internal int InstallRequests;
+        internal int RequestId;
     }
 
     private readonly ConcurrentDictionary<long, Entry> _entries = [];
@@ -33,7 +33,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
         _entries.TryGetValue(appId, out var entry) ? Volatile.Read(ref entry.Current) : null;
 
     internal View[] Snapshot() => _entries.Values
-        .Select(entry => Volatile.Read(ref entry.Current) with { InstallRequests = entry.InstallRequests }).ToArray();
+        .Select(entry => Volatile.Read(ref entry.Current) with { RequestId = entry.RequestId }).ToArray();
 
     internal bool CheckSources(long appId)
     {
@@ -41,6 +41,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
         var entry = _entries.GetOrAdd(appId, id =>
             new Entry(new View(id, "idle", null, [])));
         if (Volatile.Read(ref entry.Current).Busy) return false;
+        entry.RequestId++;
         var current = new View(appId, "checking", "Checking available sources…", []);
         Volatile.Write(ref entry.Current, current);
         _ = Task.Run(async () =>
@@ -95,6 +96,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
         var prior = Volatile.Read(ref entry.Current);
         if (prior.Phase != "ready" || !prior.Sources.Any(x => x.Name == source && x.CanDownload)) return false;
 
+        entry.RequestId++;
         var cancellation = CancellationTokenSource.CreateLinkedTokenSource(stop);
         entry.Cancellation?.Dispose();
         entry.Cancellation = cancellation;
@@ -174,7 +176,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
         var entry = _entries.GetOrAdd(appId, id => new Entry(new View(id, "idle", null, [])));
         var prior = Volatile.Read(ref entry.Current);
         if (prior.Busy) return false;
-        entry.InstallRequests++;
+        entry.RequestId++;
         var cancellation = CancellationTokenSource.CreateLinkedTokenSource(stop);
         entry.Cancellation?.Dispose();
         entry.Cancellation = cancellation;
@@ -197,7 +199,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                 Volatile.Write(ref entry.Current, new View(appId, "failed",
                     "Steam install request failed: " + ex.Message, prior.Sources, SteamInstallAttempt: true));
             }
-        }, cancellation.Token);
+        });
         return true;
     }
 
@@ -309,6 +311,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
             new Entry(new View(id, "idle", null, [])));
         var prior = Volatile.Read(ref entry.Current);
         if (prior.Busy) return false;
+        entry.RequestId++;
         var cancellation = CancellationTokenSource.CreateLinkedTokenSource(stop);
         entry.Cancellation?.Dispose();
         entry.Cancellation = cancellation;
@@ -388,7 +391,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
             {
                 if (staged is not null) ManifestJobFactory.DeleteStaged(staged);
             }
-        }, cancellation.Token);
+        });
         return true;
     }
 

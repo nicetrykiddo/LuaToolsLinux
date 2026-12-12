@@ -346,6 +346,7 @@ internal static class StandaloneOverlay
                                 Console.Error.WriteLine("Overlay tab: " + ex.Message);
                                 continue;
                             }
+                            if (action is null) continue;
                             if (action is { Action: "import-file" or "replace-lua" or "remove-luatools" or
                                 "install-game" or "switch-build" or "save-preset" or "rename-build" or
                                 "delete-build" or "edit-depot" or "desktop-queue-fix" or "revert-fix" })
@@ -365,7 +366,12 @@ internal static class StandaloneOverlay
                             {
                                 try { await HandleImportAsync(action, connection, steam, settings, stop.Token); }
                                 catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
-                                catch (Exception ex) { Console.Error.WriteLine("Overlay import: " + ex.Message); }
+                                catch (Exception ex)
+                                {
+                                    connection.PendingReplacement = null;
+                                    await connection.ShowImportStatusAsync("Could not import: " + ex.Message,
+                                        action.AppId, stop.Token);
+                                }
                                 continue;
                             }
                             if (action is { Action: "remove-luatools" } removal)
@@ -393,7 +399,7 @@ internal static class StandaloneOverlay
                                         result = "Removal failed: " + ex.Message;
                                     }
                                 }
-                                await connection.ShowStatusAsync(result, stop.Token, "remove-luatools");
+                                await connection.ShowStatusAsync(result, stop.Token, removal);
                                 continue;
                             }
                             if (action is { Action: "load-build-history" } historyRequest)
@@ -409,7 +415,7 @@ internal static class StandaloneOverlay
                                         queueOperation, queueItem));
                                 await connection.ShowStatusAsync(sent
                                     ? "Sent to desktop download manager."
-                                    : "Desktop downloads are not available. Open the desktop app.", stop.Token);
+                                    : "Desktop downloads are not available. Open the desktop app.", stop.Token, action);
                                 continue;
                             }
                             if (action is { Action: "lookup-sources" } lookup)
@@ -420,7 +426,6 @@ internal static class StandaloneOverlay
                             if (action is { Action: "desktop-queue-fix", FixId: { } selectedFixId,
                                 Operation: { } slot } requestFix)
                             {
-                                string statusAction = $"desktop-queue-fix:{selectedFixId}:{slot}";
                                 var game = games.FirstOrDefault(item => item.AppId == requestFix.AppId);
                                 var available = fixCatalog.Snapshot().FirstOrDefault(
                                     item => item.AppId == requestFix.AppId && item.Phase == "ready");
@@ -446,7 +451,7 @@ internal static class StandaloneOverlay
                                         FileName: filename[..Math.Min(200, filename.Length)]);
                                     status = await QueueOnlineFixAsync(command, stop.Token);
                                 }
-                                await connection.ShowStatusAsync(status, stop.Token, statusAction, requestFix.AppId);
+                                await connection.ShowStatusAsync(status, stop.Token, requestFix);
                                 continue;
                             }
                             if (action is { Action: "lookup-fixes" } fixLookup)
@@ -458,28 +463,29 @@ internal static class StandaloneOverlay
                             {
                                 if (!storeAdds.StartDownload(source.AppId, sourceName))
                                     await connection.ShowStatusAsync(
-                                        "Import request was not accepted. Refresh the source list and try again.", stop.Token);
+                                        "Import request was not accepted. Refresh the source list and try again.", stop.Token, source);
                                 continue;
                             }
                             if (action is { Action: "install-game" } install)
                             {
                                 if (!games.Any(game => game.AppId == install.AppId && game.LuaImported))
-                                    await connection.ShowStatusAsync("Import a Lua file first.", stop.Token, "install-game");
+                                    await connection.ShowStatusAsync("Import a Lua file first.", stop.Token, install);
                                 else if (!storeAdds.StartInstall(install.AppId))
                                     await connection.ShowStatusAsync(
-                                        "An import or install request is already running for this game.", stop.Token, "install-game");
+                                        "An import or install request is already running for this game.", stop.Token, install);
                                 continue;
                             }
                             if (action is { Action: "generate-dlc" } generate)
                             {
                                 if (!storeAdds.GenerateDlc(generate.AppId))
                                     await connection.ShowStatusAsync(
-                                        "A metadata operation is already running for this game.", stop.Token);
+                                        "A metadata operation is already running for this game.", stop.Token, generate);
                                 continue;
                             }
                             if (action is { Action: "cancel-import-download" } cancelDownload)
                             {
-                                storeAdds.Cancel(cancelDownload.AppId);
+                                if (!storeAdds.Cancel(cancelDownload.AppId))
+                                    await connection.ShowStatusAsync("This download is no longer cancellable.", stop.Token, cancelDownload);
                                 continue;
                             }
                             if (action is { Action: "fetch-manifests" } fetch)
@@ -487,6 +493,8 @@ internal static class StandaloneOverlay
                                 var game = games.FirstOrDefault(candidate => candidate.AppId == fetch.AppId);
                                 if (game is not null && manifestJobs.Enqueue(game))
                                     manifestJobs.Advance(games, DateTimeOffset.UtcNow);
+                                else
+                                    await connection.ShowStatusAsync("Manifest sync has changed. Check Downloads for the current status.", stop.Token, action);
                                 continue;
                             }
                             if (action is { Action: "pause-manifests" or "resume-manifests" or
@@ -494,6 +502,8 @@ internal static class StandaloneOverlay
                             {
                                 if (manifestJobs.Control(control.AppId, control.Action))
                                     manifestJobs.Advance(games, DateTimeOffset.UtcNow);
+                                else
+                                    await connection.ShowStatusAsync("Manifest sync has changed. Check Downloads for the current status.", stop.Token, action);
                                 continue;
                             }
                             if (action is { Action: "set-overlay-setting", Setting: { } option, SettingValue: { } value })
@@ -501,7 +511,7 @@ internal static class StandaloneOverlay
                                 string status = SaveOverlaySetting(settings, option, value)
                                     ? "Saved. Steam and the desktop app share these settings."
                                     : "Could not save that setting.";
-                                await connection.ShowStatusAsync(status, stop.Token);
+                                await connection.ShowStatusAsync(status, stop.Token, action);
                                 continue;
                             }
                             if (action is { Action: "sign-in" })
@@ -532,7 +542,7 @@ internal static class StandaloneOverlay
                                         ? "Saved version selected. Check Depots to see which version Steam has installed."
                                         : "Could not switch to that saved build. The Lua file or build may have changed.";
                                 }
-                                await connection.ShowStatusAsync(status, stop.Token);
+                                await connection.ShowStatusAsync(status, stop.Token, action);
                                 continue;
                             }
                             if (action is { Action: "save-preset" or "rename-build" or "delete-build" or
@@ -547,7 +557,7 @@ internal static class StandaloneOverlay
                                     if (gameLock is null)
                                     {
                                         await connection.ShowStatusAsync(
-                                            "A LuaTools operation is active. Finish it before editing this game.", stop.Token);
+                                            "A LuaTools operation is active. Finish it before editing this game.", stop.Token, editing);
                                         continue;
                                     }
                                     try
@@ -571,7 +581,7 @@ internal static class StandaloneOverlay
                                         status = "Could not save changes: " + ex.Message;
                                     }
                                 }
-                                await connection.ShowStatusAsync(status, stop.Token);
+                                await connection.ShowStatusAsync(status, stop.Token, action);
                                 continue;
                             }
                             if (action is { Action: "revert-fix", FixId: { } fixId } revert)
@@ -586,26 +596,27 @@ internal static class StandaloneOverlay
                                         library, index, selected.AppId, fixId, selected.Name), stop.Token);
                                     status = result.Message ?? (result.Ok ? "Fix reverted." : "Could not revert the fix.");
                                 }
-                                await connection.ShowStatusAsync(status, stop.Token, "revert-fix", revert.AppId);
+                                await connection.ShowStatusAsync(status, stop.Token, revert);
                                 continue;
                             }
-                            string? steamUri = action is { Action: "open-downloads" } ? "steam://open/downloads" : null;
-                            if (steamUri is null && (action is not { } request ||
-                                !TryGetGameActionUri(request.Action, request.AppId, games, out steamUri)))
+                            string? steamUri = action.Action == "open-downloads" ? "steam://open/downloads" : null;
+                            if (steamUri is null && !TryGetGameActionUri(action.Action, action.AppId, games, out steamUri))
+                            {
+                                await connection.ShowStatusAsync("This action is no longer available for this game.", stop.Token, action);
                                 continue;
+                            }
                             try
                             {
                                 await OpenGameActionAsync(steamUri!, stop.Token,
-                                    forwardToSteam: action?.Action == "steam-launch-options");
+                                    forwardToSteam: action.Action == "steam-launch-options");
                             }
                             catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
                             catch (Exception ex)
                             {
                                 Console.Error.WriteLine("Steam action: " + ex.Message);
-                                await connection.ShowStatusAsync("Steam did not accept that request: " + ex.Message, stop.Token);
+                                await connection.ShowStatusAsync("Steam did not accept that request: " + ex.Message, stop.Token, action);
                             }
-                            if (action is not null)
-                                await connection.FinishNavigationAsync(action.Action, action.AppId, stop.Token);
+                            await connection.FinishNavigationAsync(action.Action, action.AppId, stop.Token);
                         }
                     }
                     foreach (var uri in connections.Keys.Where(uri => !current.Contains(uri)).ToArray())
@@ -729,21 +740,22 @@ internal static class StandaloneOverlay
         connection.PendingReplacement = null;
         if (request.Action == "cancel-import")
         {
-            await connection.ShowImportStatusAsync("Import canceled.", ct);
+            await connection.ShowImportStatusAsync("Import canceled.", request.AppId, ct);
             return;
         }
         if (request.Action == "replace-lua")
         {
             string status = "Select the Lua file again.";
-            if (pending is not null)
+            if (pending is not null && pending.Value.Page == request.AppId)
             {
-                using var gate = SharedDownloadLock.TryAcquireApp(pending.Preview.AppId);
+                var review = pending.Value.Review;
+                using var gate = SharedDownloadLock.TryAcquireApp(review.Preview.AppId);
                 status = gate is null
                     ? "A LuaTools operation is active. Select the file again when it finishes."
-                    : OverlayLuaReplacement.Apply(pending, CreateInstaller(steam, settings),
+                    : OverlayLuaReplacement.Apply(review, CreateInstaller(steam, settings),
                         Path.Combine(AppPaths.DataDir, "lua-backups"));
             }
-            await connection.ShowImportStatusAsync(status, ct);
+            await connection.ShowImportStatusAsync(status, request.AppId, ct);
             return;
         }
         string path = request.ImportPath!;
@@ -768,19 +780,19 @@ internal static class StandaloneOverlay
                 catch (UnauthorizedAccessException) { replacement = null; }
                 if (manifestOnly)
                 {
-                    await connection.ShowImportStatusAsync(ImportLocalFile(path, steam, settings), ct);
+                    await connection.ShowImportStatusAsync(ImportLocalFile(path, steam, settings), request.AppId, ct);
                     return;
                 }
-                connection.PendingReplacement = replacement;
+                if (replacement is not null) connection.PendingReplacement = (request.AppId, replacement);
                 await connection.ShowImportStatusAsync(
                     replacement is null ? "Could not compare the Lua files. Check the App ID and file permissions." :
                         $"Review the Lua changes for App ID {appId}.",
-                    ct, replacement?.Preview);
+                    request.AppId, ct, replacement?.Preview);
                 return;
             }
         }
 
-        await connection.ShowImportStatusAsync(ImportLocalFile(path, steam, settings), ct);
+        await connection.ShowImportStatusAsync(ImportLocalFile(path, steam, settings), request.AppId, ct);
     }
 
     internal static string ImportLocalFile(string path, SteamService steam, SettingsService settings)
@@ -864,7 +876,21 @@ internal static class StandaloneOverlay
         catch (UnauthorizedAccessException) { return false; }
     }
 
-    private sealed record OverlayRequest(string Action, long AppId = 0, string? ImportPath = null, string? FixId = null, string? BuildHash = null, string? Setting = null, string? SettingValue = null, string? SourceName = null, string? Label = null, long DepotId = 0, string? ItemId = null, string? Operation = null);
+    internal sealed record OverlayRequest(string Action, long AppId, string? ImportPath = null,
+        string? FixId = null, string? BuildHash = null, string? Setting = null, string? SettingValue = null,
+        string? SourceName = null, string? Label = null, long DepotId = 0, string? ItemId = null, string? Operation = null)
+    {
+        // Match requestKey in store-native.js so a reply unlocks only the originating control.
+        internal string StatusKey => Action switch
+        {
+            "edit-depot" => $"{Action}:{DepotId}:{Setting}",
+            "set-overlay-setting" => $"{Action}:{Setting}",
+            "switch-build" => $"{Action}:{BuildHash}",
+            "desktop-queue-control" => $"{Action}:{ItemId}:{Operation}",
+            "desktop-queue-fix" => $"{Action}:{FixId}:{Operation}",
+            _ => Action
+        };
+    }
 
     internal static bool TryGetGameActionUri(string action, long id, IReadOnlyList<GameState> games, out string? uri)
     {
@@ -946,7 +972,7 @@ internal static class StandaloneOverlay
         private int _requestId;
         private string? _frameId;
         private int _contextId;
-        internal OverlayLuaReplacement.Pending? PendingReplacement { get; set; }
+        internal (long Page, OverlayLuaReplacement.Pending Review)? PendingReplacement { get; set; }
 
         private void ResetContext()
         {
@@ -1010,18 +1036,21 @@ internal static class StandaloneOverlay
                 value.ValueKind != JsonValueKind.Object ||
                 !value.TryGetProperty("action", out var action) || action.ValueKind != JsonValueKind.String)
                 return null;
+            if (!value.TryGetProperty("appId", out var appId) || appId.ValueKind != JsonValueKind.Number ||
+                !appId.TryGetInt64(out long numericId) || numericId is <= 0 or > uint.MaxValue)
+                return null;
             if (action.GetString() == "import-file")
             {
                 try
                 {
                     string? path = await ReadSelectedFilePathAsync(timeout.Token);
-                    if (path is not null) return new OverlayRequest("import-file", ImportPath: path);
-                    await ShowImportStatusAsync("Could not read the selected file.", ct);
+                    if (path is not null) return new OverlayRequest("import-file", numericId, ImportPath: path);
+                    await ShowImportStatusAsync("Could not read the selected file.", numericId, ct);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                 catch (Exception)
                 {
-                    await ShowImportStatusAsync("Could not read the selected file.", ct);
+                    await ShowImportStatusAsync("Could not read the selected file.", numericId, ct);
                 }
                 return null;
             }
@@ -1031,11 +1060,8 @@ internal static class StandaloneOverlay
                 selectedFix.GetString() is { Length: > 0 and <= 128 } selectedFixId &&
                 value.TryGetProperty("slot", out var selectedSlot) &&
                 selectedSlot.ValueKind == JsonValueKind.String &&
-                selectedSlot.GetString() is "manifest" or "fix" &&
-                value.TryGetProperty("appId", out var selectedApp) &&
-                selectedApp.TryGetInt64(out long selectedAppId) &&
-                selectedAppId is > 0 and <= uint.MaxValue)
-                return new OverlayRequest("desktop-queue-fix", selectedAppId,
+                selectedSlot.GetString() is "manifest" or "fix")
+                return new OverlayRequest("desktop-queue-fix", numericId,
                     FixId: selectedFixId, Operation: selectedSlot.GetString());
             if (action.GetString() == "desktop-queue-control" &&
                 value.TryGetProperty("itemId", out var queueItem) &&
@@ -1045,17 +1071,15 @@ internal static class StandaloneOverlay
                 value.TryGetProperty("operation", out var queueOperation) &&
                 queueOperation.ValueKind == JsonValueKind.String &&
                 queueOperation.GetString() is "cancel" or "pause" or "resume" or "retry" or "remove")
-                return new OverlayRequest("desktop-queue-control",
+                return new OverlayRequest("desktop-queue-control", numericId,
                     ItemId: item, Operation: queueOperation.GetString());
             if (action.GetString() == "set-overlay-setting" &&
                 value.TryGetProperty("setting", out var setting) && setting.ValueKind == JsonValueKind.String &&
                 value.TryGetProperty("value", out var settingValue) && settingValue.ValueKind == JsonValueKind.String)
-                return new OverlayRequest("set-overlay-setting", Setting: setting.GetString(),
+                return new OverlayRequest("set-overlay-setting", numericId, Setting: setting.GetString(),
                     SettingValue: settingValue.GetString());
             if (action.GetString() is "replace-lua" or "cancel-import" or "sign-in" or "cancel-sign-in")
-                return new OverlayRequest(action.GetString()!);
-            if (!value.TryGetProperty("appId", out var appId) || !appId.TryGetInt64(out long numericId))
-                return null;
+                return new OverlayRequest(action.GetString()!, numericId);
             if (action.GetString() == "switch-build" && value.TryGetProperty("buildHash", out var hash) &&
                 hash.ValueKind == JsonValueKind.String && hash.GetString() is { Length: 64 } buildHash &&
                 buildHash.All(Uri.IsHexDigit))
@@ -1119,16 +1143,15 @@ internal static class StandaloneOverlay
             }
         }
 
-        internal async Task ShowStatusAsync(string status, CancellationToken ct, string? action = null,
-            long? appId = null)
+        internal async Task ShowStatusAsync(string status, CancellationToken ct, OverlayRequest request)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(2));
-            string actionJson = JsonSerializer.Serialize(action);
+            string actionJson = JsonSerializer.Serialize(request.StatusKey);
             await EvaluateAsync(
                 $"if (location.origin === '{StoreOrigin}') " +
-                $"globalThis.luatoolsShowStatus?.({JsonSerializer.Serialize(status)}, {actionJson}, {JsonSerializer.Serialize(appId)}); " +
-                $"else if ({(appId is null ? "true" : "false")} && location.origin === '{LibraryOrigin}') {{ " +
+                $"globalThis.luatoolsShowStatus?.({JsonSerializer.Serialize(status)}, {actionJson}, {request.AppId}); " +
+                $"else if (location.origin === '{LibraryOrigin}' && globalThis.luatoolsLibraryState?.appId === {request.AppId}) {{ " +
                 $"globalThis.luatoolsLibraryStatus = {JsonSerializer.Serialize(status)}; " +
                 $"globalThis.luatoolsLibraryStatusAction = {actionJson}; }}",
                 timeout.Token);
@@ -1143,14 +1166,14 @@ internal static class StandaloneOverlay
                 timeout.Token);
         }
 
-        internal async Task ShowImportStatusAsync(string status, CancellationToken ct,
+        internal async Task ShowImportStatusAsync(string status, long pageId, CancellationToken ct,
             OverlayLuaReplacement.Review? preview = null)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(2));
             await EvaluateAsync(
                 $"if (location.origin === '{StoreOrigin}') " +
-                $"globalThis.luatoolsShowImportStatus?.({JsonSerializer.Serialize(status)}, {JsonSerializer.Serialize(preview)})",
+                $"globalThis.luatoolsShowImportStatus?.({JsonSerializer.Serialize(status)}, {JsonSerializer.Serialize(preview)}, {pageId})",
                 timeout.Token);
         }
 

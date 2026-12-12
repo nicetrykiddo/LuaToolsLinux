@@ -8,6 +8,38 @@ namespace LuaToolsGui.Tests;
 public sealed class StandaloneOverlayTests
 {
     [Theory]
+    [InlineData("save-preset", "save-preset")]
+    [InlineData("delete-build", "delete-build")]
+    [InlineData("rename-build", "rename-build")]
+    [InlineData("edit-depot", "edit-depot:42:pin")]
+    [InlineData("switch-build", "switch-build:abc")]
+    [InlineData("set-overlay-setting", "set-overlay-setting:dns")]
+    [InlineData("desktop-queue-control", "desktop-queue-control:abc:pause")]
+    [InlineData("desktop-queue-fix", "desktop-queue-fix:abc:fix")]
+    public void ReplyTargetsTheExactStoreControl(string action, string expected)
+    {
+        var request = new StandaloneOverlay.OverlayRequest(action, 105600, DepotId: 42,
+            Setting: action == "edit-depot" ? "pin" : "dns", BuildHash: "abc",
+            ItemId: "abc", FixId: "abc", Operation: action == "desktop-queue-fix" ? "fix" : "pause");
+        Assert.Equal(expected, request.StatusKey);
+    }
+
+    [Fact]
+    public void FixCatalogSkipsMalformedRowsWithoutLosingValidResults()
+    {
+        var catalog = new LuaToolsGui.Models.DenuvoFixesResponse
+        {
+            Fixes = [null!, new() { Id = "bad", Title = null! }, new() { Title = "Missing ID" },
+                new() { Id = new string('a', 129), Title = "Invalid ID" },
+                new() { Id = "valid", Title = new string('t', 500), Description = new string('d', 2000) }]
+        };
+        var fix = Assert.Single(OverlayFixCatalog.ReadFixes(catalog));
+        Assert.Equal("valid", fix.Id);
+        Assert.Equal(200, fix.Title.Length);
+        Assert.Equal(800, fix.Description!.Length);
+    }
+
+    [Theory]
     [InlineData("luatools://add/2406770", "add")]
     [InlineData("luatools://builds/2406770", "builds")]
     [InlineData("luatools://downloads/2406770", "downloads")]
