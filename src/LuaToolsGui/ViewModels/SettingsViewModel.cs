@@ -66,6 +66,12 @@ public partial class SettingsViewModel : ObservableObject
     // ── Install behavior ────────────────────────────────────────────
     private bool _loadingSharedSettings;
 
+    /// <summary>Self-updater preference (not the game manifest pin setting).</summary>
+    [ObservableProperty] private bool _automaticApplicationUpdates;
+
+    partial void OnAutomaticApplicationUpdatesChanged(bool value) =>
+        _settings.AutomaticApplicationUpdates = value;
+
     /// <summary>Auto Update Apps (Don't Lock Manifests). Persisted via SettingsService.</summary>
     [ObservableProperty] private bool _autoUpdateApps;
 
@@ -312,6 +318,7 @@ public partial class SettingsViewModel : ObservableObject
         _auth.AuthStateChanged += RefreshAccount;
         RefreshAccount();
         RefreshSteam();
+        _automaticApplicationUpdates = settings.AutomaticApplicationUpdates;
         _autoUpdateApps = settings.AutoUpdateApps; // init from saved value (default ON) without triggering Save
         _fastFetch = settings.FastFetch;
         _donateKeys = settings.DonateKeys;
