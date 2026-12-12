@@ -69,9 +69,17 @@
                         <Grid ColumnDefinitions="*,Auto">
                             <StackPanel Spacing="4" Margin="0,0,12,0">
                                 <TextBlock Classes="sectionTitle" Text="Application updates"/>
-                                <TextBlock Classes="muted" FontSize="12" Text="Check releases of this Linux port. System packages stay managed by pacman." TextWrapping="Wrap"/>
+                                <TextBlock Classes="muted" FontSize="12" Text="Portable installs can update automatically. Arch packages remain owned by pacman." TextWrapping="Wrap"/>
                             </StackPanel>
-                            <Button x:Name="ReleaseCheckButton" Grid.Column="1" VerticalAlignment="Center" Content="Check for updates" Click="ReleaseCheck_Click"/>
+                            <Button x:Name="ReleaseCheckButton" Grid.Column="1" VerticalAlignment="Center" Content="Check / update now" Click="ReleaseCheck_Click"/>
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Spacing="3" Margin="0,0,12,0">
+                                <TextBlock Text="Automatic application updates" />
+                                <TextBlock Classes="muted" FontSize="12" Text="Check on launch and install verified portable updates on exit. Manual mode checks only on click." TextWrapping="Wrap" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" VerticalAlignment="Center"
+                                      IsChecked="{Binding AutomaticApplicationUpdates, Mode=TwoWay}" />
                         </Grid>
                         <Grid ColumnDefinitions="*,Auto">
                             <TextBlock VerticalAlignment="Center" Text="Release channel" Classes="muted"/>
