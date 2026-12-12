@@ -126,6 +126,17 @@ public class CacheService
             .Take(100)
             .ToList());
 
+    public void MarkDepotHistoryImported(string id, string destination) => Update(cache =>
+    {
+        int index = cache.DownloadHistory.FindIndex(record => record.Id == id);
+        if (index >= 0)
+            cache.DownloadHistory[index] = cache.DownloadHistory[index] with
+            {
+                RevealPath = destination,
+                Message = "Downloaded files placed in Steam's game folder. Steam still needs to validate them."
+            };
+    });
+
     public void ClearDownloadHistory() => Update(cache => cache.DownloadHistory.Clear());
 
     public void RemoveDownloadHistory(string id) =>
