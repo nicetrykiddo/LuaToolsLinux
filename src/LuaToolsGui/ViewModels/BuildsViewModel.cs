@@ -122,15 +122,24 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     private readonly DepotDownloaderService _depotTool;
     private readonly DownloadQueue _queue;
     private readonly ManifestJobFactory _jobs;
+    private readonly SteamInstallCoordinator _steamInstaller;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanInstallInSteam), nameof(InstallSteamLabel))]
+    private bool _installingInSteam;
+
+    public bool CanInstallInSteam => HasSelection && !IsSelectMode && !InstallingInSteam;
+    public string InstallSteamLabel => InstallingInSteam ? "Starting Steam install…" : "Install in Steam";
 
     public BuildsViewModel(SteamService steam, LuaVault vault, SteamAppListCache appList,
         SteamAppInfoCache appInfo, CoverCache covers, SteamDepotInfo depotInfo, ToastService toast,
         SettingsService settings, DepotDownloaderService depotTool, DownloadQueue queue,
-        ManifestJobFactory jobs)
+        ManifestJobFactory jobs, SteamInstallCoordinator steamInstaller)
     {
         _depotTool = depotTool;
         _queue = queue;
         _jobs = jobs;
+        _steamInstaller = steamInstaller;
         _steam = steam;
         _vault = vault;
         _appList = appList;
@@ -163,10 +172,48 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     [ObservableProperty] private LuaTileViewModel? _selectedGame;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelection))]
+    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(CanInstallInSteam))]
     private LuaTileViewModel? _activeGame;
 
     public bool HasSelection => ActiveGame is not null;
+
+    [RelayCommand]
+    private async Task InstallInSteamAsync()
+    {
+        if (!CanInstallInSteam || ActiveGame is not { } game) return;
+        if (_queue.FindActive("depot:" + game.AppId) is not null)
+        {
+            _toast.Show("Install in Steam", "A depot download for this game is already running. Finish or cancel it first.");
+            return;
+        }
+        if (SelectedVariant is { IsActive: false })
+        {
+            _toast.Show("Install in Steam",
+                "Apply the selected build before installing. Steam reads the active Lua, not an inactive preset.");
+            return;
+        }
+
+        InstallingInSteam = true;
+        try
+        {
+            string? luaPath = _vault.LivePath(game.AppId);
+            LuaContents? lua = luaPath is null ? null : LuaFileParser.Parse(luaPath, game.AppId);
+            if (lua is null || lua.BaseAppId != game.AppId)
+            {
+                _toast.Show("Install in Steam",
+                    "The game has no valid active Lua. Import it before requesting installation.",
+                    error: true);
+                return;
+            }
+            var result = await _steamInstaller.StartAsync(game.AppId, lua.ActivePins);
+            _toast.Show("Install in Steam", result.Message, error: !result.Acknowledged);
+        }
+        catch (Exception ex)
+        {
+            _toast.Show("Install in Steam", ex.Message, error: true);
+        }
+        finally { InstallingInSteam = false; }
+    }
 
     partial void OnSelectedGameChanged(LuaTileViewModel? value)
     {
@@ -722,7 +769,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
 
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBrowseMode))]
+    [NotifyPropertyChangedFor(nameof(IsBrowseMode), nameof(CanInstallInSteam))]
     private bool _isSelectMode;
 
     public bool IsBrowseMode => !IsSelectMode;
