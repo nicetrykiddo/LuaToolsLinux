@@ -266,17 +266,24 @@
                         FontSize="12"
                         Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                         Text="{Binding WhenLabel}" />
-                    <!--  Always visible, matching the queue rows above. Removing a history row deletes a
-                          record, never a file, so it acts immediately with no prompt.  -->
-                    <Button
-                        Grid.Column="2"
-                        Margin="10,0,0,0"
-                        Classes="queueAction"
-                        VerticalAlignment="Center"
-                        Command="{Binding DataContext.RemoveHistoryEntryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                        CommandParameter="{Binding}"
-                        Content="{x:Static res:Strings.Downloads_Action_Remove}"
-                        ToolTip.Tip="{x:Static res:Strings.Downloads_Action_Remove}" />
+                    <!--  Move completed depot files into Steam's selected library without a manual folder hunt. -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="10,0,0,0">
+                        <Button
+                            Classes="queueAction accent"
+                            VerticalAlignment="Center"
+                            Command="{Binding DataContext.ImportDepotToSteamCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}"
+                            Content="Install to Steam"
+                            IsVisible="{Binding CanImportToSteam, Converter={StaticResource BoolToVis}}"
+                            ToolTip.Tip="Reuse these downloaded game files in Steam's selected library" />
+                        <Button
+                            Classes="queueAction"
+                            VerticalAlignment="Center"
+                            Command="{Binding DataContext.RemoveHistoryEntryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}"
+                            Content="{x:Static res:Strings.Downloads_Action_Remove}"
+                            ToolTip.Tip="{x:Static res:Strings.Downloads_Action_Remove}" />
+                    </StackPanel>
                 </Grid>
             </Border>
         </DataTemplate>
@@ -350,6 +357,10 @@
                     IsVisible="{Binding HasHistory, Converter={StaticResource BoolToVis}}">
                     <ItemsControl ItemTemplate="{StaticResource HistoryItemTemplate}" ItemsSource="{Binding Queue.History}" />
                 </Border>
+                <TextBlock Margin="0,8,0,0"
+                           Text="{Binding DepotImportStatus}"
+                           IsVisible="{Binding HasDepotImportStatus, Converter={StaticResource BoolToVis}}"
+                           TextWrapping="Wrap" />
             </StackPanel>
         </ctrls:SmoothScrollViewer>
     </Grid>
