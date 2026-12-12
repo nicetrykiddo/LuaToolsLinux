@@ -159,6 +159,11 @@ public sealed class LinuxPackageUpdateService(GithubProxy github)
                 .Select(x => x.Trim()).Where(x => Path.GetFileName(x).StartsWith("luatools-linux-git-",
                     StringComparison.Ordinal) && x.EndsWith(".pkg.tar.zst", StringComparison.Ordinal) &&
                     File.Exists(x)).ToArray();
+            // makepkg --packagelist can use the static PKGBUILD version instead of the
+            // dynamically generated -git revision. This workspace is fresh, so any
+            // built matching package here necessarily belongs to this build.
+            if (candidatePaths.Length == 0)
+                candidatePaths = Directory.GetFiles(recipe, "luatools-linux-git-*.pkg.tar.zst");
             if (candidatePaths.Length != 1)
                 return "Build finished, but its package could not be identified safely. No installation attempted.";
 
