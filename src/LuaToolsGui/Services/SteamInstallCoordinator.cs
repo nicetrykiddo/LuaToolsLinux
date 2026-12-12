@@ -6,7 +6,7 @@ namespace LuaToolsGui.Services;
 /// Ask Steam to install a game, then observe its real appmanifest. Never forge Steam
 /// metadata or report the game installed merely because the request was sent.
 /// </summary>
-internal sealed class SteamInstallCoordinator(SteamService steam, SteamLibraryService library)
+public sealed class SteamInstallCoordinator(SteamService steam, SteamLibraryService library)
 {
     internal sealed record Result(bool Acknowledged, bool AlreadyInstalled, string Message, string? Destination);
 
