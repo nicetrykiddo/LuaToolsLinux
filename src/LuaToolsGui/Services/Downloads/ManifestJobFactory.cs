@@ -184,7 +184,9 @@ public class ManifestJobFactory(
                     {
                         SacPrepareResult.RuntimeDeclined => Resources.Strings.Err_CancelledByUser,
                         SacPrepareResult.RuntimeNeedsRestart => Resources.Strings.Downloads_SAC_Err_Restart,
-                        _ => Resources.Strings.Downloads_SAC_Err_Runtime,
+                        _ => OperatingSystem.IsLinux()
+                            ? "SteamAutoCrack requires Wine on Linux. Install Wine first; its Windows .NET 10 Desktop runtime may also be needed."
+                            : Resources.Strings.Downloads_SAC_Err_Runtime,
                     }, isCancellation: notAFailure);
                 }
 
