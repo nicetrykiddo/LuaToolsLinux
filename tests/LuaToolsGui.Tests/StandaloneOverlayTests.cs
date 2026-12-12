@@ -76,6 +76,59 @@ public sealed class StandaloneOverlayTests
         Assert.Empty(StandaloneOverlay.ParseCdpPorts("--remote-debugging-port=80\0"));
     }
 
+    [Fact]
+    public async Task PollReusesKnownSteamPortAndItsTabResponse()
+    {
+        using var browser = new BrowserEndpoint(_ => """[{"url":"https://store.steampowered.com/app/105600/"}]""");
+        using var http = new HttpClient(browser);
+        var result = await StandaloneOverlay.ReadCdpSessionAsync(8080, http,
+            () => throw new InvalidOperationException("Should not rediscover a healthy port."), CancellationToken.None);
+
+        Assert.True(result.HasValue);
+        var (port, tabs) = result.Value;
+        using (tabs)
+        {
+            Assert.Equal(8080, port);
+            Assert.Equal(1, tabs.RootElement.GetArrayLength());
+        }
+        Assert.Equal([8080], browser.PortRequests);
+    }
+
+    [Fact]
+    public async Task PollRediscoversSteamAfterBrowserPortChanges()
+    {
+        using var browser = new BrowserEndpoint(port => port switch
+        {
+            8080 => throw new HttpRequestException("Steam browser closed."),
+            8081 => "{}",
+            _ => "[]",
+        });
+        using var http = new HttpClient(browser);
+        var result = await StandaloneOverlay.ReadCdpSessionAsync(8080, http,
+            () => [8080, 8081, 8765], CancellationToken.None);
+
+        Assert.True(result.HasValue);
+        var (port, tabs) = result.Value;
+        using (tabs) Assert.Equal(0, tabs.RootElement.GetArrayLength());
+        Assert.Equal(8765, port);
+        Assert.Equal([8080, 8081, 8765], browser.PortRequests);
+    }
+
+    private sealed class BrowserEndpoint(Func<int, string> body) : HttpMessageHandler
+    {
+        internal List<int> PortRequests { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            int port = request.RequestUri!.Port;
+            PortRequests.Add(port);
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(body(port)),
+            });
+        }
+    }
+
     [Theory]
     [InlineData("Steam browser rejected Runtime.evaluate (-32000): Cannot find context with specified id")]
     [InlineData("Execution context was destroyed.")]

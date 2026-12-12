@@ -224,6 +224,11 @@ internal static class StandaloneOverlay
 
         var connections = new Dictionary<Uri, OverlayConnection>();
         var gameDetails = new GameDetailCache();
+        var cache = new CacheService();
+        int? cdpPort = null;
+        HashSet<long> scannedApps = [];
+        GameState[] scannedGames = [];
+        long nextGameScan = long.MinValue;
         await using var manifestJobs = new OverlayManifestQueue(
             (game, ct) => OverlayManifestFetch.RunAsync(game, steam, ct), stop.Token);
         Task<string>? signIn = null;
@@ -237,20 +242,33 @@ internal static class StandaloneOverlay
                 try
                 {
                     var current = new HashSet<Uri>();
-                    int? port = await FindCdpPortAsync(stop.Token);
-                    if (port is not null)
+                    var session = await ReadCdpSessionAsync(cdpPort, Http, FindCandidateCdpPorts, stop.Token);
+                    if (cdpPort != session?.Port) nextGameScan = long.MinValue;
+                    cdpPort = session?.Port;
+                    if (session is { } browser)
                     {
-                        using var tabs = JsonDocument.Parse(await Http.GetStringAsync(
-                            $"http://127.0.0.1:{port}/json/list", stop.Token));
-                        settings.Reload();
+                        using var tabs = browser.Tabs;
+                        long? selectedLibraryApp = ReadSelectedLibraryApp(tabs.RootElement);
+                        var visibleApps = ReadVisibleStoreApps(tabs.RootElement);
+                        if (selectedLibraryApp is { } visibleLibraryApp) visibleApps.Add(visibleLibraryApp);
+                        // Poll browser actions and job results quickly without walking the full
+                        // Steam library on every poll. Navigation refreshes the newly visible game.
+                        void RefreshGames()
+                        {
+                            settings.Reload();
+                            scannedGames = ReadGames(steam, library, vault, gameDetails, visibleApps);
+                            scannedApps = visibleApps;
+                            nextGameScan = Environment.TickCount64 + 3000;
+                        }
+
+                        bool scannedThisPoll = Environment.TickCount64 >= nextGameScan ||
+                            !scannedApps.SetEquals(visibleApps);
+                        if (scannedThisPoll) RefreshGames();
                         bool hasSavedSession = AuthService.HasSavedSession;
                         if (hasSavedSession && !hadSavedSession)
                             manifestJobs.RetryAfterSignIn();
                         hadSavedSession = hasSavedSession;
-                        long? selectedLibraryApp = ReadSelectedLibraryApp(tabs.RootElement);
-                        var visibleApps = ReadVisibleStoreApps(tabs.RootElement);
-                        if (selectedLibraryApp is { } visibleLibraryApp) visibleApps.Add(visibleLibraryApp);
-                        var games = ReadGames(steam, library, vault, gameDetails, visibleApps);
+                        var games = scannedGames.ToArray();
                         manifestJobs.Advance(games, DateTimeOffset.UtcNow);
                         for (int index = 0; index < games.Length; index++)
                         {
@@ -276,7 +294,7 @@ internal static class StandaloneOverlay
                                 BuildHistory = buildHistory.Snapshot(),
                                 DesktopJobs = DesktopQueueSnapshot.Read(),
                                 DesktopQueueActive = DesktopQueueSnapshot.IsAlive(),
-                                RecentDownloads = new CacheService().GetDownloadHistory()
+                                RecentDownloads = cache.GetDownloadHistory()
                                     .Where(record => record.Status == "Completed")
                                     .OrderByDescending(record => record.CompletedAtMs)
                                     .Take(8)
@@ -303,7 +321,7 @@ internal static class StandaloneOverlay
                                  type.GetString() == "page");
                             if ((!storePage && !libraryPage) ||
                                 !tab.TryGetProperty("webSocketDebuggerUrl", out var socket) ||
-                                !TryGetLocalSocket(socket.GetString(), port.Value, out var uri) || uri is null)
+                                !TryGetLocalSocket(socket.GetString(), browser.Port, out var uri) || uri is null)
                                 continue;
                             if (!current.Add(uri)) continue;
                             if (!connections.TryGetValue(uri, out var connection))
@@ -327,6 +345,20 @@ internal static class StandaloneOverlay
                                 connection.Dispose();
                                 Console.Error.WriteLine("Overlay tab: " + ex.Message);
                                 continue;
+                            }
+                            if (action is { Action: "import-file" or "replace-lua" or "remove-luatools" or
+                                "install-game" or "switch-build" or "save-preset" or "rename-build" or
+                                "delete-build" or "edit-depot" or "desktop-queue-fix" or "revert-fix" })
+                            {
+                                // Keep the original fresh-state checks before commands that change files
+                                // or start a job. Refresh the resulting UI state on the next poll.
+                                if (!scannedThisPoll || nextGameScan == long.MinValue)
+                                {
+                                    RefreshGames();
+                                    games = scannedGames;
+                                    scannedThisPoll = true;
+                                }
+                                nextGameScan = long.MinValue;
                             }
                             if (action is { Action: "import-file", ImportPath: not null } or
                                 { Action: "replace-lua" or "cancel-import" })
@@ -353,7 +385,7 @@ internal static class StandaloneOverlay
                                         using var held = SharedDownloadLock.TryAcquireApp(removal.AppId);
                                         result = held is null
                                             ? "A LuaTools operation is active. Finish it before removing this game."
-                                            : LuaToolsCleanup.Remove(removal.AppId, steam, vault, new CacheService());
+                                            : LuaToolsCleanup.Remove(removal.AppId, steam, vault, cache);
                                     }
                                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
                                         or InvalidDataException)
@@ -584,7 +616,7 @@ internal static class StandaloneOverlay
                 }
                 catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
                 catch (Exception ex) { Console.Error.WriteLine("Overlay scan: " + ex.Message); }
-                try { await Task.Delay(TimeSpan.FromSeconds(3), stop.Token); }
+                try { await Task.Delay(cdpPort is null ? 1000 : 500, stop.Token); }
                 catch (OperationCanceledException) { break; }
             }
         }
@@ -613,6 +645,27 @@ internal static class StandaloneOverlay
 
     internal static async Task<int?> FindCdpPortAsync(CancellationToken ct)
     {
+        var session = await ReadCdpSessionAsync(null, Http, FindCandidateCdpPorts, ct);
+        session?.Tabs.Dispose();
+        return session?.Port;
+    }
+
+    internal static async Task<(int Port, JsonDocument Tabs)?> ReadCdpSessionAsync(int? knownPort,
+        HttpClient http, Func<IEnumerable<int>> discoverPorts, CancellationToken ct)
+    {
+        if (knownPort is { } previous && await ReadCdpTabsAsync(http, previous, ct) is { } current)
+            return (previous, current);
+
+        foreach (int port in discoverPorts())
+        {
+            if (port != knownPort && await ReadCdpTabsAsync(http, port, ct) is { } tabs)
+                return (port, tabs);
+        }
+        return null;
+    }
+
+    private static List<int> FindCandidateCdpPorts()
+    {
         var ports = new List<int>();
         if (OperatingSystem.IsLinux())
         {
@@ -637,16 +690,20 @@ internal static class StandaloneOverlay
         if (!ports.Contains(8080)) ports.Add(8080);
         // Steam Deck's CEF debugging option commonly exposes port 8081.
         if (!ports.Contains(8081)) ports.Add(8081);
-        foreach (int port in ports)
+        return ports;
+    }
+
+    private static async Task<JsonDocument?> ReadCdpTabsAsync(HttpClient http, int port, CancellationToken ct)
+    {
+        try
         {
-            try
-            {
-                using var doc = JsonDocument.Parse(await Http.GetStringAsync(
-                    $"http://127.0.0.1:{port}/json/list", ct));
-                if (doc.RootElement.ValueKind == JsonValueKind.Array) return port;
-            }
-            catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException) { }
+            var tabs = JsonDocument.Parse(await http.GetStringAsync(
+                $"http://127.0.0.1:{port}/json/list", ct));
+            if (tabs.RootElement.ValueKind == JsonValueKind.Array) return tabs;
+            tabs.Dispose();
         }
+        catch (Exception ex) when (!ct.IsCancellationRequested &&
+            ex is HttpRequestException or JsonException or OperationCanceledException) { }
         return null;
     }
 

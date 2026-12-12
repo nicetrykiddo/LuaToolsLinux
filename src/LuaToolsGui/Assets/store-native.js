@@ -170,7 +170,7 @@
     return null;
   };
   for (const [action,pending] of Object.entries(state.pendingActions)) {
-    // The host polls every three seconds and may have other tabs to process.
+    // Allow for Steam or the desktop to take longer than an ordinary browser poll.
     if (Date.now() - pending.at > (longActions.has(action.split(':',1)[0]) ? 15000 : 7000) ||
         (pending.signature !== null && pending.signature !== signature(action)))
       delete state.pendingActions[action];
