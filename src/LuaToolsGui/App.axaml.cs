@@ -117,36 +117,43 @@ public partial class App : Application
         {
             await _host.StartAsync();
             if (Program.SmokeTest) return;
-            // Never silently elevate privileges. Package-managed updates show an action and
-            // use a system Polkit authentication dialog after explicit user approval.
-            _host.Services.GetRequiredService<UpdateService>().PackageUpdateAvailable += message =>
-                _host.Services.GetRequiredService<ToastService>().ShowAction(
-                    "LuaTools update available", message, "Build & install",
-                    () => ConfirmPackageUpdate("LuaTools", () =>
-                        _host.Services.GetRequiredService<LinuxPackageUpdateService>().RebuildLuaToolsAsync()));
+            // Combine update notifications: showing two independent toasts on startup
+            // hides whichever arrived first. No privileged actions without user approval.
             if (_host.Services.GetRequiredService<SettingsService>().AutomaticApplicationUpdates)
-            {
                 _ = Task.Run(async () =>
                 {
-                    try { await _host.Services.GetRequiredService<UpdateService>().CheckAndStageAsync(); }
-                    catch (Exception ex) { Console.Error.WriteLine("Auto-update check: " + ex.Message); }
-                });
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        var latest = await _host.Services.GetRequiredService<LinuxPackageUpdateService>().CheckSlsAsync();
-                        if (latest is null) return;
-                        _host.Services.GetRequiredService<ToastService>().ShowAction(
-                            "Upstream SLSsteam update available",
-                            "Version " + latest.Tag + " is ready from AceSLS. Restart Steam after installation.",
-                            "Update via pacman",
-                            () => ConfirmPackageUpdate("SLSsteam", () =>
-                                _host.Services.GetRequiredService<LinuxPackageUpdateService>().UpdateSlsAsync()));
-                    }
+                    var appUpdates = _host.Services.GetRequiredService<UpdateService>();
+                    var packages = _host.Services.GetRequiredService<LinuxPackageUpdateService>();
+                    LinuxPackageUpdateService.SlsRelease? sls = null;
+                    try { await appUpdates.CheckAndStageAsync(); }
+                    catch (Exception ex) { Console.Error.WriteLine("LuaTools update check: " + ex.Message); }
+                    try { sls = await packages.CheckSlsAsync(); }
                     catch (Exception ex) { Console.Error.WriteLine("SLSsteam update check: " + ex.Message); }
+
+                    bool app = appUpdates.PackageRevisionStatus?.StartsWith(
+                        "Update available:", StringComparison.Ordinal) == true;
+                    if (!app && sls is null) return;
+                    var toast = _host.Services.GetRequiredService<ToastService>();
+                    if (app && sls is not null)
+                        toast.ShowAction("LuaTools and upstream SLSsteam updates available",
+                            "Both packages have updates. Each pacman operation requires your authorization.",
+                            "Update both",
+                            () => ConfirmPackageUpdate("LuaTools and SLSsteam", async () =>
+                            {
+                                string gui = await packages.RebuildLuaToolsAsync();
+                                string hook = await packages.UpdateSlsAsync();
+                                return gui + "\n" + hook;
+                            }));
+                    else if (app)
+                        toast.ShowAction("LuaTools update available",
+                            appUpdates.PackageRevisionStatus!, "Build & install",
+                            () => ConfirmPackageUpdate("LuaTools", () => packages.RebuildLuaToolsAsync()));
+                    else
+                        toast.ShowAction("Upstream SLSsteam update available",
+                            "AceSLS " + sls!.Tag + " is available. Restart Steam after installation.",
+                            "Update via pacman",
+                            () => ConfirmPackageUpdate("SLSsteam", () => packages.UpdateSlsAsync()));
                 });
-            }
         }
         catch (Exception ex)
         {
