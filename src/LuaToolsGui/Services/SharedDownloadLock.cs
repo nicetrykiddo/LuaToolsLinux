@@ -9,6 +9,12 @@ internal static class SharedDownloadLock
         return AcquireAsync(AppLockName(appId), ct);
     }
 
+    // Download jobs for tools (such as SteamAutoCrack) have AppId 0.
+    // Keep the per-app invariant for actual games, but serialize tool downloads
+    // behind their own cross-process lock instead of crashing before the HTTP request.
+    internal static Task<FileStream> AcquireDownloadAsync(long appId, CancellationToken ct) =>
+        appId == 0 ? AcquireAsync("tool-downloads", ct) : AcquireAppAsync(appId, ct);
+
     internal static FileStream? TryAcquireApp(long appId)
     {
         string name = AppLockName(appId);
