@@ -132,6 +132,18 @@ public sealed class LinuxPackageUpdateService(GithubProxy github)
                 work, ct);
             if (cloned.Code != 0) return "Could not fetch LuaTools source: " + cloned.Tail;
 
+            // No recompilation or privileged pacman transaction if this exact revision
+            // is already running. Source-built packages retain the Git SHA in version info.
+            var latest = await RunAsync("/usr/bin/git", ["rev-parse", "HEAD"], checkout, ct);
+            string? info = System.Reflection.Assembly.GetEntryAssembly()?
+                .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+                .OfType<System.Reflection.AssemblyInformationalVersionAttribute>()
+                .FirstOrDefault()?.InformationalVersion;
+            string? current = info?.Split('+').LastOrDefault();
+            if (latest.Code == 0 && current is { Length: 40 } &&
+                latest.Output.Trim().Equals(current, StringComparison.OrdinalIgnoreCase))
+                return "LuaTools already matches the latest main commit. No rebuild necessary.";
+
             string recipe = Path.Combine(checkout, "packaging", "aur");
             if (!File.Exists(Path.Combine(recipe, "PKGBUILD")))
                 return "Official LuaTools Arch packaging recipe was not found. No changes made.";
