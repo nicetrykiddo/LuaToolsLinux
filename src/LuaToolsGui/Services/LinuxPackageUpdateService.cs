@@ -29,9 +29,21 @@ public sealed class LinuxPackageUpdateService(GithubProxy github)
     internal static bool IsSlsNewer(string installed, string published)
     {
         // Upstream publishes date-based release versions (e.g. 20261202213223).
-        string local = installed.Split('-', 2)[0];
+        // -git packages include a revision suffix, for example
+        // 20261112130346.r25.gab6ea9d-1. Compare the timestamp prefix only.
+        string local = installed.Split('-', 2)[0].Split('.', 2)[0];
         return long.TryParse(local, out long current) &&
                long.TryParse(published, out long latest) && latest > current;
+    }
+
+    internal static bool MatchesSlsGitCommit(string installed, string releaseSha)
+    {
+        string version = installed.Split('-', 2)[0];
+        int marker = version.LastIndexOf(".g", StringComparison.Ordinal);
+        if (marker < 0) return false;
+        string shortSha = version[(marker + 2)..];
+        return shortSha.Length is >= 7 and <= 40 && shortSha.All(Uri.IsHexDigit) &&
+               releaseSha.StartsWith(shortSha, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Null means no newer package, or this is not an Arch package-managed install.</summary>
@@ -39,10 +51,14 @@ public sealed class LinuxPackageUpdateService(GithubProxy github)
     {
         if (!CanManageArchPackages || NativeSlsInstallation.Find() is not { IsPackaged: true })
             return null;
-        var installed = await RunAsync(Pacman, ["-Q", "slssteam"], ct: ct);
+        // The official GitHub Arch release is named slssteam-git even though
+        // there is no slssteam-git AUR package. Older installs may use slssteam.
+        var installed = await RunAsync(Pacman, ["-Q", "slssteam-git"], ct: ct);
+        if (installed.Code != 0)
+            installed = await RunAsync(Pacman, ["-Q", "slssteam"], ct: ct);
         if (installed.Code != 0) return null;
         string[] parts = installed.Output.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length != 2 || parts[0] != "slssteam") return null;
+        if (parts.Length != 2 || parts[0] is not ("slssteam" or "slssteam-git")) return null;
 
         using var response = await github.SendAsync(
             "https://api.github.com/repos/" + UpstreamSls + "/releases/latest", ct);
@@ -51,6 +67,23 @@ public sealed class LinuxPackageUpdateService(GithubProxy github)
         var root = json.RootElement;
         string? tag = root.GetProperty("tag_name").GetString();
         if (tag is null || !IsSlsNewer(parts[1], tag)) return null;
+        // The -git package keeps its original timestamp even after a newer
+        // release is installed (r25.gab6ea9d). Avoid an endless reinstall
+        // prompt when its commit already equals the latest release tag.
+        if (parts[1].Contains(".g", StringComparison.Ordinal))
+        {
+            using var commitResponse = await github.SendAsync(
+                "https://api.github.com/repos/" + UpstreamSls + "/commits/" + tag, ct);
+            if (commitResponse is { IsSuccessStatusCode: true })
+            {
+                using var commitJson = JsonDocument.Parse(
+                    await commitResponse.Content.ReadAsStreamAsync(ct));
+                if (commitJson.RootElement.TryGetProperty("sha", out var sha) &&
+                    sha.GetString() is { } commitSha &&
+                    MatchesSlsGitCommit(parts[1], commitSha))
+                    return null;
+            }
+        }
         if (!root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
             return null;
 
@@ -60,7 +93,7 @@ public sealed class LinuxPackageUpdateService(GithubProxy github)
             string? name = item.TryGetProperty("name", out var n) ? n.GetString() : null;
             string? url = item.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null;
             string? digest = item.TryGetProperty("digest", out var d) ? d.GetString() : null;
-            if (name != "SLSsteam-Arch-release.pkg.tar.zst" ||
+            if (name != "SLSsteam-x86_64-Archlinux-release.pkg.tar.zst" ||
                 url is null ||
                 !url.StartsWith("https://github.com/" + UpstreamSls + "/releases/download/",
                     StringComparison.Ordinal) ||
@@ -96,7 +129,9 @@ public sealed class LinuxPackageUpdateService(GithubProxy github)
             var installed = await InstallPackageAsync(file);
             if (installed.Code != 0) return PackageError(installed);
             return "Upstream SLSsteam " + release.Tag +
-                " installed by pacman. Restart Steam when convenient to load the new module.";
+                " installed by pacman. Fully exit and restart Steam. If Steam launches through an older " +
+                "~/.local/share/SLSsteam/SLSsteam.so, that separate module must also be synchronized " +
+                "with /usr/lib/libSLSsteam.so. Use scripts/install-arch.sh to repair the legacy launcher.";
         }
         catch (Exception ex) when (ex is IOException or HttpRequestException or JsonException or
             System.ComponentModel.Win32Exception or UnauthorizedAccessException or InvalidDataException)
