@@ -128,10 +128,30 @@ public sealed class LinuxPackageUpdateService(GithubProxy github)
             status?.Report("Package verified. Requesting system authentication…");
             var installed = await InstallPackageAsync(file);
             if (installed.Code != 0) return PackageError(installed);
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (!string.IsNullOrWhiteSpace(home))
+            {
+                string legacy = Path.Combine(home, ".local", "share", "SLSsteam", "SLSsteam.so");
+                try
+                {
+                    string? backup = SlsUserModuleSync.SyncExisting(
+                        "/usr/lib/libSLSsteam.so", legacy);
+                    return "Upstream SLSsteam " + release.Tag + " installed by pacman." +
+                        (backup is { Length: > 0 }
+                            ? " Legacy Steam module synchronized. Original backed up to " + backup + "."
+                            : backup == "" ? " Legacy Steam module already matches the package." : "") +
+                        " Fully exit and restart Steam to load it.";
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+                    InvalidDataException or System.ComponentModel.Win32Exception)
+                {
+                    return "Upstream SLSsteam " + release.Tag + " installed by pacman, but the " +
+                        "legacy Steam module could not be synchronized: " + ex.Message +
+                        ". Run scripts/install-arch.sh to repair it, then fully restart Steam.";
+                }
+            }
             return "Upstream SLSsteam " + release.Tag +
-                " installed by pacman. Fully exit and restart Steam. If Steam launches through an older " +
-                "~/.local/share/SLSsteam/SLSsteam.so, that separate module must also be synchronized " +
-                "with /usr/lib/libSLSsteam.so. Use scripts/install-arch.sh to repair the legacy launcher.";
+                " installed by pacman. Fully exit and restart Steam to load it.";
         }
         catch (Exception ex) when (ex is IOException or HttpRequestException or JsonException or
             System.ComponentModel.Win32Exception or UnauthorizedAccessException or InvalidDataException)
