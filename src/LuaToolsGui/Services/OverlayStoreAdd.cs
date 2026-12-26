@@ -308,7 +308,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
             // This is the same sequence validated against SLSsteam's public
             // local API: refresh the new Lua first, then request installation.
             SlsSteamPipe.Send("reloadlua");
-            await Task.Delay(500, ct);
+            await Task.Delay(TimeSpan.FromSeconds(2), ct);
             ct.ThrowIfCancellationRequested();
             SlsSteamPipe.Send($"install|{appId}|0");
             return "Steam install requested; check Steam Library/Downloads. Download completion was not verified.";
