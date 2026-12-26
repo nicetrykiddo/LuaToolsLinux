@@ -36,6 +36,40 @@ public sealed class ManifestPayloadTests
         finally { File.Delete(path); }
     }
 
+    [Fact]
+    public void ManifestOnlyBundleReportsSuccessWithoutClaimingALuaWasImported()
+    {
+        string root = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            const long app = 1148350;
+            string steamRoot = Path.Combine(root, "steam");
+            Directory.CreateDirectory(steamRoot);
+            var settings = new SettingsService(root) { SteamPathOverride = steamRoot };
+            var steam = new SteamService(settings, new LinuxPlatformService());
+            var vault = new LuaVault(() => steam.StPlugInDir, Path.Combine(root, "vault"));
+            var installer = new LuaInstaller(steam, settings, new CacheService(root), vault);
+            string path = Path.Combine(root, "bundle.zip");
+            using (var archive = ZipFile.Open(path, ZipArchiveMode.Create))
+            using (var contents = archive.CreateEntry("101_999.manifest").Open())
+            {
+                // Empty payload plus metadata describing depot 101 and manifest 999.
+                contents.Write([0xD0, 0x17, 0xF6, 0x71, 0, 0, 0, 0,
+                    0xBE, 0x12, 0x48, 0x1F, 5, 0, 0, 0, 8, 101, 16, 0xE7, 0x07]);
+            }
+
+            var result = ManifestImportPipeline.Import(installer, new DownloadedFile(path, "bundle.zip"), app,
+                allowOverwrite: false);
+            var outcome = ManifestImportPipeline.Describe(result);
+
+            Assert.True(outcome.Ok);
+            Assert.StartsWith("Imported 1 depot manifest.", outcome.Message);
+            Assert.Null(installer.ReadInstalledLua(app));
+            Assert.True(File.Exists(Path.Combine(steamRoot, "depotcache", "101_999.manifest")));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Theory]
     [InlineData("2406770.zip", "addappid(2406770)", true)]
     [InlineData("100.lua", "addappid(2406770)", false)]

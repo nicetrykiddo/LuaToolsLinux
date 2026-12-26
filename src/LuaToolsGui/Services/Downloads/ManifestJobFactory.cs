@@ -466,12 +466,8 @@ public class ManifestJobFactory(
             var result = ManifestImportPipeline.Import(installer, file, appId,
                 allowOverwrite: true);
 
-            if (result.Error is not null) return new JobResult(false, result.Error);
-            if (result.AnyFailed)
-                return new JobResult(false,
-                    string.Format(Resources.Strings.Add_Status_InstallFailed, result.Failed.Count));
-            if (!result.LuaInstalled)
-                return new JobResult(false, "No game Lua was installed. The game cannot appear in Steam.");
+            var outcome = ManifestImportPipeline.Describe(result);
+            if (!outcome.Ok || !result.LuaInstalled) return outcome;
 
             string message = result.ManifestCount > 0
                 ? string.Format(Resources.Strings.Add_Status_AddedManifests, gameName, result.ManifestCount)

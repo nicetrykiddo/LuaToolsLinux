@@ -204,7 +204,7 @@
   const staleAddFailure = game.LuaImported && ['failed','cancelled'].includes(add?.Phase) &&
     (!add?.SteamInstallAttempt || steamInstallKnown);
   const staleAddResult = add?.Phase === 'completed' &&
-    (!game.LuaImported || (add.SteamInstallAttempt && !steamInstallKnown));
+    ((!game.LuaImported && !add.ManifestOnly) || (add.SteamInstallAttempt && !steamInstallKnown));
   const sourcesReady = add?.Phase === 'ready' && !add.Busy;
   const importBusy = () => Boolean(add?.Busy || state.filePending || pending('lookup-sources') ||
     pending('download-from-source') || pending('generate-dlc') || pending('install-game') ||
@@ -930,7 +930,8 @@
     const titles = element('div','',null,head);
     element('div','brand','LuaTools',titles);
     if (state.expanded) element('div','subtitle','Store tools · App ' + appId,titles);
-    element('span','status',game.LuaImported ? 'Lua imported' : 'Ready to add',head);
+    element('span','status',game.LuaImported ? 'Lua imported' :
+      add?.ManifestOnly && add.Phase === 'completed' ? 'Manifests imported' : 'Ready to add',head);
     if (!state.expanded) {
       const quick = element('div','quick',null,card);
       if (!game.LuaImported) {

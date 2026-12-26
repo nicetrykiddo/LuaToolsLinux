@@ -257,6 +257,20 @@ test('a completed source import waits for an explicit Steam install request', ()
   assert.equal(f.evaluate([game],[imported]).action,'install-game');
 });
 
+test('Store reports a manifest-only import without offering to install the game', () => {
+  const game={AppId:105600,Name:'Terraria',LuaImported:false,SteamInstallState:'NotStarted',
+    Depots:[],Fixes:[],SavedBuilds:[]};
+  const result={AppId:105600,Phase:'completed',Message:'Imported 2 depot manifests.',
+    ManifestOnly:true,Sources:[]};
+  const f=fixture('https://store.steampowered.com/app/105600/Terraria/',[game]);
+  assert.equal(f.evaluate([game],[result]),null);
+  const root=f.document.getElementById('luatools-store-controls');
+  assert.ok(children(root.shadow).some(node=>node.textContent==='Manifests imported'));
+  findButton(root.shadow,'Add with LuaTools').click();
+  assert.ok(children(root.shadow).some(node=>node.textContent==='Imported 2 depot manifests.'));
+  assert.equal(findButton(root.shadow,'Install in Steam'),undefined);
+});
+
 test('the Store starts a selected version directly from the compact controls', () => {
   const game={AppId:2406770,Name:'Bodycam',LuaImported:true,SteamInstallState:'NotStarted',
     Depots:[],Fixes:[],SavedBuilds:[{BuildId:'26707677',Active:true,Label:'Build 26707677'}]};

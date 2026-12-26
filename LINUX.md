@@ -100,9 +100,9 @@ Steam files, and saved Lua builds. They still have separate in-flight download q
 
 | Workflow | Steam overlay | Desktop app |
 | --- | --- | --- |
-| Game Store page, source lookup, online manifest import and local Lua/ZIP import | Inline controls per game | Available |
+| Game Store page, source lookup, online manifest import and local Lua/ZIP import | Inline controls per game. Manifest-only bundles report the saved manifests. | Available |
 | Sync missing manifests for Steam-recorded installed depots | Available | Available |
-| Steam Library, Install and Play | SLSsteam install request with Steam progress check; Library and Play open Steam | Steam client actions where offered |
+| Steam Library, Install and Play | Install and Play hand off to Steam. Active Steam installs link to Steam Downloads. | Steam client actions where offered |
 | Fixes catalog and patch application | On-demand catalog; confirmed actions enter the desktop scheduler and install journal | Available where supported |
 | Revert a locally recorded fix | Available | Available |
 | Switch saved versions and presets | Available under Versions | Available |

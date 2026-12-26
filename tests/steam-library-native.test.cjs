@@ -79,6 +79,14 @@ test('Library actions use selected app ID and block repeated clicks',()=>{
   const next=f.evaluate();assert.equal(next.action,'install-game');assert.equal(next.appId,105600);
   assert.equal(f.evaluate(),null);
 });
+test('Library opens Steam Downloads for a game already downloading',()=>{
+  const game={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'Downloading'};
+  const f=run('https://steamloopback.host/routes/library/home',game);
+  assert.equal(f.evaluate(),null);
+  assert.equal(f.button('Install in Steam'),undefined);
+  f.button('Open Steam Downloads').click();
+  assert.equal(f.evaluate()?.action,'open-downloads');
+});
 test('Library directs an installed version mismatch to the existing build tools',()=>{
   const game={AppId:2406770,Name:'Bodycam',LuaImported:true,SteamInstallState:'Installed',
     SavedBuilds:[{Active:true,BuildId:'26707677'},{Active:false,BuildId:'26975234'}],

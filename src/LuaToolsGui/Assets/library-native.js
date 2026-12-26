@@ -198,8 +198,9 @@
     bar.append(button);
   };
   if (game.LuaImported && game.SteamInstallState !== 'Installed' &&
-      !['Downloading','Staging'].includes(game.SteamInstallState))
+      !steamDownloading)
     command('Install in Steam','install-game');
+  if (steamDownloading) command('Open Steam Downloads','open-downloads');
   command('Manage builds','desktop-builds');
   if (game.SteamInstallState === 'Installed')
     command('Launch options','steam-launch-options');

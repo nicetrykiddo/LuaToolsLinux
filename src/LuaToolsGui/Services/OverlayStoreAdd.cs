@@ -14,7 +14,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
 {
     internal sealed record Source(string Name, string Label, bool CanDownload, string? Hint = null);
     internal sealed record View(long AppId, string Phase, string? Message, Source[] Sources,
-        double? Progress = null, bool SteamInstallAttempt = false, int RequestId = 0)
+        double? Progress = null, bool SteamInstallAttempt = false, int RequestId = 0, bool ManifestOnly = false)
     {
         public bool Busy => Phase is "checking" or "downloading" or "installing" or "registering";
     }
@@ -140,19 +140,11 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                         allowOverwrite: false, source: "Steam Store");
                 }
                 finally { _installGate.Release(); }
-                string? error = result.Error ?? (result.AnyFailed
-                    ? "Some manifest files could not be imported." : null);
-                if (error is null && !result.LuaInstalled)
-                    error = "No game Lua was imported. The bundle may only contain depot manifests.";
-                string summary = result.ManifestCount switch
-                {
-                    0 => "Lua imported.",
-                    1 => "Lua and 1 depot manifest imported.",
-                    _ => $"Lua and {result.ManifestCount} depot manifests imported.",
-                };
-                Volatile.Write(ref entry.Current, error is null
-                    ? new View(appId, "completed", summary, prior.Sources, 100)
-                    : new View(appId, "failed", error, prior.Sources));
+                var outcome = ManifestImportPipeline.Describe(result);
+                Volatile.Write(ref entry.Current, outcome.Ok
+                    ? new View(appId, "completed", outcome.Message, prior.Sources, 100,
+                        ManifestOnly: !result.LuaInstalled)
+                    : new View(appId, "failed", outcome.Message, prior.Sources));
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {
