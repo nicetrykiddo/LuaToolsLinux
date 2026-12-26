@@ -18,6 +18,18 @@ The installer needs no root access, refuses unrelated installation folders, and 
 
 ## Install on Arch Linux or CachyOS
 
+**One command (native Steam, Arch/CachyOS x86_64):**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/nicetrykiddo/LuaToolsLinux/main/scripts/install-arch.sh | bash
+```
+
+Read [the installer source](scripts/install-arch.sh) before executing downloaded scripts. It builds the latest committed LuaTools `main` as your normal user, installs the official SLSsteam Arch release through pacman, checks the release asset against its GitHub-published SHA-256 digest, and sets up the Steam browser integration. It never edits your installed games or kills Steam. Fully exit Steam first; the installer asks you to quit if it is running.
+
+**Why this also handles existing installations:** The Arch package installs `/usr/lib/libSLSsteam.so`, while standalone SLSsteam launchers may load `~/.local/share/SLSsteam/SLSsteam.so`. The installer atomically synchronizes a **real file** in the user directory (not a cross-runtime symlink), saving a timestamped backup of the previous module. It preserves existing customized Steam desktop entries. On a fresh install it adds an ordinary Steam launcher that loads the user copy. Launch Steam through that entry, or run `~/.local/bin/luatools-steam`.
+
+After Steam starts, check `luatools-linux --doctor` and `ls -l /tmp/SLSsteam.API`. A clean doctor report alone does not prove SLSsteam initialized or that a game is installed. If a future Steam client update changes its signatures, the current SLSsteam release may still need an upstream compatibility fix. This installer cannot invent one.
+
 These instructions are for x86_64 desktop installations of Arch Linux and CachyOS. Use the native Steam package (not Flatpak). The AUR recipe is in this repository; it has **not** been published to AUR yet.
 
 1. Open a terminal and install the build prerequisites (this also updates your system):
