@@ -1,5 +1,7 @@
 # Arch package draft
 
+For automatic native Steam, verified SLSsteam, legacy-module synchronization and overlay setup, run [the one-command Arch installer](../../scripts/install-arch.sh) instead of only `makepkg -si`. A plain `makepkg -si` builds LuaTools but **does not update SLSsteam**, including any older copy in `~/.local/share/SLSsteam/SLSsteam.so`.
+
 From the LuaToolsLinux checkout, pull the branch you want to build, then run:
 
 ```sh
