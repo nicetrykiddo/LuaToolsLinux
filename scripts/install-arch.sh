@@ -103,11 +103,7 @@ command -v luatools-linux >/dev/null || fail 'LuaTools package installed, but la
 info 'Configuring Steam browser marker and overlay watcher…'
 disabled_overlay="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/luatools-overlay.desktop"
 if [[ -f $disabled_overlay ]] &&
-    grep -Eiq '^[[:space:]]*Hidden[[:space:]]*=[[:space:]]*true[[:space:]]*
-info 'Installation complete. Start Steam using the Steam/LuaTools shortcut, then verify:'
-info 'luatools-linux --doctor ; ls -l /tmp/SLSsteam.API'
-luatools-linux --doctor
- "$disabled_overlay"; then
+    grep -Eiq '^[[:space:]]*Hidden[[:space:]]*=[[:space:]]*true[[:space:]]*$' "$disabled_overlay"; then
   info 'Overlay was explicitly disabled in your settings; keeping it disabled.'
 else
   luatools-linux --setup-overlay ||
