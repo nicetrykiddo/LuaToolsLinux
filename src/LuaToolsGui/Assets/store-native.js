@@ -12,7 +12,7 @@
     document.querySelector('.game_area_purchase_game'));
   // Steam can navigate or replace the purchase section between a click and a poll.
   const hasPurchase = purchase && document.body.contains(purchase);
-  if (!hasPurchase || !root || state?.root !== root ||
+  if (!hasPurchase || !root || state?.root !== root || state.uiVersion !== 2 ||
       state.appId !== appId || root.dataset.appId !== String(appId)) {
     root?.remove();
     root = null;
@@ -130,7 +130,7 @@
     });
     shadow.append(styles, card);
     purchase.parentElement?.insertBefore(root, purchase);
-    state = {root, shadow, card, tab:'add', expanded:false, previous:'',
+    state = {root, shadow, card, uiVersion:2, tab:'add', expanded:false, previous:'',
       message:'', replacement:null, appId, sourceName:'', lastSource:'',
       filePending:false,filePendingSince:0,luaImportedBefore:game.LuaImported,
       removing:false,confirmRemove:false,confirmDlc:false,selectedBuild:'',
@@ -150,7 +150,7 @@
     state.statusAt = 0;
   }
   state.pendingActions ??= {};
-  const trackedActions = new Set(['install-game','lookup-sources','lookup-fixes','download-from-source',
+  const trackedActions = new Set(['lookup-sources','lookup-fixes','download-from-source',
     'generate-dlc','fetch-manifests','load-build-history','sign-in','remove-luatools',
     'save-preset','switch-build','rename-build','delete-build','edit-depot',
     'revert-fix','pause-manifests','resume-manifests','cancel-manifests',
@@ -158,10 +158,10 @@
     'open-downloads','library','workshop','play','fixes','desktop-builds','desktop-downloads',
     'desktop-add','desktop-mode','desktop-plugin','desktop-settings','desktop-saves','backup-local',
     'steam-launch-options','desktop-launch-options','desktop-queue-control','desktop-queue-fix']);
-  const longActions = new Set(['install-game','lookup-sources','lookup-fixes','download-from-source',
+  const longActions = new Set(['lookup-sources','lookup-fixes','download-from-source',
     'generate-dlc','fetch-manifests','load-build-history','sign-in','revert-fix','desktop-queue-fix']);
   const signature = action => {
-    if (['install-game','lookup-sources','download-from-source','generate-dlc','cancel-import-download'].includes(action))
+    if (['lookup-sources','download-from-source','generate-dlc','cancel-import-download'].includes(action))
       return JSON.stringify([add?.Phase,add?.Message,add?.Progress,add?.RequestId,game.SteamInstallState]);
     if (action.includes('manifests')) return JSON.stringify([job?.Label,job?.Message]);
     if (action === 'load-build-history') return JSON.stringify([history?.RequestId,history?.Loading,history?.Message]);
@@ -201,14 +201,12 @@
   };
   const steamDownloading = ['Downloading','Staging'].includes(game.SteamInstallState);
   const steamInstallKnown = steamDownloading || game.SteamInstallState === 'Installed';
-  const staleAddFailure = game.LuaImported && ['failed','cancelled'].includes(add?.Phase) &&
-    (!add?.SteamInstallAttempt || steamInstallKnown);
+  const staleAddFailure = game.LuaImported && ['failed','cancelled'].includes(add?.Phase);
   const staleAddResult = add?.Phase === 'completed' &&
-    ((!game.LuaImported && !add.ManifestOnly) || (game.LuaImported && add.ManifestOnly) ||
-      (add.SteamInstallAttempt && !steamInstallKnown));
+    ((!game.LuaImported && !add.ManifestOnly) || (game.LuaImported && add.ManifestOnly));
   const sourcesReady = add?.Phase === 'ready' && !add.Busy;
   const importBusy = () => Boolean(add?.Busy || state.filePending || pending('lookup-sources') ||
-    pending('download-from-source') || pending('generate-dlc') || pending('install-game') ||
+    pending('download-from-source') || pending('generate-dlc') ||
     state.removing);
   if (!sourcesReady) state.pendingSource = null;
   if (state.luaImportedBefore === false && game.LuaImported) {
@@ -303,13 +301,6 @@
     'workshop':() => enqueue('workshop'),
     'fetch-manifests':() => enqueue('fetch-manifests'),
     'cancel-import-download':() => enqueue('cancel-import-download'),
-    'install-game':() => {
-      if (importBusy() || steamDownloading || !enqueue('install-game')) return;
-      state.expanded = true;
-      state.tab = 'add';
-      state.message = 'Requesting Steam installation…';
-      render(true);
-    },
     'generate-dlc':() => {
       enqueue('generate-dlc');
       state.confirmDlc = false;
@@ -356,13 +347,6 @@
     element('span','',value,item);
     return item;
   }
-  function installButton(parent) {
-    const working = pending('install-game') || (add?.SteamInstallAttempt && add.Busy);
-    workingButton(steamDownloading ? 'Steam download in progress…' :
-      working ? 'Starting Steam download…' : 'Install in Steam',
-      'install-game',parent,'primary',importBusy() || steamDownloading);
-  }
-
   function renderAdd(content) {
     if (game.LuaImported) {
       element('p','note','Lua imported. Manage versions, depots and fixes with LuaTools.',content);
@@ -372,14 +356,9 @@
         element('p','note','Steam reports the game is installed.',content);
       else if (steamDownloading)
         element('p','note','Steam download started. Track it in Steam Downloads.',content);
-      else if (add?.Message && !staleAddFailure && !staleAddResult && !pending('install-game'))
+      else if (add?.Message && !staleAddFailure && !staleAddResult)
         element('p','note',add.Message,content);
       if (add?.Busy) activity(content);
-      if (game.SteamInstallState !== 'Installed') {
-        const installControls = element('div','buttons',null,content);
-        installButton(installControls);
-        if (pending('install-game')) activity(content);
-      }
       const cleanupControls = element('div','buttons',null,content);
       workingButton(state.removing ? 'Removing…' : 'Remove from LuaTools',
         'ask-remove-luatools',cleanupControls,'subtle',importBusy() || steamDownloading);
@@ -831,7 +810,7 @@
         }
       }
     }
-    if (add && !staleAddFailure && !staleAddResult && !pending('install-game')) {
+    if (add && !staleAddFailure && !staleAddResult) {
       row(content,'Store import',add.Phase + (add.Progress !== null && add.Progress !== undefined
         ? ' (' + Math.round(add.Progress) + '%)' : ''));
       if (add.Message) element('p','note',add.Message,content);
@@ -905,11 +884,10 @@
     add:renderAdd, versions:renderVersions, depots:renderDepots,
     fixes:renderFixes, downloads:renderDownloads, account:renderSettings,
   };
-  if (add && ['ready','downloading','installing','registering','completed','failed','cancelled'].includes(add.Phase) &&
+  if (add && ['ready','downloading','installing','completed','failed','cancelled'].includes(add.Phase) &&
       (state.message === 'Requesting manifest bundle…' ||
-       state.message === 'Requesting Steam installation…' ||
        state.message === 'Checking available sources…' ||
-       state.message === 'Checking sources…') && !pending('install-game') &&
+       state.message === 'Checking sources…') &&
       !pending('lookup-sources') && !pending('download-from-source'))
     state.message = '';
   const snapshot = JSON.stringify({game,add,job,history,catalog,recentDownloads,desktopJobs,desktopQueueActive,settings:{
@@ -949,7 +927,6 @@
         if (busy) activity(card);
       } else {
         if (game.SteamInstallState !== 'Installed') {
-          installButton(quick);
           const build = (game.SavedBuilds ?? []).find(item => item.Active);
           if (build?.BuildId) element('span','note','Selected build ' + build.BuildId,quick);
         }
@@ -975,7 +952,7 @@
         };
       }
       if (!state.message && add?.Message && !staleAddFailure && !staleAddResult &&
-          !pending('install-game') && add.Phase !== 'ready' && !steamInstallKnown) {
+          add.Phase !== 'ready' && !steamInstallKnown) {
         const result = element('div','note',add.Message,card);
         result.setAttribute('role','status');
       }

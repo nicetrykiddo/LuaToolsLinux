@@ -14,9 +14,9 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
 {
     internal sealed record Source(string Name, string Label, bool CanDownload, string? Hint = null);
     internal sealed record View(long AppId, string Phase, string? Message, Source[] Sources,
-        double? Progress = null, bool SteamInstallAttempt = false, int RequestId = 0, bool ManifestOnly = false)
+        double? Progress = null, int RequestId = 0, bool ManifestOnly = false)
     {
-        public bool Busy => Phase is "checking" or "downloading" or "installing" or "registering";
+        public bool Busy => Phase is "checking" or "downloading" or "installing";
     }
 
     private sealed class Entry(View initial)
@@ -165,140 +165,6 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
             }
         });
         return true;
-    }
-
-    internal bool StartInstall(long appId)
-    {
-        if (!ValidAppId(appId) || stop.IsCancellationRequested) return false;
-        var entry = _entries.GetOrAdd(appId, id => new Entry(new View(id, "idle", null, [])));
-        var prior = Volatile.Read(ref entry.Current);
-        if (prior.Busy) return false;
-        entry.RequestId++;
-        var cancellation = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        entry.Cancellation?.Dispose();
-        entry.Cancellation = cancellation;
-        Volatile.Write(ref entry.Current, new View(appId, "registering",
-            "Preparing Steam installation…", prior.Sources, SteamInstallAttempt: true));
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await using var held = await SharedDownloadLock.AcquireAppAsync(appId, cancellation.Token);
-                await InstallInSteamAsync(appId, entry, prior.Sources, cancellation.Token);
-            }
-            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
-            {
-                Volatile.Write(ref entry.Current, new View(appId, "cancelled",
-                    "Steam install request cancelled.", prior.Sources, SteamInstallAttempt: true));
-            }
-            catch (Exception ex)
-            {
-                Volatile.Write(ref entry.Current, new View(appId, "failed",
-                    "Steam install request failed: " + ex.Message, prior.Sources, SteamInstallAttempt: true));
-            }
-        });
-        return true;
-    }
-
-    private async Task InstallInSteamAsync(long appId, Entry entry, Source[] sources,
-        CancellationToken ct)
-    {
-        Volatile.Write(ref entry.Current, new View(appId, "registering",
-            "Preparing Steam installation…", sources, SteamInstallAttempt: true));
-        try
-        {
-            string? luaPath = new LuaInstaller(steam, settings, new CacheService(),
-                new LuaVault(steam)).ReadInstalledLua(appId);
-            var lua = luaPath is null ? null : LuaFileParser.Parse(luaPath, appId);
-            if (lua is null || lua.BaseAppId != appId)
-            {
-                Volatile.Write(ref entry.Current, new View(appId, "failed",
-                    "No valid imported Lua was found for this game.", sources, SteamInstallAttempt: true));
-                return;
-            }
-
-            var options = NativeSteamOperations.ReadSlsOptions(SlsConfig.ConfigPath);
-            bool hasApiSession = options?.ApiEnabled == true &&
-                NativeSlsInstallation.Find() is { } installation &&
-                File.Exists(SlsSteamPipe.DefaultPath) &&
-                SteamSessionPreflight.Inspect(expectedModulePath: installation.ModulePath) ==
-                    SteamSessionPreflight.HookState.Loaded;
-            var route = NativeSteamOperations.SelectInstallRoute(lua.ActivePins, options, hasApiSession);
-            if (route == NativeSteamOperations.InstallRoute.DownloadDepots)
-            {
-                Volatile.Write(ref entry.Current, new View(appId, "failed",
-                    "This pinned build requires matching SLSsteam manifest settings and an active SLSsteam API. " +
-                    "Use Builds → Download depots in LuaTools to download the selected version separately.",
-                    sources, SteamInstallAttempt: true));
-                return;
-            }
-
-            bool useApi = route == NativeSteamOperations.InstallRoute.SlsApi;
-            var library = new SteamLibraryService(steam);
-            SteamLibraryService.TrackedGame? ReadGame() =>
-                library.EnumerateTracked().FirstOrDefault(game => game.AppId == appId);
-            long before = ReadGame()?.BytesDownloaded ?? 0;
-            Volatile.Write(ref entry.Current, new View(appId, "registering",
-                useApi ? "Requesting Steam download…" : "Confirm the install in Steam's install dialog.",
-                sources, SteamInstallAttempt: true));
-            var installState = await SteamInstallRequestProbe.ExecuteAsync(async () =>
-                {
-                    if (useApi)
-                    {
-                        if (lua.HasActivePins && NativeSteamOperations.ReadSlsOptions(SlsConfig.ConfigPath)
-                                ?.Matches(lua.ActivePins) != true)
-                            throw new IOException("SLSsteam manifest settings changed. Use Builds → Download depots to get the selected version separately.");
-                        SlsSteamPipe.Send($"install|{appId}|0");
-                    }
-                    else
-                    {
-                        string uri = NativeSteamOperations.Url(NativeSteamOperations.Operation.OpenInstallDialog,
-                            appId)!;
-                        await StandaloneOverlay.OpenGameActionAsync(uri, ct, forwardToSteam: true);
-                    }
-                },
-                () =>
-                {
-                    var game = ReadGame();
-                    return (game?.State ?? SteamLibraryService.InstallState.NotStarted,
-                        game?.BytesDownloaded ?? 0);
-                }, before, ct, onRetry: () => Volatile.Write(ref entry.Current,
-                    new View(appId, "registering",
-                        "Steam did not acknowledge the first install request. Retrying once…",
-                        sources, SteamInstallAttempt: true)),
-                isSteamRunning: SteamService.IsSteamRunning, retry: useApi);
-
-            // Steam can report Installed before we send a request. Check the actual depots before
-            // describing an already installed copy as matching a pinned selection.
-            var installed = installState == SteamInstallRequestProbe.Outcome.AlreadyInstalled
-                ? ReadGame() : null;
-            bool installedWrongBuild = installed is not null && lua.ActivePins.Any(pin =>
-                installed.InstalledDepots.GetValueOrDefault(pin.Key) != pin.Value);
-            bool completed = !installedWrongBuild && installState is
-                SteamInstallRequestProbe.Outcome.DownloadStarted or SteamInstallRequestProbe.Outcome.AlreadyInstalled;
-            string message = installState switch
-            {
-                SteamInstallRequestProbe.Outcome.DownloadStarted =>
-                    "Steam download started. Track it in Steam Downloads.",
-                SteamInstallRequestProbe.Outcome.AlreadyInstalled when installedWrongBuild =>
-                    "Steam has a different build installed. Use Builds → Download depots to get the selected version separately.",
-                SteamInstallRequestProbe.Outcome.AlreadyInstalled =>
-                    "Steam reports this game is already installed.",
-                SteamInstallRequestProbe.Outcome.SteamExited =>
-                    "Steam closed before installation started. Reopen Steam and retry.",
-                _ when !useApi =>
-                    "Steam has not started downloading. Check its install dialog or install the game from your Steam Library.",
-                _ => "Steam has not reported download progress yet. Check Steam Downloads before retrying."
-            };
-            Volatile.Write(ref entry.Current, new View(appId, completed ? "completed" : "failed", message, sources,
-                completed ? 100 : null, true));
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or
-            UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception)
-        {
-            Volatile.Write(ref entry.Current, new View(appId, "failed",
-                "Lua imported, but Steam installation could not start: " + ex.Message, sources, SteamInstallAttempt: true));
-        }
     }
 
     internal bool GenerateDlc(long appId)

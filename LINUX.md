@@ -36,7 +36,7 @@ On a new fontconfig cache, the client runs `fc-cache` before opening the UI. Thi
 
 ## Linux integration
 
-The standalone `--overlay-service` process inserts contextual controls on each game's Steam Store page. It lists games tracked by Steam and Lua files imported by LuaTools. Steam manifests supply download progress and indicate whether Steam reports a complete install. A completed install does not verify a successful launch. A Store source import saves Lua and depot metadata. Choose **Install in Steam** when you want to request a game install. For an unpinned selection it can also open the standard Steam install dialog. The overlay reports that a download started when it observes Steam download or staging progress. Expand **Game details** to compare installed and pinned manifest IDs. The cache check reads the manifest metadata and verifies both IDs. It checks the pinned manifest when a pin exists and the installed manifest when there is no active pin. Fix history comes from local revert journals. The Library and Play links hand off to Steam; a Workshop link opens the game's official Steam Community workshop page. The Versions tab opens the existing desktop save-backup manager,
+The standalone `--overlay-service` process inserts contextual controls on each game's Steam Store page. It lists games tracked by Steam and Lua files imported by LuaTools. Steam manifests supply download progress and indicate whether Steam reports a complete install. A completed install does not verify a successful launch. A Store source import saves Lua and depot metadata. Use Steam’s own controls for installation. Open **Depots** to compare installed and pinned manifest IDs. The cache check reads the manifest metadata and verifies both IDs. It checks the pinned manifest when a pin exists and the installed manifest when there is no active pin. Fix history comes from local revert journals. The Library and Play links hand off to Steam; a Workshop link opens the game's official Steam Community workshop page. The Versions tab opens the existing desktop save-backup manager,
 using the selected game's Steam App ID and falling back to its tracked name.
 A preview must find eligible saves before the dialog enables backup. Ludusavi
 handles local backups, restores and optional user-configured cloud sync; LuaTools never forces
@@ -52,7 +52,7 @@ LuaTools restores the recorded originals and removes files created by the fix.
 The standalone service opens the Steam links through the desktop URL handler. **Downloads** opens Steam’s native queue for pause and resume. Use **Settings → Sign in** to complete lua.tools sign-in in your browser. Both interfaces use the saved session. The Steam Store page issues requests only through the overlay’s own browser context. It does not load Avalonia, serve the desktop app's HTTP backend, or depend on the desktop app being open. The Arch recipe installs an XDG autostart entry that briefly activates a systemd user path unit watching native Steam's PID file. The overlay starts during Steam startup and exits after Steam has been absent for 10 seconds, allowing short client re-execs. Launching the app once activates the watcher immediately; the Settings switch controls activation. The watcher uses the existing systemd user manager, not a permanent LuaTools process. The manual --overlay-service command remains available for development. Steam's Chromium debugging endpoint must be available. The watcher requires systemd and the native Steam PID-file location (~/.steam/steam.pid); Flatpak and nonstandard installations have not been validated. Fix application and cloud-save handling still use the desktop app where supported.
 
 Selecting a saved build updates the Lua selection. When Steam has different
-files installed, Store and Library show the mismatch and the Depots tab lists
+files installed, the Store shows the mismatch and the Depots tab lists
 both manifest IDs. The desktop **Builds → Download depots** tool downloads
 the selected version's files into a separate folder. The picker shows each
 manifest and defaults to a build-specific folder for numbered builds. SteamDB
@@ -93,7 +93,7 @@ Steam files, and saved Lua builds. They still have separate in-flight download q
 | --- | --- | --- |
 | Game Store page, source lookup, online manifest import and local Lua/ZIP import | Inline controls per game. Manifest-only bundles report the saved manifests. | Available |
 | Sync missing manifests for Steam-recorded installed depots | Available | Available |
-| Steam Library, Install and Play | Install and Play hand off to Steam. Active Steam installs link to Steam Downloads. | Steam client actions where offered |
+| Steam Library, Install and Play | Steam presents its own installation controls. Active Steam installs link to Steam Downloads. | Steam client actions where offered |
 | Fixes catalog and patch application | On-demand catalog; confirmed actions enter the desktop scheduler and install journal | Available where supported |
 | Revert a locally recorded fix | Available | Available |
 | Switch saved versions and presets | Available under Versions | Available |

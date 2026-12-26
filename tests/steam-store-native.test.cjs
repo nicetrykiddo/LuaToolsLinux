@@ -221,7 +221,7 @@ test('Store discards selected files and late file picker results after switching
   input.events.change[0]({isTrusted:true});
   assert.equal(f.evaluate(),null);
 });
-test('imported Lua offers a Steam install retry for a game not installed', () => {
+test('imported Lua keeps Steam purchase controls and leaves installation to Steam', () => {
   const game={
     AppId:2406770,Name:'Bodycam',LuaImported:true,SteamInstallState:'NotStarted',
     Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false,
@@ -230,31 +230,27 @@ test('imported Lua offers a Steam install retry for a game not installed', () =>
   f.evaluate();
   const control=f.document.getElementById('luatools-store-controls');
   assert.ok(findButton(control.shadow,'Manage game'));
-  assert.ok(findButton(control.shadow,'Install in Steam'));
+  assert.equal(findButton(control.shadow,'Install in Steam'),undefined);
   assert.equal(findButton(control.shadow,'Steam install dialog'),undefined);
   findButton(control.shadow,'Manage game').click();
   assert.ok(children(control.shadow).some(node=>node.textContent.includes('Lua imported')));
   const addTab=children(control.shadow).find(node=>
     node.attrs.role==='tab' && node.textContent==='Add game');
   addTab.click();
-  findButton(control.shadow,'Install in Steam').click();
-  const install=f.evaluate();
-  assert.equal(install.action,'install-game');
-  assert.equal(install.appId,2406770);
   assert.equal(findButton(control.shadow,'Uninstall game'),undefined);
   assert.ok(f.product.contains(f.purchase));
 });
 
-test('a completed source import waits for an explicit Steam install request', () => {
+test('a completed source import never sends a Steam install request', () => {
   const game={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'NotStarted',
     Depots:[],Fixes:[],SavedBuilds:[]};
   const imported={AppId:105600,Phase:'completed',Message:'Lua and 1 depot manifest imported.',
-    SteamInstallAttempt:false,Sources:[]};
+    Sources:[]};
   const f=fixture('https://store.steampowered.com/app/105600/Terraria/',[game]);
   assert.equal(f.evaluate([game],[imported]),null);
   const root=f.document.getElementById('luatools-store-controls');
-  findButton(root.shadow,'Install in Steam').click();
-  assert.equal(f.evaluate([game],[imported]).action,'install-game');
+  assert.equal(findButton(root.shadow,'Install in Steam'),undefined);
+  assert.equal(f.evaluate([game],[imported]),null);
 });
 
 test('Store reports a manifest-only import without offering to install the game', () => {
@@ -272,34 +268,15 @@ test('Store reports a manifest-only import without offering to install the game'
   assert.equal(findButton(root.shadow,'Install in Steam'),undefined);
 });
 
-test('the Store starts a selected version directly from the compact controls', () => {
+test('the Store displays a selected version without an extra install action', () => {
   const game={AppId:2406770,Name:'Bodycam',LuaImported:true,SteamInstallState:'NotStarted',
     Depots:[],Fixes:[],SavedBuilds:[{BuildId:'26707677',Active:true,Label:'Build 26707677'}]};
   const f=fixture('https://store.steampowered.com/app/2406770/Bodycam/',[game]);
   f.evaluate();
   const root=f.document.getElementById('luatools-store-controls');
   assert.ok(children(root.shadow).some(node=>node.textContent === 'Selected build 26707677'));
-  const install=findButton(root.shadow,'Install in Steam');
-  install.click();
-  install.click();
-  assert.equal(f.evaluate().action,'install-game');
+  assert.equal(findButton(root.shadow,'Install in Steam'),undefined);
   assert.equal(f.evaluate(),null);
-  assert.equal(findButton(root.shadow,'Starting Steam download…').disabled,true);
-});
-
-test('Store and Downloads clear acknowledged install status after Steam cancellation', () => {
-  const game={AppId:2406770,Name:'Bodycam',LuaImported:true,SteamInstallState:'NotStarted',
-    Depots:[],Fixes:[],SavedBuilds:[]};
-  const result={AppId:2406770,Phase:'completed',SteamInstallAttempt:true,Message:'Steam download started.'};
-  const f=fixture('https://store.steampowered.com/app/2406770/Bodycam/',[game],[result]);
-  f.evaluate();
-  const root=f.document.getElementById('luatools-store-controls');
-  findButton(root.shadow,'Manage game').click();
-  findButton(root.shadow,'Add game').click();
-  assert.ok(findButton(root.shadow,'Install in Steam'));
-  assert.ok(!children(root.shadow).some(n=>n.textContent === result.Message));
-  findButton(root.shadow,'Downloads').click();
-  assert.ok(!children(root.shadow).some(n=>n.textContent === result.Message));
 });
 
 test('an installed build mismatch displays both manifest IDs and leaves native install alone', () => {
@@ -317,35 +294,6 @@ test('an installed build mismatch displays both manifest IDs and leaves native i
   assert.ok(children(root.shadow).some(n=>n.textContent === 'Pinned: 111'));
   assert.ok(children(root.shadow).some(n=>n.textContent.trim() === 'Installed: 222'));
   assert.equal(f.evaluate(),null);
-});
-
-test('Steam install disables duplicate clicks until the service responds', () => {
-  const game={AppId:2406770,Name:'Bodycam',LuaImported:true,
-    SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[]};
-  const prior={AppId:2406770,Phase:'failed',Message:'Previous attempt failed.',
-    Busy:false,SteamInstallAttempt:true,Sources:[]};
-  const f=fixture('https://store.steampowered.com/app/2406770/Bodycam/',[game],[prior]);
-  f.evaluate();
-  const root=f.document.getElementById('luatools-store-controls');
-  findButton(root.shadow,'Manage game').click();
-  findButton(root.shadow,'Add game').click();
-  findButton(root.shadow,'Install in Steam').click();
-  const waiting=findButton(root.shadow,'Starting Steam download…');
-  assert.equal(waiting.disabled,true);
-  assert.equal(findButton(root.shadow,'Remove from LuaTools').disabled,true);
-  waiting.click();
-  assert.equal(f.evaluate([game],[prior]).action,'install-game');
-  assert.equal(f.evaluate([game],[prior]),null);
-  assert.equal(findButton(root.shadow,'Starting Steam download…').disabled,true);
-  assert.equal(f.context.luatoolsStoreNative.message,'Requesting Steam installation…');
-  f.context.luatoolsShowStatus('An install request is already running.', 'install-game');
-  assert.notEqual(findButton(root.shadow,'Install in Steam').disabled,true);
-  findButton(root.shadow,'Install in Steam').click();
-  const active={...prior,Phase:'registering',Busy:true,Message:'Requesting Steam download…'};
-  f.evaluate([game],[active]);
-  assert.equal(findButton(root.shadow,'Starting Steam download…').disabled,true);
-  f.evaluate([game],[{...active,Phase:'failed',Busy:false,Message:'No progress.'}]);
-  assert.notEqual(findButton(root.shadow,'Install in Steam').disabled,true);
 });
 
 test('file import keeps a spinner until the import callback finishes', () => {
@@ -490,7 +438,7 @@ test('source response clears stale request message and preserves failed status',
   assert.ok(children(root.shadow).some(node => node.textContent==='Network error'));
 });
 
-test('downloads panel retains manifest operations and Steam install retry stays on Add', () => {
+test('downloads panel retains manifest operations without duplicate install controls', () => {
   const game={AppId:105600,Name:'Terraria',LuaImported:true,
     SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
   const f=fixture('https://store.steampowered.com/app/105600/Terraria/',[game]);
@@ -506,27 +454,10 @@ test('downloads panel retains manifest operations and Steam install retry stays 
   assert.equal(findButton(root.shadow,'Install in Steam'),undefined);
 });
 
-test('Steam install failure remains visible after Lua import', () => {
-  const game={AppId:105600,Name:'Terraria',LuaImported:true,
-    SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
-  const add={AppId:105600,Phase:'failed',Busy:false,SteamInstallAttempt:true,
-    Message:'Lua registered, but Steam showed no download progress.',Sources:[]};
-  const f=fixture('https://store.steampowered.com/app/105600/Terraria/',[game],[add]);
-  f.evaluate();
-  const root=f.document.getElementById('luatools-store-controls');
-  findButton(root.shadow,'More LuaTools options').click();
-  const tab=children(root.shadow).find(node=>
-    node.attrs.role==='tab' && node.textContent==='Add game');
-  tab.click();
-  assert.ok(children(root.shadow).some(node=>
-    node.textContent==='Lua registered, but Steam showed no download progress.'));
-  assert.ok(findButton(root.shadow,'Install in Steam'));
-});
-
-test('current Steam download state replaces an earlier install timeout', () => {
+test('current Steam download state replaces old import errors', () => {
   const game={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'Downloading',
     Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
-  const add={AppId:105600,Phase:'failed',Busy:false,SteamInstallAttempt:true,
+  const add={AppId:105600,Phase:'failed',Busy:false,
     Message:'Steam has not reported download progress yet.',Sources:[]};
   const f=fixture('https://store.steampowered.com/app/105600/Terraria/',[game],[add]);
   f.evaluate();
@@ -697,39 +628,6 @@ test('Store downloads show completed desktop history without stale failures', ()
   assert.ok(findButton(root.shadow,'Full download manager'));
 });
 
-test('install click locks instantly, survives Steam redraws, and re-enables after failure', () => {
-  const game={AppId:2406770,Name:'Bodycam',LuaImported:true,
-    SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[],CanFetchManifests:false};
-  const f=fixture('https://store.steampowered.com/app/2406770/Bodycam/',[game]);
-  f.evaluate();
-  const root=f.document.getElementById('luatools-store-controls');
-  findButton(root.shadow,'Manage game').click();
-  const addTab=children(root.shadow).find(node =>
-    node.attrs.role==='tab' && node.textContent==='Add game');
-  addTab.click();
-  const install=findButton(root.shadow,'Install in Steam');
-  assert.ok(install);
-  install.click();
-  install.click();
-  assert.equal(findButton(root.shadow,'Starting Steam download…').disabled,true);
-  assert.ok(children(root.shadow).some(node => node.className.includes('spinner')));
-  assert.equal(f.evaluate().action,'install-game');
-  assert.equal(f.evaluate(),null);
-  assert.equal(findButton(root.shadow,'Starting Steam download…').disabled,true);
-
-  const busy={AppId:2406770,Phase:'registering',Busy:true,SteamInstallAttempt:true,
-    Message:'Requesting Steam download…',Sources:[]};
-  f.evaluate([game],[busy]);
-  assert.equal(findButton(root.shadow,'Starting Steam download…').disabled,true);
-  const failed={...busy,Phase:'failed',Busy:false,Message:'Steam did not report progress.'};
-  f.evaluate([game],[failed]);
-  const retry=findButton(root.shadow,'Install in Steam');
-  assert.ok(retry);
-  assert.notEqual(retry.disabled,true);
-  retry.click();
-  assert.equal(f.evaluate([game],[failed]).action,'install-game');
-});
-
 test('source lookup immediately disables its button until the service acknowledges it', () => {
   const f=fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/');
   f.evaluate();
@@ -755,15 +653,13 @@ test('Steam Store redraw does not destroy a button between pointerdown and click
   f.evaluate();
   const root=f.document.getElementById('luatools-store-controls');
   findButton(root.shadow,'Manage game').click();
-  children(root.shadow).find(node => node.attrs.role==='tab' &&
-    node.textContent==='Add game').click();
-  const button=findButton(root.shadow,'Install in Steam');
+  const button=findButton(root.shadow,'Open in Steam Library');
   const card=f.context.luatoolsStoreNative.card;
   card.events.pointerdown[0]({isTrusted:true});
   f.evaluate([{...game,Name:'Bodycam refreshed'}]);
-  assert.equal(findButton(root.shadow,'Install in Steam'),button);
+  assert.equal(findButton(root.shadow,'Open in Steam Library'),button);
   button.click();
-  assert.equal(f.evaluate().action,'install-game');
+  assert.equal(f.evaluate().action,'library');
 });
 
 test('Steam overlay displays desktop downloads without claiming control',()=>{
@@ -1093,4 +989,17 @@ test('compact Store keeps Fetch source visible and drops superseded manifest-onl
   assert.ok(children(card).some(n=>n.textContent===result.Message));
   f.evaluate([game],[{...result,ManifestOnly:true,Message:'Old result'}]);
   assert.ok(!children(card).some(n=>n.textContent==='Old result'));
+});
+
+test('upgrading an open Store page discards old install buttons and pending requests',()=>{
+  const game={AppId:960990,Name:'Beyond: Two Souls',LuaImported:true,SteamInstallState:'NotStarted'};
+  const f=fixture('https://store.steampowered.com/app/960990/',[game]);
+  f.evaluate();
+  const old=f.context.luatoolsStoreNative;
+  delete old.uiVersion;
+  old.requests=[{action:'install-game',appId:960990}];
+  assert.equal(f.evaluate(),null);
+  assert.notEqual(f.context.luatoolsStoreNative.root,old.root);
+  assert.equal(findButton(f.context.luatoolsStoreNative.shadow,'Install in Steam'),undefined);
+  assert.ok(f.product.contains(f.purchase));
 });

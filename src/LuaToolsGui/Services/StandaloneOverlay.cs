@@ -360,7 +360,7 @@ internal static class StandaloneOverlay
                                 continue;
                             }
                             if (action is { Action: "import-file" or "replace-lua" or "remove-luatools" or
-                                "install-game" or "switch-build" or "save-preset" or "rename-build" or
+                                "switch-build" or "save-preset" or "rename-build" or
                                 "delete-build" or "edit-depot" or "desktop-queue-fix" or "revert-fix" })
                             {
                                 // Keep the original fresh-state checks before commands that change files
@@ -476,15 +476,6 @@ internal static class StandaloneOverlay
                                 if (!storeAdds.StartDownload(source.AppId, sourceName))
                                     await connection.ShowStatusAsync(
                                         "Import request was not accepted. Refresh the source list and try again.", stop.Token, source);
-                                continue;
-                            }
-                            if (action is { Action: "install-game" } install)
-                            {
-                                if (!games.Any(game => game.AppId == install.AppId && game.LuaImported))
-                                    await connection.ShowStatusAsync("Import a Lua file first.", stop.Token, install);
-                                else if (!storeAdds.StartInstall(install.AppId))
-                                    await connection.ShowStatusAsync(
-                                        "An import or install request is already running for this game.", stop.Token, install);
                                 continue;
                             }
                             if (action is { Action: "generate-dlc" } generate)
