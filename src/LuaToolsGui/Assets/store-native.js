@@ -204,7 +204,8 @@
   const staleAddFailure = game.LuaImported && ['failed','cancelled'].includes(add?.Phase) &&
     (!add?.SteamInstallAttempt || steamInstallKnown);
   const staleAddResult = add?.Phase === 'completed' &&
-    ((!game.LuaImported && !add.ManifestOnly) || (add.SteamInstallAttempt && !steamInstallKnown));
+    ((!game.LuaImported && !add.ManifestOnly) || (game.LuaImported && add.ManifestOnly) ||
+      (add.SteamInstallAttempt && !steamInstallKnown));
   const sourcesReady = add?.Phase === 'ready' && !add.Busy;
   const importBusy = () => Boolean(add?.Busy || state.filePending || pending('lookup-sources') ||
     pending('download-from-source') || pending('generate-dlc') || pending('install-game') ||
@@ -970,6 +971,11 @@
           state.tab = 'downloads';
           render(true);
         };
+      }
+      if (!state.message && add?.Message && !staleAddFailure && !staleAddResult &&
+          !pending('install-game') && add.Phase !== 'ready' && !steamInstallKnown) {
+        const result = element('div','note',add.Message,card);
+        result.setAttribute('role','status');
       }
       feedback(card);
       return;

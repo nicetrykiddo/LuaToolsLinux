@@ -94,7 +94,8 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
         if (!ValidAppId(appId) || string.IsNullOrWhiteSpace(source) ||
             !_entries.TryGetValue(appId, out var entry)) return false;
         var prior = Volatile.Read(ref entry.Current);
-        if (prior.Phase != "ready" || !prior.Sources.Any(x => x.Name == source && x.CanDownload)) return false;
+        if (prior.Phase != "ready" ||
+            prior.Sources.FirstOrDefault(x => x.Name == source && x.CanDownload) is not { } selected) return false;
 
         entry.RequestId++;
         var cancellation = CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -123,7 +124,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                     var percent = value.Fraction is { } fraction
                         ? Math.Clamp(fraction * 100, 0, 100) : (double?)null;
                     Volatile.Write(ref entry.Current, new View(appId, "downloading",
-                        "Downloading manifest bundle…", prior.Sources, percent));
+                        $"Downloading manifest bundle from {selected.Label}…", prior.Sources, percent));
                 });
                 var file = await ManifestImportPipeline.DownloadAsync(
                     api, new HubcapService(), settings, appId, source, null, hubcapSource,
@@ -142,7 +143,8 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                 finally { _installGate.Release(); }
                 var outcome = ManifestImportPipeline.Describe(result);
                 Volatile.Write(ref entry.Current, outcome.Ok
-                    ? new View(appId, "completed", outcome.Message, prior.Sources, 100,
+                    ? new View(appId, "completed", outcome.Message + " " +
+                        string.Format(Resources.Strings.Add_FastFetch_Via, selected.Label), prior.Sources, 100,
                         ManifestOnly: !result.LuaInstalled)
                     : new View(appId, "failed", outcome.Message, prior.Sources));
             }

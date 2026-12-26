@@ -266,6 +266,7 @@ test('Store reports a manifest-only import without offering to install the game'
   assert.equal(f.evaluate([game],[result]),null);
   const root=f.document.getElementById('luatools-store-controls');
   assert.ok(children(root.shadow).some(node=>node.textContent==='Manifests imported'));
+  assert.ok(children(root.shadow).some(node=>node.textContent===result.Message));
   findButton(root.shadow,'Add with LuaTools').click();
   assert.ok(children(root.shadow).some(node=>node.textContent==='Imported 2 depot manifests.'));
   assert.equal(findButton(root.shadow,'Install in Steam'),undefined);
@@ -1100,3 +1101,14 @@ for (const tab of ['versions','depots','downloads','fixes']) {
     assert.equal(state.expanded,false);
   });
 }
+
+test('compact Store keeps Fetch source visible and drops superseded manifest-only results',()=>{
+  const game={AppId:1888660,LuaImported:true,SteamInstallState:'NotStarted'};
+  const f=fixture('https://store.steampowered.com/app/1888660/');
+  const result={AppId:1888660,Phase:'completed',Message:'Lua imported. · via Example'};
+  f.evaluate([game],[result]);
+  const card=f.context.luatoolsStoreNative.card;
+  assert.ok(children(card).some(n=>n.textContent===result.Message));
+  f.evaluate([game],[{...result,ManifestOnly:true,Message:'Old result'}]);
+  assert.ok(!children(card).some(n=>n.textContent==='Old result'));
+});
