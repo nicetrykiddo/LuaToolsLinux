@@ -143,7 +143,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                 finally { _installGate.Release(); }
                 var outcome = ManifestImportPipeline.Describe(result);
                 string message = outcome.Message;
-                if (outcome.Ok && result.LuaInstalled)
+                if (ShouldRequestSteamRegistration(outcome.Ok, result.LuaInstalled))
                 {
                     // A Lua file alone does not create a native Steam library entry.
                     // When the user explicitly Fetches a game, ask the already-running
