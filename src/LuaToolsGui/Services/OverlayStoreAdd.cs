@@ -145,13 +145,12 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                 string message = outcome.Message;
                 if (ShouldRequestSteamRegistration(outcome.Ok, result.LuaInstalled))
                 {
-                    // A Lua file alone does not create a native Steam library entry.
-                    // When the user explicitly Fetches a game, ask the already-running
-                    // SLSsteam session to register it. Never forge appmanifests or
-                    // start Steam silently when the API isn't available.
+                    // A Lua file alone does not expose a game in Steam's Library.
+                    // SLSsteam's AdditionalApps handles that, separately from any
+                    // download request. Steam keeps its native install controls.
                     Volatile.Write(ref entry.Current, new View(appId, "registering",
-                        "Lua imported. Requesting Steam Library installation…", prior.Sources, 100));
-                    message += " " + await RegisterInSteamAsync(appId, steam, cancellation.Token);
+                        "Lua imported. Registering with SLSsteam…", prior.Sources, 100));
+                    message += " " + RegisterInSteam(appId);
                 }
                 Volatile.Write(ref entry.Current, outcome.Ok
                     ? new View(appId, "completed", message + " " +
@@ -282,40 +281,22 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
     internal static bool ShouldRequestSteamRegistration(bool imported, bool hasLua) =>
         imported && hasLua;
 
-    private static async Task<string> RegisterInSteamAsync(long appId, SteamService steam,
-        CancellationToken ct)
+    private static string RegisterInSteam(long appId)
     {
-        if (!SteamService.IsSteamRunning())
-            return "Steam is closed. Start Steam and use its Library install controls.";
-        if (NativeSteamOperations.ReadSlsOptions(SlsConfig.ConfigPath)?.ApiEnabled != true ||
-            NativeSlsInstallation.Find() is null ||
-            SteamSessionPreflight.Inspect() != SteamSessionPreflight.HookState.Loaded ||
-            !File.Exists(SlsSteamPipe.DefaultPath))
-            return "Automatic Steam registration unavailable. Check SLSsteam's API and reload Steam; Lua metadata was kept.";
-
-        var library = new SteamLibraryService(steam);
-        var existing = library.EnumerateTracked().FirstOrDefault(game => game.AppId == appId);
-        if (existing?.State is SteamLibraryService.InstallState.Downloading or
-            SteamLibraryService.InstallState.Staging or
-            SteamLibraryService.InstallState.Installed)
-            return "Steam already tracks this game.";
-
-        if (library.GetAvailableLibraryRoots().Count > 1)
-            return "Multiple Steam libraries detected. Choose a destination using Steam's own install controls.";
-
+        if (NativeSlsInstallation.Find() is null)
+            return "SLSsteam is not installed. Lua metadata was saved; use Steam's native Library to install.";
         try
         {
-            // This is the same sequence validated against SLSsteam's public
-            // local API: refresh the new Lua first, then request installation.
-            SlsSteamPipe.Send("reloadlua");
-            await Task.Delay(TimeSpan.FromSeconds(2), ct);
-            ct.ThrowIfCancellationRequested();
-            SlsSteamPipe.Send($"install|{appId}|0");
-            return "Steam install requested; check Steam Library/Downloads. Download completion was not verified.";
+            bool added = SlsAdditionalApps.Ensure(appId);
+            return added
+                ? "Added to SLSsteam AdditionalApps. Steam may need a Library refresh or restart. Use Steam's install controls to download."
+                : "Already present in SLSsteam AdditionalApps. Use Steam's install controls to download.";
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or
+            UnauthorizedAccessException or ArgumentException)
         {
-            return "Steam registration failed: " + ex.Message + " Lua metadata was kept.";
+            return "Steam Library registration needs attention: " + ex.Message +
+                " Lua metadata remains saved. Try the SLSsteam configuration repair tool.";
         }
     }
 
