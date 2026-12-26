@@ -14,6 +14,8 @@ jobs:
           dotnet-version: |
             8.0.x
             9.0.x
+      - name: Validate Arch bootstrap installer syntax
+        run: bash -n scripts/install-arch.sh
       - run: dotnet build src/LuaToolsLinux/LuaToolsLinux.csproj --configuration Release
       - run: dotnet run --project tests/LuaToolsLinux.Tests --configuration Release
       - name: Test full port
