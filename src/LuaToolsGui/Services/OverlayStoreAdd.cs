@@ -16,7 +16,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
     internal sealed record View(long AppId, string Phase, string? Message, Source[] Sources,
         double? Progress = null, int RequestId = 0, bool ManifestOnly = false)
     {
-        public bool Busy => Phase is "checking" or "downloading" or "installing";
+        public bool Busy => Phase is "checking" or "downloading" or "installing" or "registering";
     }
 
     private sealed class Entry(View initial)
@@ -142,11 +142,22 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                 }
                 finally { _installGate.Release(); }
                 var outcome = ManifestImportPipeline.Describe(result);
+                string message = outcome.Message;
+                if (outcome.Ok && result.LuaInstalled)
+                {
+                    // A Lua file alone does not create a native Steam library entry.
+                    // When the user explicitly Fetches a game, ask the already-running
+                    // SLSsteam session to register it. Never forge appmanifests or
+                    // start Steam silently when the API isn't available.
+                    Volatile.Write(ref entry.Current, new View(appId, "registering",
+                        "Lua imported. Requesting Steam Library installation…", prior.Sources, 100));
+                    message += " " + await RegisterInSteamAsync(appId, steam, cancellation.Token);
+                }
                 Volatile.Write(ref entry.Current, outcome.Ok
-                    ? new View(appId, "completed", outcome.Message + " " +
+                    ? new View(appId, "completed", message + " " +
                         string.Format(Resources.Strings.Add_FastFetch_Via, selected.Label), prior.Sources, 100,
                         ManifestOnly: !result.LuaInstalled)
-                    : new View(appId, "failed", outcome.Message, prior.Sources));
+                    : new View(appId, "failed", message, prior.Sources));
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {
@@ -264,6 +275,48 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
         if (Volatile.Read(ref entry.Current).Phase != "downloading") return false;
         entry.Cancellation?.Cancel();
         return true;
+    }
+
+    // Only native Store Fetch uses this path. Manifest-only downloads and DLC
+    // imports must never trigger full-game installation requests.
+    internal static bool ShouldRequestSteamRegistration(bool imported, bool hasLua) =>
+        imported && hasLua;
+
+    private static async Task<string> RegisterInSteamAsync(long appId, SteamService steam,
+        CancellationToken ct)
+    {
+        if (!SteamService.IsSteamRunning())
+            return "Steam is closed. Start Steam and use its Library install controls.";
+        if (NativeSteamOperations.ReadSlsOptions(SlsConfig.ConfigPath)?.ApiEnabled != true ||
+            NativeSlsInstallation.Find() is null ||
+            SteamSessionPreflight.Inspect() != SteamSessionPreflight.HookState.Loaded ||
+            !File.Exists(SlsSteamPipe.DefaultPath))
+            return "Automatic Steam registration unavailable. Check SLSsteam's API and reload Steam; Lua metadata was kept.";
+
+        var library = new SteamLibraryService(steam);
+        var existing = library.EnumerateTracked().FirstOrDefault(game => game.AppId == appId);
+        if (existing?.State is SteamLibraryService.InstallState.Downloading or
+            SteamLibraryService.InstallState.Staging or
+            SteamLibraryService.InstallState.Installed)
+            return "Steam already tracks this game.";
+
+        if (library.GetAvailableLibraryRoots().Count > 1)
+            return "Multiple Steam libraries detected. Choose a destination using Steam's own install controls.";
+
+        try
+        {
+            // This is the same sequence validated against SLSsteam's public
+            // local API: refresh the new Lua first, then request installation.
+            SlsSteamPipe.Send("reloadlua");
+            await Task.Delay(500, ct);
+            ct.ThrowIfCancellationRequested();
+            SlsSteamPipe.Send($"install|{appId}|0");
+            return "Steam install requested; check Steam Library/Downloads. Download completion was not verified.";
+        }
+        catch (IOException ex)
+        {
+            return "Steam registration failed: " + ex.Message + " Lua metadata was kept.";
+        }
     }
 
     internal static bool ValidAppId(long id) => id > 0 && id <= uint.MaxValue;
