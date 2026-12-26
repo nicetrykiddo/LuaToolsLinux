@@ -2,7 +2,7 @@
 
 A native Linux desktop port of [LuaTools](https://github.com/madoiscool/LuaTools), built with Avalonia and .NET 8. It provides Home, Add, Manage, Builds, Depots, Mode, Fixes, Downloads, Plugin, and Settings pages, plus 29 translations. The [feature and test record](LINUX.md) distinguishes implemented features from live verification.
 
-LuaTools includes a selected-game panel in Steam Library, offline editing for achievements, stats and playtime, a rootless installer and release update checks. The Store panel works without a separate Steam UI framework. The desktop app and Steam controls share Lua files, settings and saved builds; Steam still performs game installation and launching.
+LuaTools includes offline editing for achievements, stats and playtime, a rootless installer and release update checks. The Store panel works without a separate Steam UI framework. The desktop app and Steam controls share Lua files, settings and saved builds; Steam still performs game installation and launching.
 
 ## Portable install on Linux x64
 
@@ -57,16 +57,14 @@ On first launch, LuaTools detects native Steam and configures the packaged Store
 
 ### Steam Store integration
 
-On Arch, the installed background service integrates LuaTools **into each game's Steam Store page**, immediately above its purchase section. There is no floating LuaTools window or extra terminal setup. The former bottom-right popup has been deleted; Linux uses the Steam-session service for Store and Library controls. A newly installed version can replace an outdated running service without restarting Steam. Open **Steam → Store → any game's page** and look for the LuaTools controls alongside Steam's purchase actions. The packaged overlay runs only during a native Steam session. At desktop login the existing systemd user manager watches Steam's PID-file changes; no resident LuaTools process is needed while Steam is closed. Launch LuaTools once after installing to activate the watcher immediately. A running Steam session may need one restart after first-time browser setup.
+On Arch, the installed background service integrates LuaTools **into each game's Steam Store page**, immediately above its purchase section. There is no floating LuaTools window or extra terminal setup. The former bottom-right popup has been deleted; Linux uses the Steam-session service for Store controls. A newly installed version can replace an outdated running service without restarting Steam. Open **Steam → Store → any game's page** and look for the LuaTools controls alongside Steam's purchase actions. The packaged overlay runs only during a native Steam session. At desktop login the existing systemd user manager watches Steam's PID-file changes; no resident LuaTools process is needed while Steam is closed. Launch LuaTools once after installing to activate the watcher immediately. A running Steam session may need one restart after first-time browser setup.
 
 - **Add game** checks available manifest providers, lets you choose a source, downloads and imports the Lua and depot manifest files, and reports progress. A saved **lua.tools sign-in** is needed for downloads. You can also import a local Lua, ZIP, or depot manifest.
 - **Versions** switches saved Lua builds and shows recent dated build IDs from SteamDB's read-only RSS; the desktop **Builds** page uses the exact same feed. Open full history when older records are absent. Build IDs alone are not depot manifest IDs, so downloading arbitrary historical builds is not yet automated. **Depots** lists installed and pinned manifests, with missing-manifest synchronization.
 - **Fixes** loads the online catalog when opened. It shows installed fixes and offers rollback. Confirmed online actions use the desktop download queue and rollback records.
 - **Downloads** shows manifest import and Steam download progress. For an imported game, **Install in Steam** uses a running SLSsteam session with its API enabled, or opens the standard Steam install dialog. With a selected historical build, LuaTools requires matching upstream manifest settings before sending an install request. **Remove from LuaTools** deletes imported Lua and saved builds while preserving Steam game files and external configuration.
 
-After importing a Lua file, look under **Steam → Library → LuaTools · Local** below the search bar. Search by title or App ID. Select an entry to open its LuaTools Versions tab on the Store page. This collection comes from local imports and stays separate from Steam’s own game list. A manifest-only import has no Lua entry. If the title is missing from the local cache, search by App ID.
-
-Steam remains responsible for account access, game installation and launching. The Store panel shows desktop download status, but the Store and desktop do not share every active download queue. On a recognized Steam Library game page, select **Manage builds**, **Depots**, **Fixes**, or **LuaTools downloads**. Steam opens that game's Store page and LuaTools expands the matching tab above the purchase section. The handoff expires after 30 seconds. If Steam displays an age check or takes longer to load, open **More LuaTools options** on the game page and select the tab manually. The integration does not modify Steam's internal React state.
+Steam remains responsible for account access, game installation and launching. The Store panel shows desktop download status, but the Store and desktop do not share every active download queue. The Library uses Steam’s native list and game pages. LuaTools does not create a second collection.
 
 Use **Settings → Run diagnostics** or `luatools-linux --doctor` to identify the build, application directory and watcher status. Run `luatools-linux --setup-overlay` to enable or repair the overlay.
 
@@ -113,7 +111,7 @@ LuaTools originated with [madoiscool](https://github.com/madoiscool/LuaTools). T
 
 While the Steam overlay service runs, LuaTools checks the last 64 KiB of Steam’s cloud log for an upload ending in **Access Denied** within the past day. It keeps the five latest automatic ZIPs per game under `~/.local/share/LuaTools/backups/<AppID>/` (or the corresponding XDG data directory). Steam can still report the failed upload. These copies stay on this computer.
 
-To make a separate copy, close the game and use **Library → Back up saves**, **Store → Versions → Back up saves locally**, or **Back up locally** in the game's desktop save dialog. For Terraria you can also run `luatools-linux --backup-saves 105600`. Manual backups stay until you remove them.
+To make a separate copy, close the game and use **Store → Versions → Back up saves locally**, or **Back up locally** in the game's desktop save dialog. For Terraria you can also run `luatools-linux --backup-saves 105600`. Manual backups stay until you remove them.
 
 The built-in backup includes Steam’s local `userdata/<account>/<AppID>/remote` folder when a single profile is present. For native Terraria it also includes `Terraria/Players` and `Terraria/Worlds` in the local data directory. Other saves outside those folders, including separate Proton prefixes, need a game-specific backup or Ludusavi. The built-in limit is 512 MiB and 10,000 files. Symbolic links are skipped.
 

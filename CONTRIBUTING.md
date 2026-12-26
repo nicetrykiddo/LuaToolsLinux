@@ -72,8 +72,8 @@ reuses `GithubProxy.Candidates`, so the update feed and `.nupkg` fall back to mi
 
 ### 3. Steam overlay requests
 
-On Linux, `StandaloneOverlay` handles requests from `store-native.js` and
-`library-native.js`. Use the existing request bridge and add coverage in the
+On Linux, `StandaloneOverlay` handles requests from `store-native.js`.
+`library-native.js` only removes UI left behind by earlier versions. Use the existing request bridge and add coverage in the
 matching Node test suite. The desktop does not host the old popup's HTTP listener.
 
 The legacy Windows popup still uses `Millennium.callServerMethod`. A new call

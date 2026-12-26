@@ -36,7 +36,7 @@ On a new fontconfig cache, the client runs `fc-cache` before opening the UI. Thi
 
 ## Linux integration
 
-The standalone `--overlay-service` process inserts contextual controls on each game's Steam Store page. It lists games tracked by Steam and Lua files imported by LuaTools. Steam manifests supply download progress and indicate whether Steam reports a complete install. A completed install does not verify a successful launch. A Store source import saves Lua and depot metadata. Choose **Install in Steam** when you want to request a game install. For an unpinned selection it can also open the standard Steam install dialog. The overlay reports that a download started when it observes Steam download or staging progress. Expand **Game details** to compare installed and pinned manifest IDs. The cache check reads the manifest metadata and verifies both IDs. It checks the pinned manifest when a pin exists and the installed manifest when there is no active pin. Fix history comes from local revert journals. The Library and Play links hand off to Steam; a Workshop link opens the game's official Steam Community workshop page. The Versions and Library panels directly open the existing desktop save-backup manager,
+The standalone `--overlay-service` process inserts contextual controls on each game's Steam Store page. It lists games tracked by Steam and Lua files imported by LuaTools. Steam manifests supply download progress and indicate whether Steam reports a complete install. A completed install does not verify a successful launch. A Store source import saves Lua and depot metadata. Choose **Install in Steam** when you want to request a game install. For an unpinned selection it can also open the standard Steam install dialog. The overlay reports that a download started when it observes Steam download or staging progress. Expand **Game details** to compare installed and pinned manifest IDs. The cache check reads the manifest metadata and verifies both IDs. It checks the pinned manifest when a pin exists and the installed manifest when there is no active pin. Fix history comes from local revert journals. The Library and Play links hand off to Steam; a Workshop link opens the game's official Steam Community workshop page. The Versions tab opens the existing desktop save-backup manager,
 using the selected game's Steam App ID and falling back to its tracked name.
 A preview must find eligible saves before the dialog enables backup. Ludusavi
 handles local backups, restores and optional user-configured cloud sync; LuaTools never forces
@@ -84,16 +84,7 @@ The Plugin page installs the store overlay into the user's Linux config director
 
 ## Standalone Steam overlay setup
 
-The packaged overlay starts when native Steam starts, after the session watcher has been activated. Initial browser setup is still required. Restart Steam after the first install, then open a **game Store page** and find the inline LuaTools section above the purchase area. There is no bottom-right popup. For manual troubleshooting, `luatools-linux --setup-overlay` and `luatools-linux --doctor` are available. The Library also shows a selected-game panel in recognized
-Steam loopback Library detail views, with Install, Manage, Fixes, Downloads and
-Workshop actions. It does not replace Steam's native Library controls or touch the
-Shift+Tab in-game overlay. On the current Steam client the Library details DOM
-lives in the main Steam window, whose target URL is `about:blank`; the panel
-checks its actual `steamloopback.host/index.html` frame. It requires Steam's
-selected-app tracker to match the one visible game hero before showing actions.
-The Library panel was observed live on the Bodycam details page. Other Steam
-versions and Library layouts still need validation. No React or SteamClient
-internals are modified. The Store controls and desktop app share settings,
+The packaged overlay starts when native Steam starts, after the session watcher has been activated. Initial browser setup is still required. Restart Steam after the first install, then open a **game Store page** and find the inline LuaTools section above the purchase area. There is no bottom-right popup. For manual troubleshooting, `luatools-linux --setup-overlay` and `luatools-linux --doctor` are available. Steam keeps its own Library sidebar and game pages. On upgrade, LuaTools removes old sidebar and toolbar elements from open Library windows. The Store controls and desktop app share settings,
 Steam files, and saved Lua builds. They still have separate in-flight download queues.
 
 ## Overlay and desktop coverage

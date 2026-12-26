@@ -285,11 +285,7 @@ public sealed class StandaloneOverlayTests
     [InlineData("uninstall", 2406770, "NotStarted", null)]
     [InlineData("install", 2406770, "Downloading", null)]
     [InlineData("play", 2406770, "Incomplete", null)]
-    [InlineData("store-versions", 2406770, "Installed", "steam://store/2406770")]
-    [InlineData("store-fixes", 2406770, "Installed", "steam://store/2406770")]
-    [InlineData("store-downloads", 2406770, "Downloading", "steam://store/2406770")]
-    [InlineData("store-depots", 2406770, "NotStarted", "steam://store/2406770")]
-    [InlineData("store-versions", 1, "Installed", null)]
+    [InlineData("store-versions", 2406770, "Installed", null)]
     [InlineData("store-other", 2406770, "Installed", null)]
     [InlineData("library", 1, "Installed", null)]
     [InlineData("steam://settings", 2406770, "Installed", null)]
@@ -414,7 +410,7 @@ public sealed class StandaloneOverlayTests
     }
 
     [Fact]
-    public void SteamShellTargetAndSelectedAppRequireExpectedSteamMetadata()
+    public void SteamShellCleanupRequiresExpectedSteamMetadata()
     {
         using var tabs = System.Text.Json.JsonDocument.Parse("""
             [
@@ -424,7 +420,6 @@ public sealed class StandaloneOverlayTests
             """);
         Assert.True(StandaloneOverlay.IsLibraryShellTarget(tabs.RootElement[0]));
         Assert.False(StandaloneOverlay.IsLibraryShellTarget(tabs.RootElement[1]));
-        Assert.Equal(105600, StandaloneOverlay.ReadSelectedLibraryApp(tabs.RootElement));
     }
 
     [Fact]
@@ -481,8 +476,7 @@ public sealed class StandaloneOverlayTests
 
             var settings = new SettingsService(root) { SteamPathOverride = steamRoot };
             var steam = new SteamService(settings, new LinuxPlatformService());
-            var games = StandaloneOverlay.ReadGames(steam, new SteamLibraryService(steam),
-                cachedName: id => id == 200 ? "Beyond: Two Souls" : "Fallback");
+            var games = StandaloneOverlay.ReadGames(steam, new SteamLibraryService(steam));
 
             Assert.Equal(2, games.Length);
             var installed = Assert.Single(games, g => g.AppId == 100);
@@ -513,7 +507,6 @@ public sealed class StandaloneOverlayTests
             Assert.Empty(details.Read(100, true, true, tracked, null, now.AddSeconds(1)).Fixes);
 
             var pending = Assert.Single(games, g => g.AppId == 200);
-            Assert.Equal("Beyond: Two Souls", pending.Name);
             Assert.False(pending.SteamFilesPresent);
             Assert.Equal("NotStarted", pending.SteamInstallState);
             Assert.True(pending.LuaImported);
