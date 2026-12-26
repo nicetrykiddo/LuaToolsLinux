@@ -26,6 +26,9 @@ fi
 info 'Installing Arch build prerequisites (official repositories only)…'
 sudo pacman -S --needed base-devel git curl jq <&3
 for cmd in makepkg git curl jq; do command -v "$cmd" >/dev/null || fail "Missing $cmd"; done
+if ! pacman -Q steam >/dev/null 2>&1 && ! pacman -Si steam >/dev/null 2>&1; then
+  fail 'The native Steam package is unavailable. Enable the Arch [multilib] repository and sync pacman, then retry.'
+fi
 
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -98,7 +101,18 @@ git clone --depth 1 --branch main https://github.com/nicetrykiddo/LuaToolsLinux.
 (cd "$work/LuaToolsLinux/packaging/aur" && makepkg -si --cleanbuild <&3)
 command -v luatools-linux >/dev/null || fail 'LuaTools package installed, but launcher is not on PATH.'
 info 'Configuring Steam browser marker and overlay watcher…'
-luatools-linux --setup-overlay || info 'Overlay setup needs a graphical user session. Retry: luatools-linux --setup-overlay'
+disabled_overlay="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/luatools-overlay.desktop"
+if [[ -f $disabled_overlay ]] &&
+    grep -Eiq '^[[:space:]]*Hidden[[:space:]]*=[[:space:]]*true[[:space:]]*
+info 'Installation complete. Start Steam using the Steam/LuaTools shortcut, then verify:'
+info 'luatools-linux --doctor ; ls -l /tmp/SLSsteam.API'
+luatools-linux --doctor
+ "$disabled_overlay"; then
+  info 'Overlay was explicitly disabled in your settings; keeping it disabled.'
+else
+  luatools-linux --setup-overlay ||
+    info 'Overlay setup needs a graphical user session. Retry: luatools-linux --setup-overlay'
+fi
 info 'Installation complete. Start Steam using the Steam/LuaTools shortcut, then verify:'
 info 'luatools-linux --doctor ; ls -l /tmp/SLSsteam.API'
 luatools-linux --doctor
