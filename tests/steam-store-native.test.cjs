@@ -230,19 +230,31 @@ test('imported Lua offers a Steam install retry for a game not installed', () =>
   f.evaluate();
   const control=f.document.getElementById('luatools-store-controls');
   assert.ok(findButton(control.shadow,'Manage game'));
-  assert.ok(findButton(control.shadow,'Install with LuaTools'));
+  assert.ok(findButton(control.shadow,'Install in Steam'));
   assert.equal(findButton(control.shadow,'Steam install dialog'),undefined);
   findButton(control.shadow,'Manage game').click();
   assert.ok(children(control.shadow).some(node=>node.textContent.includes('Lua imported')));
   const addTab=children(control.shadow).find(node=>
     node.attrs.role==='tab' && node.textContent==='Add game');
   addTab.click();
-  findButton(control.shadow,'Install with LuaTools').click();
+  findButton(control.shadow,'Install in Steam').click();
   const install=f.evaluate();
   assert.equal(install.action,'install-game');
   assert.equal(install.appId,2406770);
   assert.equal(findButton(control.shadow,'Uninstall game'),undefined);
   assert.ok(f.product.contains(f.purchase));
+});
+
+test('a completed source import waits for an explicit Steam install request', () => {
+  const game={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'NotStarted',
+    Depots:[],Fixes:[],SavedBuilds:[]};
+  const imported={AppId:105600,Phase:'completed',Message:'Lua and 1 depot manifest imported.',
+    SteamInstallAttempt:false,Sources:[]};
+  const f=fixture('https://store.steampowered.com/app/105600/Terraria/',[game]);
+  assert.equal(f.evaluate([game],[imported]),null);
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Install in Steam').click();
+  assert.equal(f.evaluate([game],[imported]).action,'install-game');
 });
 
 test('the Store starts a selected version directly from the compact controls', () => {
@@ -252,7 +264,7 @@ test('the Store starts a selected version directly from the compact controls', (
   f.evaluate();
   const root=f.document.getElementById('luatools-store-controls');
   assert.ok(children(root.shadow).some(node=>node.textContent === 'Selected build 26707677'));
-  const install=findButton(root.shadow,'Install with LuaTools');
+  const install=findButton(root.shadow,'Install in Steam');
   install.click();
   install.click();
   assert.equal(f.evaluate().action,'install-game');
@@ -269,7 +281,7 @@ test('Store and Downloads clear acknowledged install status after Steam cancella
   const root=f.document.getElementById('luatools-store-controls');
   findButton(root.shadow,'Manage game').click();
   findButton(root.shadow,'Add game').click();
-  assert.ok(findButton(root.shadow,'Install with LuaTools'));
+  assert.ok(findButton(root.shadow,'Install in Steam'));
   assert.ok(!children(root.shadow).some(n=>n.textContent === result.Message));
   findButton(root.shadow,'Downloads').click();
   assert.ok(!children(root.shadow).some(n=>n.textContent === result.Message));
@@ -285,7 +297,7 @@ test('an installed build mismatch displays both manifest IDs and leaves native i
   findButton(root.shadow,'Manage game').click();
   findButton(root.shadow,'Add game').click();
   assert.ok(children(root.shadow).some(n=>n.textContent.includes('different version installed')));
-  assert.equal(findButton(root.shadow,'Install with LuaTools'),undefined);
+  assert.equal(findButton(root.shadow,'Install in Steam'),undefined);
   findButton(root.shadow,'Depots').click();
   assert.ok(children(root.shadow).some(n=>n.textContent === 'Pinned: 111'));
   assert.ok(children(root.shadow).some(n=>n.textContent.trim() === 'Installed: 222'));
@@ -302,7 +314,7 @@ test('Steam install disables duplicate clicks until the service responds', () =>
   const root=f.document.getElementById('luatools-store-controls');
   findButton(root.shadow,'Manage game').click();
   findButton(root.shadow,'Add game').click();
-  findButton(root.shadow,'Install with LuaTools').click();
+  findButton(root.shadow,'Install in Steam').click();
   const waiting=findButton(root.shadow,'Starting Steam download…');
   assert.equal(waiting.disabled,true);
   assert.equal(findButton(root.shadow,'Remove from LuaTools').disabled,true);
@@ -312,13 +324,13 @@ test('Steam install disables duplicate clicks until the service responds', () =>
   assert.equal(findButton(root.shadow,'Starting Steam download…').disabled,true);
   assert.equal(f.context.luatoolsStoreNative.message,'Requesting Steam installation…');
   f.context.luatoolsShowStatus('An install request is already running.', 'install-game');
-  assert.notEqual(findButton(root.shadow,'Install with LuaTools').disabled,true);
-  findButton(root.shadow,'Install with LuaTools').click();
+  assert.notEqual(findButton(root.shadow,'Install in Steam').disabled,true);
+  findButton(root.shadow,'Install in Steam').click();
   const active={...prior,Phase:'registering',Busy:true,Message:'Requesting Steam download…'};
   f.evaluate([game],[active]);
   assert.equal(findButton(root.shadow,'Starting Steam download…').disabled,true);
   f.evaluate([game],[{...active,Phase:'failed',Busy:false,Message:'No progress.'}]);
-  assert.notEqual(findButton(root.shadow,'Install with LuaTools').disabled,true);
+  assert.notEqual(findButton(root.shadow,'Install in Steam').disabled,true);
 });
 
 test('file import keeps a spinner until the import callback finishes', () => {
@@ -476,7 +488,7 @@ test('downloads panel retains manifest operations and Steam install retry stays 
   assert.ok(children(root.shadow).some(node=>
     node.textContent==='No active manifest sync for this game.'));
   assert.equal(findButton(root.shadow,'Clear install status'),undefined);
-  assert.equal(findButton(root.shadow,'Install with LuaTools'),undefined);
+  assert.equal(findButton(root.shadow,'Install in Steam'),undefined);
 });
 
 test('Steam install failure remains visible after Lua import', () => {
@@ -493,7 +505,7 @@ test('Steam install failure remains visible after Lua import', () => {
   tab.click();
   assert.ok(children(root.shadow).some(node=>
     node.textContent==='Lua registered, but Steam showed no download progress.'));
-  assert.ok(findButton(root.shadow,'Install with LuaTools'));
+  assert.ok(findButton(root.shadow,'Install in Steam'));
 });
 
 test('current Steam download state replaces an earlier install timeout', () => {
@@ -680,7 +692,7 @@ test('install click locks instantly, survives Steam redraws, and re-enables afte
   const addTab=children(root.shadow).find(node =>
     node.attrs.role==='tab' && node.textContent==='Add game');
   addTab.click();
-  const install=findButton(root.shadow,'Install with LuaTools');
+  const install=findButton(root.shadow,'Install in Steam');
   assert.ok(install);
   install.click();
   install.click();
@@ -696,7 +708,7 @@ test('install click locks instantly, survives Steam redraws, and re-enables afte
   assert.equal(findButton(root.shadow,'Starting Steam download…').disabled,true);
   const failed={...busy,Phase:'failed',Busy:false,Message:'Steam did not report progress.'};
   f.evaluate([game],[failed]);
-  const retry=findButton(root.shadow,'Install with LuaTools');
+  const retry=findButton(root.shadow,'Install in Steam');
   assert.ok(retry);
   assert.notEqual(retry.disabled,true);
   retry.click();
@@ -730,11 +742,11 @@ test('Steam Store redraw does not destroy a button between pointerdown and click
   findButton(root.shadow,'Manage game').click();
   children(root.shadow).find(node => node.attrs.role==='tab' &&
     node.textContent==='Add game').click();
-  const button=findButton(root.shadow,'Install with LuaTools');
+  const button=findButton(root.shadow,'Install in Steam');
   const card=f.context.luatoolsStoreNative.card;
   card.events.pointerdown[0]({isTrusted:true});
   f.evaluate([{...game,Name:'Bodycam refreshed'}]);
-  assert.equal(findButton(root.shadow,'Install with LuaTools'),button);
+  assert.equal(findButton(root.shadow,'Install in Steam'),button);
   button.click();
   assert.equal(f.evaluate().action,'install-game');
 });

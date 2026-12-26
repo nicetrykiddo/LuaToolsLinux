@@ -107,6 +107,7 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
             string? staged = null;
             try
             {
+                InstallResult result;
                 await using var appLock = await SharedDownloadLock.AcquireAppAsync(appId, cancellation.Token);
                 var auth = new AuthService();
                 bool hubcapSource = source == "Sadie (Morrenus)";
@@ -135,21 +136,23 @@ internal sealed class OverlayStoreAdd(SteamService steam, SettingsService settin
                 {
                     var installer = new LuaInstaller(steam, settings, new CacheService(), new LuaVault(steam));
                     await using var installLock = await SharedDownloadLock.AcquireInstallAsync(cancellation.Token);
-                    InstallResult result = ManifestImportPipeline.Import(installer, file, appId,
+                    result = ManifestImportPipeline.Import(installer, file, appId,
                         allowOverwrite: false, source: "Steam Store");
-                    string? error = result.Error ?? (result.AnyFailed
-                        ? "Some manifest files could not be installed." : null);
-                    if (error is null && !result.LuaInstalled)
-                        error = "No game Lua was installed. The bundle may only contain depot manifests.";
-                    if (error is not null)
-                    {
-                        Volatile.Write(ref entry.Current, new View(appId, "failed", error,
-                            prior.Sources));
-                    }
                 }
                 finally { _installGate.Release(); }
-                if (Volatile.Read(ref entry.Current).Phase != "failed")
-                    await InstallInSteamAsync(appId, entry, prior.Sources, cancellation.Token);
+                string? error = result.Error ?? (result.AnyFailed
+                    ? "Some manifest files could not be imported." : null);
+                if (error is null && !result.LuaInstalled)
+                    error = "No game Lua was imported. The bundle may only contain depot manifests.";
+                string summary = result.ManifestCount switch
+                {
+                    0 => "Lua imported.",
+                    1 => "Lua and 1 depot manifest imported.",
+                    _ => $"Lua and {result.ManifestCount} depot manifests imported.",
+                };
+                Volatile.Write(ref entry.Current, error is null
+                    ? new View(appId, "completed", summary, prior.Sources, 100)
+                    : new View(appId, "failed", error, prior.Sources));
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {

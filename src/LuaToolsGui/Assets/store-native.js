@@ -357,7 +357,7 @@
   function installButton(parent) {
     const working = pending('install-game') || (add?.SteamInstallAttempt && add.Busy);
     workingButton(steamDownloading ? 'Steam download in progress…' :
-      working ? 'Starting Steam download…' : 'Install with LuaTools',
+      working ? 'Starting Steam download…' : 'Install in Steam',
       'install-game',parent,'primary',importBusy() || steamDownloading);
   }
 

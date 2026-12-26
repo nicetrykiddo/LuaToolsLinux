@@ -74,7 +74,7 @@ test('Library actions use selected app ID and block repeated clicks',()=>{
   const root=f.details.children.find(n=>n.id==='luatools-library-controls');
   assert.ok(root);
   const buttons=root.shadowRoot.children.flatMap(n=>[n,...n.children,...n.children.flatMap(c=>c.children)]);
-  const install=buttons.find(n=>n.tagName==='button'&&n.textContent==='Install with LuaTools');
+  const install=buttons.find(n=>n.tagName==='button'&&n.textContent==='Install in Steam');
   assert.ok(install);install.click();install.click();
   const next=f.evaluate();assert.equal(next.action,'install-game');assert.equal(next.appId,105600);
   assert.equal(f.evaluate(),null);
@@ -90,7 +90,7 @@ test('Library directs an installed version mismatch to the existing build tools'
   assert.match(status.textContent,/Selected build 26707677/);
   assert.match(status.textContent,/different version installed/);
   assert.doesNotMatch(status.textContent,/26975234/);
-  assert.ok(!bar.children.some(n=>n.textContent==='Install with LuaTools'));
+  assert.ok(!bar.children.some(n=>n.textContent==='Install in Steam'));
   bar.children.find(n=>n.textContent==='Manage builds').click();
   assert.equal(f.evaluate().action,'desktop-builds');
 });
@@ -105,7 +105,7 @@ test('Library clears previous download success when Steam cancels the install',(
   assert.match(root.shadowRoot.children[1].children[1].textContent,/download in progress/i);
   f.evaluate([{...game,SteamInstallState:'NotStarted'}],[result]);
   assert.equal(root.shadowRoot.children[1].children[1].textContent,'Selected build 26707677.');
-  assert.ok(root.shadowRoot.children[1].children[0].children.some(x=>x.textContent==='Install with LuaTools'));
+  assert.ok(root.shadowRoot.children[1].children[0].children.some(x=>x.textContent==='Install in Steam'));
 });
 
 test('Steam shared route can show selected game without touching unrelated views',()=>{
@@ -132,7 +132,7 @@ test('repeated Library snapshots preserve button nodes so clicks and focus survi
   assert.ok(oldBar);
   f.evaluate();
   assert.equal(root.shadowRoot.children[1].children[0],oldBar);
-  const install=oldBar.children.find(n=>n.tagName==='button'&&n.textContent==='Install with LuaTools');
+  const install=oldBar.children.find(n=>n.tagName==='button'&&n.textContent==='Install in Steam');
   assert.ok(install);
   install.click();
   assert.equal(f.evaluate().action,'install-game');
@@ -211,16 +211,16 @@ test('Library install reports service progress and errors without disabling othe
   const buttons=()=>f.details.children.find(n=>n.shadowRoot).shadowRoot.children[1].children[0].children;
   const status=()=>f.details.children.find(n=>n.shadowRoot).shadowRoot.children[1].children[1].textContent;
   f.evaluate();
-  buttons().find(n=>n.textContent==='Install with LuaTools').click();
+  buttons().find(n=>n.textContent==='Install in Steam').click();
   assert.equal(f.evaluate().action,'install-game');
   assert.match(status(),/Requesting/);
   f.evaluate([game],[{AppId:105600,Busy:true,SteamInstallAttempt:true,Message:'Registering with Steam'}]);
   assert.equal(status(),'Registering with Steam');
-  assert.equal(buttons().find(n=>n.textContent==='Install with LuaTools').disabled,true);
+  assert.equal(buttons().find(n=>n.textContent==='Install in Steam').disabled,true);
   assert.equal(buttons().find(n=>n.textContent==='Manage builds').disabled,false);
   f.evaluate([game],[{AppId:105600,Busy:false,SteamInstallAttempt:true,Message:'No download progress'}]);
   assert.equal(status(),'No download progress');
-  assert.equal(buttons().find(n=>n.textContent==='Install with LuaTools').disabled,false);
+  assert.equal(buttons().find(n=>n.textContent==='Install in Steam').disabled,false);
 });
 
 test('Library drops queued actions when selection moves to another tracked game',()=>{
@@ -228,7 +228,7 @@ test('Library drops queued actions when selection moves to another tracked game'
   const current={AppId:480,LuaImported:true,SteamInstallState:'NotStarted'};
   const f=run('https://steamloopback.host/routes/library/home',previous);
   f.evaluate([previous,current]);
-  const install=f.button('Install with LuaTools');
+  const install=f.button('Install in Steam');
   install.click();
   f.details.attrs['data-appid']=String(current.AppId);
 
@@ -244,14 +244,14 @@ test('Library discards queued actions when details disappear before a poll',()=>
   const game={AppId:105600,LuaImported:true,SteamInstallState:'NotStarted'};
   const f=run('https://steamloopback.host/routes/library/home',game);
   f.evaluate();
-  f.button('Install with LuaTools').click();
+  f.button('Install in Steam').click();
   f.details.visible=false;
   assert.equal(f.evaluate(),null);
   assert.equal(f.overlay(),undefined);
 
   f.details.visible=true;
   assert.equal(f.evaluate(),null);
-  assert.equal(f.button('Install with LuaTools').disabled,false);
+  assert.equal(f.button('Install in Steam').disabled,false);
 });
 
 test('Library keeps navigation pending across install status updates',()=>{
