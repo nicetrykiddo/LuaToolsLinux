@@ -8,6 +8,67 @@
   const storeAdds = __LUATOOLS_STORE_ADDS_JSON__;
   const selectedAppId = __LUATOOLS_SELECTED_APP_ID__;
   const state = globalThis.luatoolsLibraryState ??= {appId:0,busy:null,busyAt:0};
+  // Mount alongside Library search, independently of Steam's selected game and list.
+  // Only the separate LuaTools collection can navigate to a different app.
+  function collection() {
+    let shelf = document.getElementById('luatools-local-collection');
+    const input = document.querySelector('[class*="LibraryDisplaySize"] > :first-child > :first-child > div > div > .DialogInput_Wrapper > input[placeholder]');
+    const row = input?.parentElement?.parentElement?.parentElement;
+    const imports = games.filter(g => g.LuaImported && Number.isInteger(g.AppId) &&
+      g.AppId > 0 && g.AppId <= 0xffffffff);
+    if (!row?.parentElement || !input.getClientRects().length || !imports.length) {
+      shelf?.remove();
+      return null;
+    }
+    if (!shelf) {
+      shelf = document.createElement('section');
+      shelf.id = 'luatools-local-collection';
+      shelf.setAttribute('aria-label','LuaTools local collection');
+      const shadow = shelf.attachShadow({mode:'open'});
+      const style = document.createElement('style');
+      style.textContent = `
+        :host{display:block;flex:none;margin:4px 7px;color:#c7d5e0;font:14px Arial,sans-serif}
+        summary{padding:6px 8px;background:#25394b;cursor:pointer;color:#9ad7ff}
+        div{max-height:22vh;overflow:auto;background:#19232e}
+        button{display:block;box-sizing:border-box;width:100%;padding:6px 10px;
+          font:inherit;color:inherit;text-align:left;background:none;border:none;
+          cursor:pointer;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+        button:hover,button:focus-visible,summary:hover{background:#365b77;color:white}
+      `;
+      const group = document.createElement('details');
+      group.open = state.collectionOpen ?? true;
+      group.addEventListener('toggle',()=>{state.collectionOpen=group.open;});
+      group.append(document.createElement('summary'),document.createElement('div'));
+      shadow.append(style,group);
+    }
+    if (row.nextSibling !== shelf) row.parentElement.insertBefore(shelf,row.nextSibling);
+    const [summary,list] = shelf.shadowRoot.children[1].children;
+    const filter = input.value?.trim().toLowerCase() || '';
+    const matches = imports.filter(g => (g.Name + ' ' + g.AppId).toLowerCase().includes(filter));
+    const key = JSON.stringify([imports.length,matches.map(g=>[g.AppId,g.Name])]);
+    if (shelf.dataset.snapshot !== key) {
+      shelf.dataset.snapshot = key;
+      shelf.hidden = matches.length === 0;
+      summary.textContent = 'LuaTools · Local (' + matches.length + ')';
+      list.replaceChildren();
+      for (const game of matches) {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.textContent = game.Name && game.Name !== String(game.AppId) ? game.Name : 'App ' + game.AppId;
+        item.title = 'Manage in LuaTools · App ' + game.AppId;
+        item.addEventListener('click', event => {
+          if (event.isTrusted && item.isConnected) shelf.dataset.selection = String(game.AppId);
+        });
+        list.append(item);
+      }
+    }
+    const id = Number(shelf.dataset.selection);
+    delete shelf.dataset.selection;
+    return matches.some(g=>g.AppId===id) ? {action:'store-versions',appId:id} : null;
+  }
+  const selectedImport = collection();
+  if (selectedImport) return selectedImport;
+
   const parseId = text => {
     const match = String(text ?? '').match(/(?:^|\/)(?:app|game|details)\/(\d{1,10})(?:\/|$)/);
     if (!match) return null;

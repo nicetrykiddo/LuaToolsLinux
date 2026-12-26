@@ -68,7 +68,8 @@ internal static class StandaloneOverlay
     }
 
     internal static GameState[] ReadGames(SteamService steam, SteamLibraryService library,
-        LuaVault? vault = null, GameDetailCache? details = null, IReadOnlySet<long>? visibleApps = null)
+        LuaVault? vault = null, GameDetailCache? details = null, IReadOnlySet<long>? visibleApps = null,
+        Func<long, string?>? cachedName = null)
     {
         var installed = library.EnumerateTracked()
             .GroupBy(game => game.AppId)
@@ -97,7 +98,7 @@ internal static class StandaloneOverlay
             var (fixes, builds) = details is null
                 ? (ReadFixes(game), ReadBuilds(vault, appId))
                 : details.Read(appId, visibleApps?.Contains(appId) == true, luaPath is not null, game, vault, scanTime);
-            return new GameState(appId, game?.Name ?? appId.ToString(), game?.FilesPresent == true,
+            return new GameState(appId, game?.Name ?? cachedName?.Invoke(appId) ?? appId.ToString(), game?.FilesPresent == true,
                 Path.GetFileName(luaPath), lua is not null,
                 ReadDepots(game?.InstalledDepots, lua, steam.DepotCacheDir, steam.LegacyDepotCacheDir), fixes,
                 (game?.State ?? SteamLibraryService.InstallState.NotStarted).ToString(),
@@ -228,6 +229,7 @@ internal static class StandaloneOverlay
         var connections = new Dictionary<Uri, OverlayConnection>();
         var gameDetails = new GameDetailCache();
         var cache = new CacheService();
+        var titles = new SteamAppInfoCache(cache, NullLogger<SteamAppInfoCache>.Instance);
         int? cdpPort = null;
         HashSet<long> scannedApps = [];
         GameState[] scannedGames = [];
@@ -259,7 +261,8 @@ internal static class StandaloneOverlay
                         void RefreshGames()
                         {
                             settings.Reload();
-                            scannedGames = ReadGames(steam, library, vault, gameDetails, visibleApps);
+                            scannedGames = ReadGames(steam, library, vault, gameDetails, visibleApps,
+                                id => titles.GetCached(id)?.Name);
                             scannedApps = visibleApps;
                             nextGameScan = Environment.TickCount64 + 3000;
                         }

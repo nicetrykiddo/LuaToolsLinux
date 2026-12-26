@@ -297,3 +297,29 @@ test('Library keeps keyboard focus and reports native errors with the selected v
   assert.match(f.status(),/Selected build 26707677/);
   assert.match(f.status(),/different version installed/);
 });
+
+test('local collection works without a Steam details page and follows Library search',()=>{
+  const game={AppId:960990,Name:'Beyond: Two Souls',LuaImported:true,SteamInstallState:'NotStarted'};
+  const f=run('https://steamloopback.host/index.html',game,false);
+  const row=new Node('div'),outer=new Node('div'),wrap=new Node('div'),input=new Node('input');
+  f.body.append(row);row.append(outer);outer.append(wrap);wrap.append(input);
+  f.context.document.querySelector=s=>s.includes('LibraryDisplaySize')?input:null;
+  const games=[game,{AppId:480,Name:'Other',LuaImported:false}];
+  assert.equal(f.evaluate(games),null);
+  const shelf=f.context.document.getElementById('luatools-local-collection');
+  const list=shelf.shadowRoot.children[1].children[1];
+  assert.equal(list.children.length,1);
+  assert.equal(list.children[0].textContent,game.Name);
+  list.children[0].click();
+  const request=f.evaluate(games);
+  assert.equal(request.action,'store-versions');
+  assert.equal(request.appId,960990);
+  assert.equal(f.evaluate(games),null);
+  input.value='other';f.evaluate(games);
+  assert.equal(shelf.hidden,true);
+  input.value='BEYOND';f.evaluate(games);
+  assert.equal(shelf.hidden,false);
+  list.children[0].click();
+  assert.equal(f.evaluate([]),null);
+  assert.equal(shelf.isConnected,false);
+});

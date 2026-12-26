@@ -481,7 +481,8 @@ public sealed class StandaloneOverlayTests
 
             var settings = new SettingsService(root) { SteamPathOverride = steamRoot };
             var steam = new SteamService(settings, new LinuxPlatformService());
-            var games = StandaloneOverlay.ReadGames(steam, new SteamLibraryService(steam));
+            var games = StandaloneOverlay.ReadGames(steam, new SteamLibraryService(steam),
+                cachedName: id => id == 200 ? "Beyond: Two Souls" : "Fallback");
 
             Assert.Equal(2, games.Length);
             var installed = Assert.Single(games, g => g.AppId == 100);
@@ -512,6 +513,7 @@ public sealed class StandaloneOverlayTests
             Assert.Empty(details.Read(100, true, true, tracked, null, now.AddSeconds(1)).Fixes);
 
             var pending = Assert.Single(games, g => g.AppId == 200);
+            Assert.Equal("Beyond: Two Souls", pending.Name);
             Assert.False(pending.SteamFilesPresent);
             Assert.Equal("NotStarted", pending.SteamInstallState);
             Assert.True(pending.LuaImported);
