@@ -8,6 +8,9 @@ info() { printf '[LuaTools] %s\n' "$*"; }
 command -v pacman >/dev/null || fail 'This installer needs Arch/CachyOS pacman. Use the portable installer elsewhere.'
 command -v sudo >/dev/null || fail 'sudo is required for system package installation.'
 command -v sha256sum >/dev/null || fail 'sha256sum is required.'
+# In `curl | bash`, stdin is the script itself. Package prompts must read
+# from the user's terminal instead of consuming installer source lines.
+exec 3</dev/tty || fail 'Run the installer from an interactive terminal.'
 
 # Do not kill Steam: downloads and active games may be running. A full restart
 # is necessary because .so files already mapped into Steam remain unchanged.
@@ -21,7 +24,7 @@ if pgrep -u "$(id -u)" -x steam >/dev/null 2>&1; then
 fi
 
 info 'Installing Arch build prerequisites (official repositories only)…'
-sudo pacman -S --needed base-devel git curl jq
+sudo pacman -S --needed base-devel git curl jq <&3
 for cmd in makepkg git curl jq; do command -v "$cmd" >/dev/null || fail "Missing $cmd"; done
 
 work=$(mktemp -d)
@@ -43,7 +46,7 @@ printf '%s  %s\n' "${digest#sha256:}" "$package" | sha256sum -c --status || fail
 pkgname=$(pacman -Qp "$package" | awk '{print $1}')
 [[ $pkgname == slssteam-git || $pkgname == slssteam ]] || fail "Unexpected package name $pkgname"
 info 'Installing/updating SLSsteam with pacman…'
-sudo pacman -U "$package"
+sudo pacman -U "$package" <&3
 [[ -f /usr/lib/libSLSsteam.so ]] || fail 'SLSsteam installed without /usr/lib/libSLSsteam.so.'
 
 # Upstream standalone setup.sh uses ~/.local/share/SLSsteam/SLSsteam.so while
@@ -92,7 +95,7 @@ fi
 
 info 'Building LuaToolsLinux from the latest committed main branch…'
 git clone --depth 1 --branch main https://github.com/nicetrykiddo/LuaToolsLinux.git "$work/LuaToolsLinux"
-(cd "$work/LuaToolsLinux/packaging/aur" && makepkg -si --cleanbuild)
+(cd "$work/LuaToolsLinux/packaging/aur" && makepkg -si --cleanbuild <&3)
 command -v luatools-linux >/dev/null || fail 'LuaTools package installed, but launcher is not on PATH.'
 info 'Configuring Steam browser marker and overlay watcher…'
 luatools-linux --setup-overlay || info 'Overlay setup needs a graphical user session. Retry: luatools-linux --setup-overlay'
