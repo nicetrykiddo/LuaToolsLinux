@@ -29,6 +29,26 @@ internal static class LinuxDoctor
         output.WriteLine($"SLSsteam launcher: {sls?.LauncherPath ?? "not detected"}");
         output.WriteLine($"SLSsteam module: {sls?.ModulePath ?? "not detected"}");
         output.WriteLine($"Active Steam integration: {ActiveSteamIntegration()}");
+        bool apiExists = File.Exists(SlsSteamPipe.DefaultPath);
+        output.WriteLine($"SLSsteam API endpoint: {(apiExists ? "file present" : "missing")}");
+        if (steamRunning && !apiExists)
+            output.WriteLine("SLSsteam API diagnostics: inspect ~/.SLSsteam.log for 'Aborting' or 'Loaded successfully'.");
+        string userModule = Path.Combine(Environment.GetFolderPath(
+            Environment.SpecialFolder.UserProfile), ".local", "share", "SLSsteam", "SLSsteam.so");
+        try
+        {
+            var info = new FileInfo(userModule);
+            if (info.LinkTarget is not null)
+                output.WriteLine("SLSsteam user module: symlink (SteamRT may not resolve this). Run the Arch bootstrap installer.");
+            else if (info.Exists && File.Exists("/usr/lib/libSLSsteam.so") &&
+                     !AssetHash.OfFile(userModule).Equals(
+                         AssetHash.OfFile("/usr/lib/libSLSsteam.so"), StringComparison.OrdinalIgnoreCase))
+                output.WriteLine("SLSsteam user module: outdated (differs from the installed Arch package). Run the Arch bootstrap installer.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            output.WriteLine("SLSsteam user module: cannot compare (" + ex.Message + ")");
+        }
         int? browserPort;
         try { browserPort = StandaloneOverlay.FindCdpPortAsync(CancellationToken.None).GetAwaiter().GetResult(); }
         catch { browserPort = null; }
