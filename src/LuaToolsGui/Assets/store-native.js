@@ -156,7 +156,7 @@
     'revert-fix','pause-manifests','resume-manifests','cancel-manifests',
     'remove-manifests','set-overlay-setting','cancel-import-download',
     'open-downloads','library','workshop','play','fixes','desktop-builds','desktop-downloads',
-    'desktop-add','desktop-mode','desktop-plugin','desktop-settings','desktop-saves',
+    'desktop-add','desktop-mode','desktop-plugin','desktop-settings','desktop-saves','backup-local',
     'steam-launch-options','desktop-launch-options','desktop-queue-control','desktop-queue-fix']);
   const longActions = new Set(['install-game','lookup-sources','lookup-fixes','download-from-source',
     'generate-dlc','fetch-manifests','load-build-history','sign-in','revert-fix','desktop-queue-fix']);
@@ -326,6 +326,7 @@
     'desktop-mode':() => enqueue('desktop-mode'),
     'desktop-plugin':() => enqueue('desktop-plugin'),
     'desktop-settings':() => enqueue('desktop-settings'),
+    'backup-local':() => enqueue('backup-local'),
     'desktop-saves':() => enqueue('desktop-saves'),
     'steam-launch-options':() => enqueue('steam-launch-options'),
     'desktop-launch-options':() => enqueue('desktop-launch-options'),
@@ -609,6 +610,7 @@
     if (game.SteamInstallState === 'Installed')
       button('Launch options in Steam','steam-launch-options',steamActions,'subtle');
     button('Browse Steam Workshop','workshop',steamActions,'subtle');
+    button('Back up saves locally','backup-local',steamActions,'subtle');
     button('Open save backup manager','desktop-saves',steamActions,'subtle');
     const catalog = element('section','',null,content);
     element('h3','','Public build history',catalog);

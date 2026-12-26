@@ -7,14 +7,15 @@
     <Grid x:Name="Root" RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="24">
         <StackPanel Spacing="6">
             <TextBlock Classes="pageTitle" Text="Game save backups"/>
-            <TextBlock Classes="muted" Text="Versioned backups for Linux and Proton saves, using Ludusavi." TextWrapping="Wrap"/>
+            <TextBlock Classes="muted" Text="Save a local copy or use Ludusavi for additional Linux and Proton save locations." TextWrapping="Wrap"/>
             <TextBlock x:Name="Availability" Text="Checking save manager…" TextWrapping="Wrap"/>
         </StackPanel>
         <StackPanel Grid.Row="1" Margin="0,18,0,16" Spacing="8">
             <TextBlock Classes="sectionTitle" Text="Storage and restore"/>
-            <CheckBox x:Name="SyncCloud" Content="Sync to configured cloud provider"/>
+            <CheckBox x:Name="SyncCloud" Content="Sync Ludusavi backups to the configured cloud provider"/>
             <TextBlock Classes="muted" Text="Set up cloud sync in Ludusavi under Other → Cloud. Leave this unchecked to back up locally." TextWrapping="Wrap"/>
             <WrapPanel Orientation="Horizontal">
+                <Button x:Name="LocalButton" Content="Back up locally" Click="Local_Click" Margin="0,0,8,4"/>
                 <Button x:Name="ManagerButton" Content="Open Ludusavi" Click="Manager_Click" Margin="0,0,8,4" IsEnabled="False"/>
                 <Button x:Name="RefreshButton" Content="Refresh availability" Click="Refresh_Click" Margin="0,0,8,4"/>
                 <Button x:Name="GetManagerButton" Content="Get Ludusavi" Click="GetManager_Click" Margin="0,0,0,4"/>

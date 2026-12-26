@@ -64,7 +64,7 @@ On Arch, the installed background service integrates LuaTools **into each game's
 - **Fixes** loads the online catalog when opened. It shows installed fixes and offers rollback. Confirmed online actions use the desktop download queue and rollback records.
 - **Downloads** shows manifest import and Steam download progress. For an imported game, **Install in Steam** uses a running SLSsteam session with its API enabled, or opens the standard Steam install dialog. With a selected historical build, LuaTools requires matching upstream manifest settings before sending an install request. **Remove from LuaTools** deletes imported Lua and saved builds while preserving Steam game files and external configuration.
 
-Steam remains responsible for account access, game installation and launching. The Store panel shows desktop download status, but the Store and desktop do not share every active download queue. On a recognized Steam Library game page, select **Manage builds**, **Depots**, **Fixes**, or **LuaTools downloads**. Steam opens that game's Store page and LuaTools expands the matching tab above the purchase section. The handoff expires after 30 seconds. If Steam displays an age check or takes longer to load, open **More LuaTools options** on the game page and select the tab manually. **Back up saves** still opens the desktop app. The integration does not modify Steam's internal React state.
+Steam remains responsible for account access, game installation and launching. The Store panel shows desktop download status, but the Store and desktop do not share every active download queue. On a recognized Steam Library game page, select **Manage builds**, **Depots**, **Fixes**, or **LuaTools downloads**. Steam opens that game's Store page and LuaTools expands the matching tab above the purchase section. The handoff expires after 30 seconds. If Steam displays an age check or takes longer to load, open **More LuaTools options** on the game page and select the tab manually. The integration does not modify Steam's internal React state.
 
 Use **Settings → Run diagnostics** or `luatools-linux --doctor` to identify the build, application directory and watcher status. Run `luatools-linux --setup-overlay` to enable or repair the overlay.
 
@@ -105,3 +105,14 @@ The smoke test needs a desktop session or Xvfb. It checks page loading, not game
 LuaTools originated with [madoiscool](https://github.com/madoiscool/LuaTools). The optional native Linux integration uses [upstream SLSsteam](https://github.com/AceSLS/SLSsteam). The depot helper is [DepotDownloaderMod](https://github.com/SteamAutoCracks/DepotDownloaderMod). See [LICENSE](LICENSE) for the MIT license. External components retain their own licenses.
 
 [LuaTools website](https://lua.tools/) · [Discord](https://discord.gg/luatools)
+
+
+## Local saves when Steam Cloud denies an upload
+
+While the Steam overlay service runs, LuaTools checks the last 64 KiB of Steam’s cloud log for an upload ending in **Access Denied** within the past day. It keeps the five latest automatic ZIPs per game under `~/.local/share/LuaTools/backups/<AppID>/` (or the corresponding XDG data directory). Steam can still report the failed upload. These copies stay on this computer.
+
+To make a separate copy, close the game and use **Library → Back up saves**, **Store → Versions → Back up saves locally**, or **Back up locally** in the game's desktop save dialog. For Terraria you can also run `luatools-linux --backup-saves 105600`. Manual backups stay until you remove them.
+
+The built-in backup includes Steam’s local `userdata/<account>/<AppID>/remote` folder when a single profile is present. For native Terraria it also includes `Terraria/Players` and `Terraria/Worlds` in the local data directory. Other saves outside those folders, including separate Proton prefixes, need a game-specific backup or Ludusavi. The built-in limit is 512 MiB and 10,000 files. Symbolic links are skipped.
+
+To recover a Terraria world or character, exit the game and Steam, copy the current save folders somewhere safe, and extract the ZIP into a separate folder. Copy the selected files from the extracted `Terraria/Players` or `Terraria/Worlds` into their matching local folders. Keep the safety copy until you verify the save in game.

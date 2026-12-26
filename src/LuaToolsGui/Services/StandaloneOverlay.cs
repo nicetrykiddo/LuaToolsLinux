@@ -216,6 +216,8 @@ internal static class StandaloneOverlay
                 stop.Cancel();
             })
             : null;
+        var backups = steam.EffectivePath is null ? null : LocalSaveBackup.For(steam);
+        var backupWatcher = backups == null ? Task.CompletedTask : Task.Run(() => backups.WatchAsync(stop.Token));
         StoreNavigation? navigation = null;
         var storeAdds = new OverlayStoreAdd(steam, settings, stop.Token);
         var fixCatalog = new OverlayFixCatalog(stop.Token);
@@ -349,6 +351,21 @@ internal static class StandaloneOverlay
                                 continue;
                             }
                             if (action is null) continue;
+                            if (action.Action == "backup-local")
+                            {
+                                string message;
+                                try
+                                {
+                                    if (backups == null) throw new IOException("Steam folder not found.");
+                                    var path = await backups.WriteAsync((uint)action.AppId, stop.Token);
+                                    message = "Local backup saved to " + path;
+                                }
+                                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+                                { message = ex.Message; }
+                                await connection.ShowStatusAsync(message, stop.Token, action);
+                                await connection.FinishNavigationAsync(action.Action, action.AppId, stop.Token);
+                                continue;
+                            }
                             if (action.Action == "store-tab-opened")
                             {
                                 if (storePage && navigation?.AppId == action.AppId &&
@@ -647,6 +664,7 @@ internal static class StandaloneOverlay
         {
             stop.Cancel();
             foreach (var connection in connections.Values) connection.Dispose();
+            await backupWatcher;
             if (signIn is not null) await signIn;
             signInStop?.Dispose();
         }

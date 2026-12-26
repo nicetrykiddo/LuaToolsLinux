@@ -33,16 +33,35 @@ public partial class SaveBackupDialog : Window
 
     private void UpdateButtons()
     {
+        LocalButton.IsVisible = _appId is > 0 and <= uint.MaxValue;
+        LocalButton.IsEnabled = !_busy && GameTitle.Text?.Trim() == _suggestedTitle;
         ManagerButton.IsEnabled = !_busy && _tool is not null;
         PreviewButton.IsEnabled = !_busy && _tool is not null;
         BackupButton.IsEnabled = !_busy && _tool is not null && _previewTitle is not null &&
             _previewTitle == GameTitle.Text?.Trim();
         CancelButton.IsEnabled = _previewStop is not null;
         GameTitle.IsEnabled = !_busy;
-        SyncCloud.IsEnabled = !_busy;
+        SyncCloud.IsEnabled = !_busy && _tool is not null;
         RefreshButton.IsEnabled = !_busy;
         GetManagerButton.IsEnabled = !_busy;
         BusyIndicator.IsVisible = _busy;
+    }
+
+    private async void Local_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_busy || _appId is not (> 0 and <= uint.MaxValue)) return;
+        _busy = true;
+        UpdateButtons();
+        try
+        {
+            Status.Text = "Saving a local copy…";
+            var steam = new SteamService(new SettingsService(), new Platform.LinuxPlatformService());
+            var path = await LocalSaveBackup.For(steam).WriteAsync((uint)_appId.Value, CancellationToken.None);
+            Report.Text = path;
+            Status.Text = "Local backup saved. Steam Cloud was unchanged.";
+        }
+        catch (Exception ex) { Status.Text = ex.Message; }
+        finally { _busy = false; UpdateButtons(); }
     }
 
     private async Task DetectAsync()
@@ -56,7 +75,7 @@ public partial class SaveBackupDialog : Window
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             _tool = await SaveBackupTool.DetectAsync(timeout.Token);
             Availability.Text = _tool is not null ? "Save manager detected. Configure local storage or cloud sync in Ludusavi." :
-                "Save manager not installed. Install the optional Ludusavi package or its official Flatpak, then refresh.";
+                "Ludusavi is optional for local backups. Install it for more save locations and cloud options.";
         }
         catch (Exception ex) { _tool = null; Availability.Text = "Detection failed: " + ex.Message; }
         finally { _busy = false; UpdateButtons(); }

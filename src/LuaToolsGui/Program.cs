@@ -31,6 +31,22 @@ public static class Program
             Environment.ExitCode = Services.OverlaySetup.Run(Console.Out);
             return;
         }
+        if (args.FirstOrDefault() == "--backup-saves")
+        {
+            if (args.Length != 2 || !uint.TryParse(args[1], out var id) || id == 0)
+            {
+                Console.Error.WriteLine("Usage: luatools-linux --backup-saves <Steam App ID>");
+                Environment.ExitCode = 2;
+                return;
+            }
+            try
+            {
+                var steam = new Services.SteamService(new Services.SettingsService(), new Platform.LinuxPlatformService());
+                Console.WriteLine(Services.LocalSaveBackup.For(steam).WriteAsync(id, CancellationToken.None).GetAwaiter().GetResult());
+            }
+            catch (Exception ex) { Console.Error.WriteLine(ex.Message); Environment.ExitCode = 1; }
+            return;
+        }
         int doctorIndex = Array.IndexOf(args, "--doctor-app");
         if (doctorIndex >= 0)
         {

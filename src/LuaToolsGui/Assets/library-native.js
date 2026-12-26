@@ -207,7 +207,7 @@
   command('Depots','store-depots');
   command('Fixes','store-fixes');
   command('LuaTools downloads','store-downloads');
-  command('Back up saves','desktop-saves');
+  command('Back up saves','backup-local');
   command('Workshop','workshop');
   const status = document.createElement('div');
   status.className = 'status';
