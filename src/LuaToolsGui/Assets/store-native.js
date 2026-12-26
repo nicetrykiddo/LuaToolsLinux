@@ -884,7 +884,7 @@
     add:renderAdd, versions:renderVersions, depots:renderDepots,
     fixes:renderFixes, downloads:renderDownloads, account:renderSettings,
   };
-  if (add && ['ready','downloading','installing','completed','failed','cancelled'].includes(add.Phase) &&
+  if (add && ['ready','downloading','installing','registering','completed','failed','cancelled'].includes(add.Phase) &&
       (state.message === 'Requesting manifest bundle…' ||
        state.message === 'Checking available sources…' ||
        state.message === 'Checking sources…') &&
