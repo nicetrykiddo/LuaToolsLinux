@@ -54,6 +54,32 @@ public static class ProtocolService
         return (action, appId, silent);
     }
 
+    // Keep plain launcher clicks independent from queued game links.
+    internal static void RequestActivation(string? directory = null)
+    {
+        try
+        {
+            string root = directory ?? AppPaths.DataDir;
+            Directory.CreateDirectory(root);
+            using var signal = File.Open(Path.Combine(root, "activate.tmp"), FileMode.CreateNew);
+        }
+        catch (IOException) { } // Repeated clicks can share a pending request.
+        catch (UnauthorizedAccessException) { }
+    }
+
+    internal static bool TakeActivation(string? directory = null)
+    {
+        string path = Path.Combine(directory ?? AppPaths.DataDir, "activate.tmp");
+        try
+        {
+            if (!File.Exists(path)) return false;
+            File.Delete(path);
+            return true;
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
     public static void WritePending(string url)
     {
         try

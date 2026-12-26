@@ -35,13 +35,13 @@ public partial class MainWindow : Window
         _settings = settings;
         _vm = viewModel;
         _services = services;
-        DataContext = viewModel;
         InitializeComponent();
         string iconPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "icon.png");
         if (System.IO.File.Exists(iconPath))
             SidebarIcon.Source = new Avalonia.Media.Imaging.Bitmap(iconPath);
         Classes.Set("motionOn", DesktopMotion.Enabled);
         this.FindControl<OnboardingView>("OnboardingOverlay")!.DataContext = viewModel.Onboarding;
+        DataContext = viewModel;
         WireNavigation();
         _services.GetRequiredService<ToastService>().Attach(PresentToast);
         _toastTimer.Tick += (_, _) =>
@@ -51,6 +51,7 @@ public partial class MainWindow : Window
         };
         _protocolTimer.Tick += async (_, _) =>
         {
+            if (OperatingSystem.IsLinux() && ProtocolService.TakeActivation()) RestoreFromTray();
             if (_handlingProtocol) return;
             string? url = ProtocolService.TryReadPending();
             if (url is not null) await HandleProtocolAsync(url);
@@ -59,6 +60,7 @@ public partial class MainWindow : Window
 
         Loaded += async (_, _) =>
         {
+            if (!Program.SmokeTest) _protocolTimer.Start();
             Navigate(typeof(HomeView));
             try { await viewModel.InitializeAsync(); }
             catch { /* auth restore failed (e.g. offline). UI still loads as guest */ }
@@ -72,7 +74,6 @@ public partial class MainWindow : Window
                 _services.GetRequiredService<HomeViewModel>().LoadAsync();
             if (!cache.OnboardingComplete && Program.StartupUrl is null)
                 await viewModel.Onboarding.InitializeFirstRunAsync();
-            _protocolTimer.Start();
             if (Program.StartupUrl is { } startup)
             {
                 Program.StartupUrl = null;
@@ -418,8 +419,8 @@ public partial class MainWindow : Window
 
     public void RestoreFromTray()
     {
-        Show();
-        WindowState = WindowState.Normal;
+        if (!IsVisible) Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
     }
 

@@ -84,14 +84,7 @@ public static class Program
             }
             return;
         }
-        // Set the UI culture before any Avalonia element is created, so resource lookups pick up
-        // the right language from the first frame.
-        ApplyUiCulture();
-        PrepareFontCache();
-
-        // Register the luatools:// protocol handler so browser links can open the app.
         SmokeTest = args.Contains("--smoke-test", StringComparer.Ordinal);
-        if (!SmokeTest) Services.ProtocolService.Register();
 
         string? protocolUrl = null;
         bool startMinimized = false;
@@ -122,6 +115,8 @@ public static class Program
         {
             if (protocolUrl is not null)
                 Services.ProtocolService.WritePending(protocolUrl);
+            else if (OperatingSystem.IsLinux() && !startMinimized && !SmokeTest)
+                Services.ProtocolService.RequestActivation();
 
             if (OperatingSystem.IsWindows() && !startMinimized)
             {
@@ -165,7 +160,14 @@ public static class Program
         StartMinimized = startMinimized;
         SessionTrayLock = trayLocked;
 
-        if (!SmokeTest) Services.OverlayAutoStart.StartIfEnabled();
+        ApplyUiCulture();
+        PrepareFontCache();
+        if (!SmokeTest)
+        {
+            // Neither desktop MIME registration nor systemd should delay the first frame.
+            _ = Task.Run(Services.ProtocolService.Register);
+            _ = Task.Run(Services.OverlayAutoStart.StartIfEnabled);
+        }
 
         if (OperatingSystem.IsWindows())
         {
@@ -191,8 +193,19 @@ public static class Program
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<App>()
             .UsePlatformDetect()
+            .With(new X11PlatformOptions
+            {
+                RenderingMode = LinuxRenderingModes(File.Exists("/sys/module/nvidia/version"),
+                    Environment.GetEnvironmentVariable("LUATOOLS_RENDERER"))
+            })
             .WithInterFont()
             .LogToTrace();
+
+    // Avoid GLX driver and shader-cache startup costs on NVIDIA desktops.
+    internal static X11RenderingMode[] LinuxRenderingModes(bool nvidia, string? preference) =>
+        preference == "software" || (nvidia && preference != "glx")
+            ? [X11RenderingMode.Software]
+            : [X11RenderingMode.Glx, X11RenderingMode.Software];
 
     private const string ShowWindowEventName = "LuaToolsGui.ShowWindow";
     private const string EnableTrayLockEventName = "LuaToolsGui.EnableTrayLock";
