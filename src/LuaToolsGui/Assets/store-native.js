@@ -1041,6 +1041,18 @@
     }
     render(true);
   };
+  // Consume Library navigation only once, after the target purchase block mounts.
+  const nav = settings.Navigation;
+  if (nav?.AppId === appId && nav.Id && state.navigationId !== nav.Id &&
+      ['versions','depots','fixes','downloads'].includes(nav.Tab) && !nextAction) {
+    state.navigationId = nav.Id;
+    state.expanded = true;
+    state.tab = nav.Tab;
+    if (nav.Tab === 'fixes' && !catalog) enqueue('lookup-fixes');
+    render(true);
+    root.scrollIntoView?.({block:'center'});
+    return {action:'store-tab-opened',appId,tab:nav.Tab};
+  }
   render();
   return nextAction;
 })()

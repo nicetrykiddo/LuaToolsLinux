@@ -285,6 +285,12 @@ public sealed class StandaloneOverlayTests
     [InlineData("uninstall", 2406770, "NotStarted", null)]
     [InlineData("install", 2406770, "Downloading", null)]
     [InlineData("play", 2406770, "Incomplete", null)]
+    [InlineData("store-versions", 2406770, "Installed", "steam://store/2406770")]
+    [InlineData("store-fixes", 2406770, "Installed", "steam://store/2406770")]
+    [InlineData("store-downloads", 2406770, "Downloading", "steam://store/2406770")]
+    [InlineData("store-depots", 2406770, "NotStarted", "steam://store/2406770")]
+    [InlineData("store-versions", 1, "Installed", null)]
+    [InlineData("store-other", 2406770, "Installed", null)]
     [InlineData("library", 1, "Installed", null)]
     [InlineData("steam://settings", 2406770, "Installed", null)]
     public void SteamActionRequiresAKnownGameAndSupportedState(string action, long id, string state,

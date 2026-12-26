@@ -201,11 +201,12 @@
       !steamDownloading)
     command('Install in Steam','install-game');
   if (steamDownloading) command('Open Steam Downloads','open-downloads');
-  command('Manage builds','desktop-builds');
+  command('Manage builds','store-versions');
   if (game.SteamInstallState === 'Installed')
     command('Launch options','steam-launch-options');
-  command('Fixes','fixes');
-  command('LuaTools downloads','desktop-downloads');
+  command('Depots','store-depots');
+  command('Fixes','store-fixes');
+  command('LuaTools downloads','store-downloads');
   command('Back up saves','desktop-saves');
   command('Workshop','workshop');
   const status = document.createElement('div');

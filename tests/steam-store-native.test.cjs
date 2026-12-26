@@ -1080,3 +1080,23 @@ test('a failed preset save can be retried immediately',()=>{
   save().click();
   assert.equal(f.evaluate().action,'save-preset');
 });
+
+for (const tab of ['versions','depots','downloads','fixes']) {
+  test('Library opens ' + tab + ' once for the matching game', () => {
+    const f = fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/');
+    const go = AppId => f.evaluate([{AppId:1888660,LuaImported:true}],[],[],
+      {Navigation:{AppId,Tab:tab,Id:'one'}});
+    assert.equal(go(480),null);
+    const state = f.context.luatoolsStoreNative;
+    assert.equal(state.expanded,false);
+    const ack = go(1888660);
+    assert.equal(ack.action,'store-tab-opened');
+    assert.equal(ack.appId,1888660);
+    assert.equal(state.tab,tab);
+    assert.equal(state.expanded,true);
+    findButton(state.shadow,'Show less').click();
+    const request = go(1888660);
+    assert.equal(request?.action,tab === 'fixes' ? 'lookup-fixes' : undefined);
+    assert.equal(state.expanded,false);
+  });
+}

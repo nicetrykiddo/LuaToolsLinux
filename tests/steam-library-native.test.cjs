@@ -100,7 +100,7 @@ test('Library directs an installed version mismatch to the existing build tools'
   assert.doesNotMatch(status.textContent,/26975234/);
   assert.ok(!bar.children.some(n=>n.textContent==='Install in Steam'));
   bar.children.find(n=>n.textContent==='Manage builds').click();
-  assert.equal(f.evaluate().action,'desktop-builds');
+  assert.equal(f.evaluate().action,'store-versions');
 });
 
 test('Library clears previous download success when Steam cancels the install',()=>{
@@ -201,7 +201,7 @@ test('Library tools sit immediately below the visible Steam links and keep their
   const bar=root.shadowRoot.children[1].children[0];
   const buttons=bar.children.filter(n=>n.tagName==='button');
   assert.deepEqual(buttons.map(b=>b.textContent),
-    ['Manage builds','Launch options','Fixes','LuaTools downloads','Back up saves','Workshop']);
+    ['Manage builds','Launch options','Depots','Fixes','LuaTools downloads','Back up saves','Workshop']);
   buttons[1].click();
   const action=f.evaluate();
   assert.equal(action.action,'steam-launch-options');
@@ -245,7 +245,7 @@ test('Library drops queued actions when selection moves to another tracked game'
   f.button('Manage builds').click();
   const request=f.evaluate([previous,current]);
   assert.equal(request.appId,current.AppId);
-  assert.equal(request.action,'desktop-builds');
+  assert.equal(request.action,'store-versions');
 });
 
 test('Library discards queued actions when details disappear before a poll',()=>{
@@ -268,15 +268,15 @@ test('Library keeps navigation pending across install status updates',()=>{
   f.evaluate();
   f.button('Manage builds').click();
   const registering={AppId:game.AppId,Busy:true,SteamInstallAttempt:true,Message:'Registering with Steam'};
-  assert.equal(f.evaluate([game],[registering]).action,'desktop-builds');
+  assert.equal(f.evaluate([game],[registering]).action,'store-versions');
   assert.equal(f.button('Manage builds').getAttribute('aria-busy'),'true');
   assert.equal(f.button('Manage builds').disabled,true);
   f.button('Manage builds').click();
 
-  f.context.luatoolsNavigationFinished('desktop-builds',480);
+  f.context.luatoolsNavigationFinished('store-versions',480);
   assert.equal(f.evaluate([game],[registering]),null);
   assert.equal(f.button('Manage builds').disabled,true);
-  f.context.luatoolsNavigationFinished('desktop-builds',game.AppId);
+  f.context.luatoolsNavigationFinished('store-versions',game.AppId);
   assert.equal(f.evaluate([game],[registering]),null);
   assert.equal(f.button('Manage builds').disabled,false);
 });

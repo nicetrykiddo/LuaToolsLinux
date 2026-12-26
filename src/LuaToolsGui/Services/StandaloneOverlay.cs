@@ -216,6 +216,7 @@ internal static class StandaloneOverlay
                 stop.Cancel();
             })
             : null;
+        StoreNavigation? navigation = null;
         var storeAdds = new OverlayStoreAdd(steam, settings, stop.Token);
         var fixCatalog = new OverlayFixCatalog(stop.Token);
         var buildHistory = new OverlayBuildHistory(new SteamBuildHistory(), stop.Token);
@@ -290,6 +291,7 @@ internal static class StandaloneOverlay
                                 SignInMessage = signIn is { IsCompletedSuccessfully: true } ? signIn.Result : null,
                                 ManifestJobs = manifestJobs.Snapshot(),
                                 StoreAdds = storeAddSnapshot,
+                                Navigation = navigation?.Expires > Environment.TickCount64 ? navigation : null,
                                 FixCatalog = fixCatalog.Snapshot(),
                                 BuildHistory = buildHistory.Snapshot(),
                                 DesktopJobs = DesktopQueueSnapshot.Read(),
@@ -347,6 +349,12 @@ internal static class StandaloneOverlay
                                 continue;
                             }
                             if (action is null) continue;
+                            if (action.Action == "store-tab-opened")
+                            {
+                                if (storePage && navigation?.AppId == action.AppId &&
+                                    navigation?.Tab == action.Label) navigation = null;
+                                continue;
+                            }
                             if (action is { Action: "import-file" or "replace-lua" or "remove-luatools" or
                                 "install-game" or "switch-build" or "save-preset" or "rename-build" or
                                 "delete-build" or "edit-depot" or "desktop-queue-fix" or "revert-fix" })
@@ -609,7 +617,10 @@ internal static class StandaloneOverlay
                             try
                             {
                                 await OpenGameActionAsync(steamUri!, stop.Token,
-                                    forwardToSteam: action.Action == "steam-launch-options");
+                                    forwardToSteam: action.Action == "steam-launch-options" || StoreTab(action.Action) != null);
+                                if (StoreTab(action.Action) is { } tabName)
+                                    navigation = new StoreNavigation(action.AppId, tabName, Guid.NewGuid(),
+                                        Environment.TickCount64 + 30000);
                             }
                             catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
                             catch (Exception ex)
@@ -893,6 +904,17 @@ internal static class StandaloneOverlay
         };
     }
 
+    private sealed record StoreNavigation(long AppId, string Tab, Guid Id, long Expires);
+
+    private static string? StoreTab(string action) => action switch
+    {
+        "store-versions" => "versions",
+        "store-fixes" => "fixes",
+        "store-downloads" => "downloads",
+        "store-depots" => "depots",
+        _ => null
+    };
+
     internal static bool TryGetGameActionUri(string action, long id, IReadOnlyList<GameState> games, out string? uri)
     {
         uri = null;
@@ -903,6 +925,7 @@ internal static class StandaloneOverlay
             "desktop-mode" or "desktop-plugin" or "workshop" or "fixes" or "desktop-saves")) return false;
         uri = action switch
         {
+            _ when StoreTab(action) != null => $"steam://store/{id}",
             "library" => NativeSteamOperations.Url(NativeSteamOperations.Operation.OpenLibrary, id),
             "steam-launch-options" when game?.SteamInstallState == "Installed" =>
                 NativeSteamOperations.Url(NativeSteamOperations.Operation.OpenGameProperties, id),
@@ -1040,6 +1063,9 @@ internal static class StandaloneOverlay
             if (!value.TryGetProperty("appId", out var appId) || appId.ValueKind != JsonValueKind.Number ||
                 !appId.TryGetInt64(out long numericId) || numericId is <= 0 or > uint.MaxValue)
                 return null;
+            if (action.GetString() == "store-tab-opened" && value.TryGetProperty("tab", out var openedTab)
+                && openedTab.ValueKind == JsonValueKind.String)
+                return new OverlayRequest("store-tab-opened", numericId, Label: openedTab.GetString());
             if (action.GetString() == "import-file")
             {
                 try
