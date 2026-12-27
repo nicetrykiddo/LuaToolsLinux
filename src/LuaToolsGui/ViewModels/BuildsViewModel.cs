@@ -129,7 +129,13 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     private bool _installingInSteam;
 
     public bool CanInstallInSteam => HasSelection && !IsSelectMode && !InstallingInSteam;
-    public string InstallSteamLabel => InstallingInSteam ? "Starting Steam install…" : "Install in Steam";
+    public string InstallSteamLabel => InstallingInSteam ? "Starting Steam install…" : "Install via Steam";
+
+    // Do not redirect a normal working Steam install. Only fall back when
+    // the last completed update explicitly mounted zero game depots.
+    internal static bool ShouldOfferRawDepotDownload(string? steamContentWarning) =>
+        !string.IsNullOrEmpty(steamContentWarning) &&
+        steamContentWarning.Contains("0 game depots", StringComparison.Ordinal);
 
     [ObservableProperty] private string? _steamContentWarning;
 
@@ -196,6 +202,27 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
         {
             _toast.Show("Install in Steam",
                 "Apply the selected build before installing. Steam reads the active Lua, not an inactive preset.");
+            return;
+        }
+
+        // Steam's install API can report success while mounting zero depots
+        // (for example when its ownership ticket is denied). In that case
+        // don't ask Steam to repeat a known no-content install. The user's
+        // existing raw-depot download flow fetches the selected depot files
+        // independently and lets them verify size/location before confirming.
+        if (ShouldOfferRawDepotDownload(SteamContentHealth.Diagnose(_steam.EffectivePath, game.AppId)))
+        {
+            if (CanStartDepotDownload)
+            {
+                StartDepotDownload();
+                _toast.Show("Steam installed no game files",
+                    "Select the Windows game and language depots, then confirm Download. " +
+                    "Raw depot files are saved to your chosen folder; they are not a native Steam installation.");
+            }
+            else
+                _toast.Show("Steam installed no game files",
+                    "The raw depot list isn't ready yet. Wait for depot data to load or click Refresh, " +
+                    "then use Download game files.", error: true);
             return;
         }
 
