@@ -8,7 +8,7 @@ internal static class DesktopQueueBridge
     internal sealed record Command(string Operation, string ItemId, long CreatedAtMs = 0,
         long AppId = 0, string? FixId = null, string? Slot = null,
         string? GameName = null, string? FixTitle = null, string? FileName = null,
-        string? RequestId = null);
+        string? RequestId = null, long[]? DepotIds = null);
 
     internal enum FixDispatch { Rejected = 1, Queued, AlreadyQueued, Unconfirmed }
     internal static string DirectoryPath => Path.Combine(AppPaths.DataDir, "queue-commands");
@@ -16,6 +16,11 @@ internal static class DesktopQueueBridge
     internal static bool Valid(Command command) =>
         (command.Operation is "cancel" or "pause" or "resume" or "retry" or "remove" &&
          command.ItemId is { Length: 32 } id && id.All(Uri.IsHexDigit))
+        || (command.Operation == "queue-depot" &&
+            command.AppId is > 0 and <= uint.MaxValue &&
+            command.DepotIds is { Length: >= 1 and <= 32 } ids &&
+            ids.All(id => id is > 0 and <= uint.MaxValue) &&
+            ids.Distinct().Count() == ids.Length)
         || (command.Operation == "queue-fix" &&
             command.AppId is > 0 and <= uint.MaxValue &&
             command.FixId is { Length: > 0 and <= 128 } &&
@@ -51,7 +56,8 @@ internal static class DesktopQueueBridge
         string? directory = null, TimeSpan? timeout = null)
     {
         ct.ThrowIfCancellationRequested();
-        if (command.Operation != "queue-fix" || !Valid(command)) return FixDispatch.Rejected;
+        if (command.Operation is not ("queue-fix" or "queue-depot") || !Valid(command))
+            return FixDispatch.Rejected;
         directory ??= DirectoryPath;
         string id = Guid.NewGuid().ToString("N");
         string receipt = Path.Combine(directory, id + ".receipt");
