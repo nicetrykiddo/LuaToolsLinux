@@ -954,11 +954,29 @@ internal static class StandaloneOverlay
         }
     }
 
+    internal static bool ForwardDesktopLinkToRunningApp(string uri, bool desktopAlive)
+    {
+        if (!desktopAlive || !Uri.TryCreate(uri, UriKind.Absolute, out var target) ||
+            !target.Scheme.Equals("luatools", StringComparison.OrdinalIgnoreCase) ||
+            ProtocolService.Parse(uri).Action is null)
+            return false;
+        // The running desktop's protocol timer consumes this file. Opening the
+        // desktop executable again can leave a second instance blocked on the
+        // named single-instance mutex, rather than ever delivering the request.
+        ProtocolService.WritePending(uri);
+        ProtocolService.RequestActivation();
+        return true;
+    }
+
     internal static async Task OpenGameActionAsync(string uri, CancellationToken ct,
         bool forwardToSteam = false)
     {
-        // A custom desktop URL handler may start its own Steam wrapper instead of forwarding
-        // the Properties request to the client that is already displaying the overlay.
+        if (!forwardToSteam &&
+            ForwardDesktopLinkToRunningApp(uri, DesktopQueueSnapshot.IsAlive()))
+            return;
+
+        // The Steam client URI still needs normal Steam forwarding. If the desktop
+        // isn't alive, use the registered handler to launch a real first instance.
         string executable = forwardToSteam && File.Exists("/usr/bin/steam")
             ? "/usr/bin/steam" : "/usr/bin/xdg-open";
         var info = new ProcessStartInfo(executable) { UseShellExecute = false };
