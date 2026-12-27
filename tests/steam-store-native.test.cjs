@@ -241,6 +241,26 @@ test('imported Lua keeps Steam purchase controls and leaves installation to Stea
   assert.ok(f.product.contains(f.purchase));
 });
 
+test('Steam Store and desktop use the same confirmed raw depot picker', () => {
+  const appId=960990;
+  const game={AppId:appId,Name:'Beyond: Two Souls',LuaImported:true,
+    SteamInstallState:'NotStarted',Depots:[{DepotId:960991,LuaState:'Unpinned'}],
+    Fixes:[],SavedBuilds:[],CanFetchManifests:false};
+  const f=fixture('https://store.steampowered.com/app/960990/Beyond_Two_Souls/',[game]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Manage game').click();
+  assert.ok(findButton(root.shadow,'Download game files…'));
+  assert.equal(findButton(root.shadow,'Install in Steam'),undefined);
+  findButton(root.shadow,'Download game files…').click();
+  const command=f.evaluate();
+  assert.equal(command.action,'desktop-depot-download');
+  assert.equal(command.appId,appId);
+  // The Store delegates selection and confirmation; it never starts a
+  // Steam install or a blind 43 GB download by itself.
+  assert.ok(f.product.contains(f.purchase));
+});
+
 test('a completed source import never sends a Steam install request', () => {
   const game={AppId:105600,Name:'Terraria',LuaImported:true,SteamInstallState:'NotStarted',
     Depots:[],Fixes:[],SavedBuilds:[]};
