@@ -942,13 +942,45 @@ internal static class StandaloneOverlay
         return uri is not null;
     }
 
+    private static async Task<bool> EnsureBackgroundWorkerAsync(CancellationToken ct)
+    {
+        if (DesktopQueueSnapshot.IsAlive()) return true;
+        try
+        {
+            string? executable = Environment.ProcessPath;
+            if (executable is null || !File.Exists(executable)) return false;
+            var start = new ProcessStartInfo(executable)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = false,
+                RedirectStandardError = false,
+            };
+            start.ArgumentList.Add("--minimized");
+            using var child = Process.Start(start);
+            if (child is null) return false;
+            // Do not open the desktop UI. Wait for its background queue heartbeat
+            // so the first click can queue a depot immediately.
+            for (int i = 0; i < 50 && !ct.IsCancellationRequested; i++)
+            {
+                if (DesktopQueueSnapshot.IsAlive()) return true;
+                await Task.Delay(200, ct);
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+            System.ComponentModel.Win32Exception or InvalidOperationException)
+        { Console.Error.WriteLine("Could not start background download worker: " + ex.Message); }
+        return DesktopQueueSnapshot.IsAlive();
+    }
+
     private static async Task<string> QueueOverlayDepotsAsync(OverlayRequest request, CancellationToken ct)
     {
         if (request.AppId is <= 0 or > uint.MaxValue ||
             request.DepotIds is not { Length: >= 1 and <= 32 })
             return "Select at least one valid depot.";
-        if (!DesktopQueueSnapshot.IsAlive())
-            return "The download worker is not running. Start LuaTools minimized, then retry in Steam.";
+        if (!DesktopQueueSnapshot.IsAlive() && !await EnsureBackgroundWorkerAsync(ct))
+            return "The download worker could not start. Check LuaTools logs and retry.";
         var command = new DesktopQueueBridge.Command("queue-depot", "",
             AppId: request.AppId, DepotIds: request.DepotIds);
         return await DesktopQueueBridge.SendFixAsync(command, ct) switch
