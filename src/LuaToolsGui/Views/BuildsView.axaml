@@ -448,6 +448,21 @@
                                 ItemsSource="{Binding Variants}"
                                 SelectedItem="{Binding SelectedVariant}" />
 
+                            <TextBlock
+                                Margin="0,8,0,0"
+                                FontSize="12"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="Depot sizes are catalog metadata, not files installed by Steam."
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                Margin="0,8,0,0"
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                Text="{Binding SteamContentWarning}"
+                                IsVisible="{Binding SteamContentWarning, Converter={StaticResource NullToCollapsed}}"
+                                TextWrapping="Wrap" />
+
                             
                             <Grid Margin="0,10,0,0" IsVisible="{Binding IsRenaming, Converter={StaticResource BoolToVis}}">
                                 <Grid.ColumnDefinitions>
