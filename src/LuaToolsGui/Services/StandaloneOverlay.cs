@@ -219,6 +219,7 @@ internal static class StandaloneOverlay
         var backups = steam.EffectivePath is null ? null : LocalSaveBackup.For(steam);
         var backupWatcher = backups == null ? Task.CompletedTask : Task.Run(() => backups.WatchAsync(stop.Token));
         var storeAdds = new OverlayStoreAdd(steam, settings, stop.Token);
+        var depotCatalog = new OverlayDepotCatalog(steam, stop.Token);
         var fixCatalog = new OverlayFixCatalog(stop.Token);
         var buildHistory = new OverlayBuildHistory(new SteamBuildHistory(), stop.Token);
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
@@ -290,6 +291,7 @@ internal static class StandaloneOverlay
                                 SignInMessage = signIn is { IsCompletedSuccessfully: true } ? signIn.Result : null,
                                 ManifestJobs = manifestJobs.Snapshot(),
                                 StoreAdds = storeAddSnapshot,
+                                DepotCatalog = depotCatalog.Snapshot(),
                                 FixCatalog = fixCatalog.Snapshot(),
                                 BuildHistory = buildHistory.Snapshot(),
                                 DesktopJobs = DesktopQueueSnapshot.Read(),
@@ -428,6 +430,17 @@ internal static class StandaloneOverlay
                                 await connection.ShowStatusAsync(sent
                                     ? "Sent to desktop download manager."
                                     : "Desktop downloads are not available. Open the desktop app.", stop.Token, action);
+                                continue;
+                            }
+                            if (action is { Action: "lookup-depot-files" } depotLookup)
+                            {
+                                depotCatalog.Load(depotLookup.AppId);
+                                continue;
+                            }
+                            if (action is { Action: "queue-depot-files" } depotDownload)
+                            {
+                                string result = await QueueOverlayDepotsAsync(depotDownload, stop.Token);
+                                await connection.ShowStatusAsync(result, stop.Token, action);
                                 continue;
                             }
                             if (action is { Action: "lookup-sources" } lookup)
@@ -883,7 +896,8 @@ internal static class StandaloneOverlay
 
     internal sealed record OverlayRequest(string Action, long AppId, string? ImportPath = null,
         string? FixId = null, string? BuildHash = null, string? Setting = null, string? SettingValue = null,
-        string? SourceName = null, string? Label = null, long DepotId = 0, string? ItemId = null, string? Operation = null)
+        string? SourceName = null, string? Label = null, long DepotId = 0, string? ItemId = null, string? Operation = null,
+        long[]? DepotIds = null)
     {
         // Match requestKey in store-native.js so a reply unlocks only the originating control.
         internal string StatusKey => Action switch
@@ -926,6 +940,27 @@ internal static class StandaloneOverlay
             _ => null,
         };
         return uri is not null;
+    }
+
+    private static async Task<string> QueueOverlayDepotsAsync(OverlayRequest request, CancellationToken ct)
+    {
+        if (request.AppId is <= 0 or > uint.MaxValue ||
+            request.DepotIds is not { Length: >= 1 and <= 32 })
+            return "Select at least one valid depot.";
+        if (!DesktopQueueSnapshot.IsAlive())
+            return "The download worker is not running. Start LuaTools minimized, then retry in Steam.";
+        var command = new DesktopQueueBridge.Command("queue-depot", "",
+            AppId: request.AppId, DepotIds: request.DepotIds);
+        return await DesktopQueueBridge.SendFixAsync(command, ct) switch
+        {
+            DesktopQueueBridge.FixDispatch.Queued =>
+                "Depot download queued. Follow progress in the Steam LuaTools Downloads tab.",
+            DesktopQueueBridge.FixDispatch.AlreadyQueued =>
+                "This game already has an active depot download.",
+            DesktopQueueBridge.FixDispatch.Unconfirmed =>
+                "Download worker did not acknowledge this request. Check Downloads before retrying.",
+            _ => "Could not queue selected depots. Check that their keys and manifests are available.",
+        };
     }
 
     private static async Task<string> QueueOnlineFixAsync(DesktopQueueBridge.Command command,
