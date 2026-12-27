@@ -86,6 +86,9 @@ internal static class LinuxDoctor
         };
         output.WriteLine($"Lua metadata: {metadataState}.");
         output.WriteLine($"Steam install: {game.SteamInstallState}.");
+        string? contentFailure = SteamContentHealth.Diagnose(steam.EffectivePath, appId);
+        if (contentFailure is not null)
+            output.WriteLine("Steam depot installation: " + contentFailure);
         if (game.BytesToDownload > 0)
             output.WriteLine($"Download: {game.BytesDownloaded} of {game.BytesToDownload} bytes.");
         output.WriteLine($"Pinned depot manifests: {game.ValidPinnedManifests} verified out of {game.PinnedManifests}.");
