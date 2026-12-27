@@ -55,6 +55,18 @@ public sealed class SteamContentHealthTests
     }
 
     [Fact]
+    public void NewDownloadDoesNotShowPreviousZeroDepotFailureAsCurrent()
+    {
+        string[] lines =
+        [
+            "[2026-12-27 03:16:21] AppID 960990 finished update, 0 mounted depots (BuildID 5117920) : ",
+            "[2026-12-27 04:10:01] AppID 960990 state changed : Update Required,Update Queued,Update Running,",
+            "[2026-12-27 04:10:02] AppID 960990 App update changed : Running Update,Downloading,Staging,"
+        ];
+        Assert.Null(SteamContentHealth.Diagnose(lines, 960990));
+    }
+
+    [Fact]
     public void DoesNotConfuseGameIdSubstringWithAnotherGame()
     {
         Assert.Null(SteamContentHealth.Diagnose(
