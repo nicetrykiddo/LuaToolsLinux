@@ -914,6 +914,8 @@ internal static class StandaloneOverlay
             "fixes" => $"luatools://fix/{id}",
             "desktop-add" => $"luatools://add/{id}",
             "desktop-builds" => $"luatools://builds/{id}",
+            "desktop-depot-download" when game?.LuaImported == true =>
+                $"luatools://depot-download/{id}",
             "desktop-downloads" => $"luatools://downloads/{id}",
             "desktop-settings" => $"luatools://settings/{id}",
             "desktop-saves" => $"luatools://saves/{id}",
