@@ -262,14 +262,14 @@
                     Content="{Binding InstallSteamLabel}"
                     IsEnabled="{Binding CanInstallInSteam}"
                     IsVisible="{Binding IsBrowseMode, Converter={StaticResource BoolToVis}}"
-                    ToolTip.Tip="Ask Steam to install and verify this game in its selected library" />
+                    ToolTip.Tip="Use Steam's native installer. If it previously mounted zero depots, opens the raw depot picker instead." />
                 <Button
                     Margin="8,0,0,0"
                     Command="{Binding StartDepotDownloadCommand}"
-                    Content="Depots…"
+                    Content="Download game files…"
                     IsEnabled="{Binding CanStartDepotDownload}"
                     IsVisible="{Binding IsBrowseMode, Converter={StaticResource BoolToVis}}"
-                    ToolTip.Tip="Download raw depot files separately for selected builds" />
+                    ToolTip.Tip="Download selected raw game depots with their manifests and keys. Files go to your chosen directory, not into Steam automatically." />
                 <Button
                     Margin="8,0,0,0"
                     Command="{Binding OpenInManageCommand}"
@@ -769,7 +769,7 @@
                                            Text="{x:Static res:Strings.Builds_Select_Title}" />
                                 <TextBlock FontSize="11"
                                            Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                                           Text="Advanced: downloads raw files only. Use Install in Steam for normal installation."
+                                           Text="Downloads raw depots separately using the manifest and depot keys. This does not create a Steam installation."
                                            TextWrapping="Wrap" />
                             </StackPanel>
                             <Button
