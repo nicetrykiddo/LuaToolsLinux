@@ -742,12 +742,12 @@
       element('p','',selected.length + ' depot(s) · ' +
         (bytes / (1024 ** 3)).toFixed(2) + ' GiB selected',section);
       if (!desktopQueueActive)
-        element('p','note','Start LuaTools minimized in the background to run the download worker.',section);
+        element('p','note','LuaTools will start its hidden download worker automatically.',section);
       const submit = button('Confirm depot download','confirm-depot-files',section,'primary');
-      submit.disabled = !selected.length || !desktopQueueActive || pending('queue-depot-files');
+      submit.disabled = !selected.length || pending('queue-depot-files');
       actionHandlers['confirm-depot-files'] = () => {
         const depotIds = [...state.selectedDepotIds];
-        if (!depotIds.length || !desktopQueueActive || !enqueue('queue-depot-files',{depotIds})) return;
+        if (!depotIds.length || !enqueue('queue-depot-files',{depotIds})) return;
         state.depotPickerOpen = false;
         state.tab = 'downloads';
         state.message = 'Queueing selected depots…';
@@ -869,7 +869,7 @@
     } else element('p','note','No active manifest sync for this game.',content);
     if (desktopJobs.length) {
       const list = element('div','list',null,content);
-      element('h3','',desktopQueueActive ? 'Desktop downloads' : 'Desktop downloads (view only)',list);
+      element('h3','',desktopQueueActive ? 'LuaTools downloads' : 'LuaTools downloads (worker offline)',list);
       for (const item of desktopJobs) {
         const percent = item.TotalBytes > 0
           ? ' · ' + Math.round(Math.min(100, item.BytesRead / item.TotalBytes * 100)) + '%'
@@ -908,7 +908,7 @@
     button('Full download manager','desktop-downloads',actions,'subtle');
     if (recentDownloads.length) {
       const list = element('div','list',null,content);
-      element('h3','','Recent completed desktop downloads',list);
+      element('h3','','Recent completed LuaTools downloads',list);
       for (const record of recentDownloads) {
         const entry = element('div','row',null,list);
         element('span','row-title',record.Title + ' · ' + record.Kind,entry);
