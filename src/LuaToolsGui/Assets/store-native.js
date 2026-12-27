@@ -360,6 +360,8 @@
       else if (add?.Message && !staleAddFailure && !staleAddResult)
         element('p','note',add.Message,content);
       if (add?.Busy) activity(content);
+      const downloadControls = element('div','buttons',null,content);
+      button('Download game files…','desktop-depot-download',downloadControls,'primary');
       const cleanupControls = element('div','buttons',null,content);
       workingButton(state.removing ? 'Removing…' : 'Remove from LuaTools',
         'ask-remove-luatools',cleanupControls,'subtle',importBusy() || steamDownloading);
