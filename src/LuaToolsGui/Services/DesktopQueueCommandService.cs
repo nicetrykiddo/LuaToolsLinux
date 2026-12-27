@@ -7,7 +7,8 @@ namespace LuaToolsGui.Services;
 
 /// <summary>Desktop keeps authority over scheduling; Steam sends only validated local requests.</summary>
 internal sealed class DesktopQueueCommandService(DownloadQueue queue,
-    ManifestJobFactory jobs, ILogger<DesktopQueueCommandService> logger) : IHostedService
+    ManifestJobFactory jobs, SteamService steam, SteamDepotInfo depotInfo,
+    DepotDownloaderService downloader, ILogger<DesktopQueueCommandService> logger) : IHostedService
 {
     private readonly CancellationTokenSource _stop = new();
     private Task? _task;
@@ -25,10 +26,14 @@ internal sealed class DesktopQueueCommandService(DownloadQueue queue,
             try
             {
                 var requests = DesktopQueueBridge.Receive();
-                if (requests.Length != 0)
+                // Resolve depot metadata off the UI dispatcher. Only the final
+                // enqueue touches the UI-owned scheduler.
+                foreach (var request in requests.Where(r => r.Operation == "queue-depot"))
+                    await QueueDepotAsync(request, ct);
+                if (requests.Any(r => r.Operation != "queue-depot"))
                     await UiThread.InvokeAsync(() =>
                     {
-                        foreach (var request in requests)
+                        foreach (var request in requests.Where(r => r.Operation != "queue-depot"))
                         {
                             if (request.Operation == "queue-fix")
                             {
@@ -59,6 +64,43 @@ internal sealed class DesktopQueueCommandService(DownloadQueue queue,
                 catch (OperationCanceledException) { break; }
             }
         }
+    }
+
+    private async Task QueueDepotAsync(DesktopQueueBridge.Command request, CancellationToken ct)
+    {
+        var outcome = DesktopQueueBridge.FixDispatch.Rejected;
+        try
+        {
+            var lua = OverlayDepotCatalog.ReadLua(steam, request.AppId);
+            var info = await depotInfo.GetAsync(request.AppId, ct);
+            if (lua?.BaseAppId != request.AppId || info is null || request.DepotIds is null)
+                return;
+            var selected = OverlayDepotCatalog.ValidateSelection(lua, info, request.DepotIds);
+            if (selected is null) return;
+            var keys = downloader.ResolveKeys(request.AppId, lua);
+            if (selected.Any(d => !keys.ContainsKey(d.DepotId))) return;
+
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            string downloads = Path.Combine(home, "Downloads");
+            if (!Directory.Exists(downloads)) downloads = home;
+            string outDir = LuaToolsGui.ViewModels.BuildsViewModel.DefaultDepotFolder(
+                downloads, request.AppId, null);
+
+            await UiThread.InvokeAsync(() =>
+            {
+                var job = jobs.CreateDepotJob(request.AppId, request.AppId.ToString(),
+                    selected, outDir, selectedKeys: keys);
+                outcome = ReferenceEquals(queue.Enqueue(job).Job, job)
+                    ? DesktopQueueBridge.FixDispatch.Queued
+                    : DesktopQueueBridge.FixDispatch.AlreadyQueued;
+            });
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not queue Steam overlay depots for app {AppId}", request.AppId);
+        }
+        finally { DesktopQueueBridge.Reply(request, outcome); }
     }
 
     private void QueueFix(DesktopQueueBridge.Command request)
