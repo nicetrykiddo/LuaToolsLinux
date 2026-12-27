@@ -42,6 +42,7 @@ public sealed class StandaloneOverlayTests
     [Theory]
     [InlineData("luatools://add/2406770", "add")]
     [InlineData("luatools://builds/2406770", "builds")]
+    [InlineData("luatools://depot-download/2406770", "depot-download")]
     [InlineData("luatools://downloads/2406770", "downloads")]
     [InlineData("luatools://settings/2406770", "settings")]
     [InlineData("luatools://mode/2406770", "mode")]
@@ -62,6 +63,7 @@ public sealed class StandaloneOverlayTests
         foreach (var (action, target) in new[]
         {
             ("desktop-add", "add"), ("desktop-builds", "builds"),
+            ("desktop-depot-download", "depot-download"),
             ("desktop-downloads", "downloads"),
             ("desktop-mode", "mode"), ("desktop-plugin", "plugin"),
             ("desktop-settings", "settings"), ("desktop-launch-options", "launch-options")
@@ -73,6 +75,21 @@ public sealed class StandaloneOverlayTests
         }
     }
 
+
+    [Fact]
+    public void RawDepotDownloadsRequireImportedLuaAndRemainDesktopNavigation()
+    {
+        var withoutLua = new StandaloneOverlay.GameState(
+            960990, "Beyond: Two Souls", false, null, false, [], [], "NotStarted", 0, 0);
+        Assert.False(StandaloneOverlay.TryGetGameActionUri(
+            "desktop-depot-download", 960990, [withoutLua], out _));
+
+        var withLua = withoutLua with { LuaImported = true };
+        Assert.True(StandaloneOverlay.TryGetGameActionUri(
+            "desktop-depot-download", 960990, [withLua], out var uri));
+        Assert.Equal("luatools://depot-download/960990", uri);
+        Assert.Equal("depot-download", ProtocolService.Parse(uri!).Action);
+    }
 
     [Theory]
     [InlineData("desktop-downloads", "downloads")]
