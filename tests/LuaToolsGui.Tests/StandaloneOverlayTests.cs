@@ -58,8 +58,8 @@ public sealed class StandaloneOverlayTests
     [Fact]
     public void StoreRoutesAdvancedActionsToDesktopPages()
     {
-        var game = new StandaloneOverlay.GameState(2406770, "Bodycam", true, null,
-            false, [], [], "Installed", 0, 0);
+        var game = new StandaloneOverlay.GameState(2406770, "Bodycam", true, "2406770.lua",
+            true, [], [], "Installed", 0, 0);
         foreach (var (action, target) in new[]
         {
             ("desktop-add", "add"), ("desktop-builds", "builds"),
@@ -84,7 +84,7 @@ public sealed class StandaloneOverlayTests
         Assert.False(StandaloneOverlay.TryGetGameActionUri(
             "desktop-depot-download", 960990, [withoutLua], out _));
 
-        var withLua = withoutLua with { LuaImported = true };
+        var withLua = withoutLua with { LuaFile = "960990.lua", LuaParsed = true };
         Assert.True(StandaloneOverlay.TryGetGameActionUri(
             "desktop-depot-download", 960990, [withLua], out var uri));
         Assert.Equal("luatools://depot-download/960990", uri);
