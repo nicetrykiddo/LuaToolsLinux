@@ -36,6 +36,7 @@
   const recentDownloads = settings.RecentDownloads ?? [];
   const desktopJobs = settings.DesktopJobs ?? [];
   const desktopQueueActive = settings.DesktopQueueActive === true;
+  const depotCatalog = (settings.DepotCatalog ?? []).find(item => item.AppId === appId) ?? null;
 
   if (!root) {
     root = document.createElement('div');
@@ -135,7 +136,7 @@
       filePending:false,filePendingSince:0,luaImportedBefore:game.LuaImported,
       removing:false,confirmRemove:false,confirmDlc:false,selectedBuild:'',
       renameBuild:false,deleteBuildHash:null,statusAt:0,pendingActions:{},
-      pendingOnlineFix:null};
+      pendingOnlineFix:null,depotPickerOpen:false,selectedDepotIds:null};
     globalThis.luatoolsStoreNative = state;
   } else {
     if (root.nextSibling !== purchase && root.parentElement !== purchase.parentElement)
@@ -157,15 +158,18 @@
     'remove-manifests','set-overlay-setting','cancel-import-download',
     'open-downloads','library','workshop','play','fixes','desktop-builds','desktop-depot-download','desktop-downloads',
     'desktop-add','desktop-mode','desktop-plugin','desktop-settings','desktop-saves','backup-local',
-    'steam-launch-options','desktop-launch-options','desktop-queue-control','desktop-queue-fix']);
+    'steam-launch-options','desktop-launch-options','desktop-queue-control','desktop-queue-fix',
+    'lookup-depot-files','queue-depot-files']);
   const longActions = new Set(['lookup-sources','lookup-fixes','download-from-source',
-    'generate-dlc','fetch-manifests','load-build-history','sign-in','revert-fix','desktop-queue-fix']);
+    'generate-dlc','fetch-manifests','load-build-history','sign-in','revert-fix','desktop-queue-fix',
+    'lookup-depot-files','queue-depot-files']);
   const signature = action => {
     if (['lookup-sources','download-from-source','generate-dlc','cancel-import-download'].includes(action))
       return JSON.stringify([add?.Phase,add?.Message,add?.Progress,add?.RequestId,game.SteamInstallState]);
     if (action.includes('manifests')) return JSON.stringify([job?.Label,job?.Message]);
     if (action === 'load-build-history') return JSON.stringify([history?.RequestId,history?.Loading,history?.Message]);
     if (action === 'lookup-fixes') return JSON.stringify([catalog?.RequestId,catalog?.Phase,catalog?.Message]);
+    if (action === 'lookup-depot-files') return JSON.stringify([depotCatalog?.Phase,depotCatalog?.Message]);
     if (action === 'sign-in') return JSON.stringify([settings.SignInPending,settings.SignInMessage]);
     return null;
   };
@@ -312,7 +316,14 @@
     'cancel-manifests':() => enqueue('cancel-manifests'),
     'remove-manifests':() => enqueue('remove-manifests'),
     'desktop-builds':() => enqueue('desktop-builds'),
-    'desktop-depot-download':() => enqueue('desktop-depot-download'),
+    'desktop-depot-download':() => {
+      state.depotPickerOpen = true;
+      state.expanded = true;
+      state.tab = 'depots';
+      state.selectedDepotIds = null;
+      if (!depotCatalog || depotCatalog.Phase === 'failed') enqueue('lookup-depot-files');
+      render(true);
+    },
     'desktop-downloads':() => enqueue('desktop-downloads'),
     'desktop-add':() => enqueue('desktop-add'),
     'desktop-mode':() => enqueue('desktop-mode'),
@@ -674,6 +685,7 @@
     if (game.LuaImported) {
       const actions = element('div','buttons',null,content);
       button('Download game files…','desktop-depot-download',actions,'primary');
+      if (state.depotPickerOpen) renderRawDepotPicker(content);
       button('Generate DLC in desktop','desktop-add',actions,'subtle');
     }
     if (game.CanFetchManifests) {
@@ -681,6 +693,74 @@
       workingButton(job?.Pending ? 'Syncing…' : 'Sync missing manifests',
         'fetch-manifests',actions,'primary',Boolean(job?.Pending));
     }
+  }
+
+  function renderRawDepotPicker(content) {
+    const section = element('section','confirm',null,content);
+    element('h3','','Download game depots',section);
+    element('p','note','Raw Steam CDN files are saved to Downloads/LuaTools Depots/' +
+      appId + '. They do not automatically appear in the Steam Library.',section);
+    if (!depotCatalog || depotCatalog.Phase === 'loading') {
+      element('p','note','Loading depot metadata…',section);
+      if (!depotCatalog && !pending('lookup-depot-files'))
+        button('Load depots','lookup-depot-files',section);
+    } else if (depotCatalog.Phase === 'failed') {
+      element('p','note',depotCatalog.Message || 'Depot lookup failed.',section);
+      button('Retry','lookup-depot-files',section);
+    } else {
+      const choices = depotCatalog.Depots ?? [];
+      if (!Array.isArray(state.selectedDepotIds))
+        state.selectedDepotIds = choices.filter(d => d.Selected).map(d => d.DepotId);
+      const available = new Set(choices.filter(d => d.CanDownload).map(d => d.DepotId));
+      state.selectedDepotIds = state.selectedDepotIds.filter(id => available.has(id));
+      const list = element('div','list',null,section);
+      for (const depot of choices) {
+        const line = element('div','row',null,list);
+        const label = element('label','row-title',null,line);
+        const checkbox = element('input','',null,label);
+        checkbox.type = 'checkbox';
+        checkbox.checked = state.selectedDepotIds.includes(depot.DepotId);
+        checkbox.disabled = !depot.CanDownload;
+        const size = depot.Size > 0
+          ? ' · ' + (depot.Size / (1024 ** 3)).toFixed(2) + ' GiB' : '';
+        element('span','', ' ' + depot.Label + size,label);
+        const meta = [depot.Os,depot.Language,depot.ManifestId ? 'Manifest ' + depot.ManifestId : null]
+          .filter(Boolean).join(' · ');
+        if (meta) element('small','',meta,line);
+        if (!depot.CanDownload)
+          element('small','note',depot.BlockReason || 'Unavailable',line);
+        checkbox.addEventListener('change',event => {
+          if (!event.isTrusted) return;
+          const ids = new Set(state.selectedDepotIds);
+          if (checkbox.checked) ids.add(depot.DepotId); else ids.delete(depot.DepotId);
+          state.selectedDepotIds = [...ids];
+          render(true);
+        });
+      }
+      const selected = choices.filter(d => state.selectedDepotIds.includes(d.DepotId));
+      const bytes = selected.reduce((total,d) => total + (d.Size || 0), 0);
+      element('p','',selected.length + ' depot(s) · ' +
+        (bytes / (1024 ** 3)).toFixed(2) + ' GiB selected',section);
+      if (!desktopQueueActive)
+        element('p','note','Start LuaTools minimized in the background to run the download worker.',section);
+      const submit = button('Confirm depot download','confirm-depot-files',section,'primary');
+      submit.disabled = !selected.length || !desktopQueueActive || pending('queue-depot-files');
+      actionHandlers['confirm-depot-files'] = () => {
+        const depotIds = [...state.selectedDepotIds];
+        if (!depotIds.length || !desktopQueueActive || !enqueue('queue-depot-files',{depotIds})) return;
+        state.depotPickerOpen = false;
+        state.tab = 'downloads';
+        state.message = 'Queueing selected depots…';
+        render(true);
+      };
+    }
+    button('Close picker','close-depot-picker',section,'subtle');
+    actionHandlers['close-depot-picker'] = () => {
+      state.depotPickerOpen = false; state.selectedDepotIds = null; render(true);
+    };
+    actionHandlers['lookup-depot-files'] = () => {
+      if (enqueue('lookup-depot-files')) render(true);
+    };
   }
 
   function renderFixes(content) {
@@ -895,7 +975,7 @@
        state.message === 'Checking sources…') &&
       !pending('lookup-sources') && !pending('download-from-source'))
     state.message = '';
-  const snapshot = JSON.stringify({game,add,job,history,catalog,recentDownloads,desktopJobs,desktopQueueActive,settings:{
+  const snapshot = JSON.stringify({game,add,job,history,catalog,depotCatalog,recentDownloads,desktopJobs,desktopQueueActive,settings:{
     HasSavedSession:settings.HasSavedSession,SignInPending:settings.SignInPending,
     SignInMessage:settings.SignInMessage,
     AutoUpdateApps:settings.AutoUpdateApps,DnsMode:settings.DnsMode,
@@ -904,7 +984,8 @@
   function render(force = false) {
     const key = state.tab + ':' + state.expanded + ':' + snapshot + ':' + state.message + ':' +
       JSON.stringify(state.pendingActions) + ':' +
-      (state.replacement ? JSON.stringify(state.replacement) : '');
+      (state.replacement ? JSON.stringify(state.replacement) : '') + ':' +
+      state.depotPickerOpen + ':' + JSON.stringify(state.selectedDepotIds);
     if (!force && state.previous === key) return;
     if (!force && state.previous && Date.now() < (state.interactingUntil ?? 0)) return;
     if (!force && state.renameBuild && state.shadow.activeElement?.type === 'text') return;
