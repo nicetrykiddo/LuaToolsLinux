@@ -877,6 +877,23 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
         RaiseSpaceProps();
     }
 
+    /// <summary>
+    /// One entry point for both the desktop Depots button and the Steam Store
+    /// overlay. Always load the selected app before showing the same raw-depot
+    /// picker; never silently queue a download or invoke Steam's install API.
+    /// </summary>
+    public async Task<bool> OpenDepotPickerForAppAsync(long appId)
+    {
+        if (appId is <= 0 or > uint.MaxValue) return false;
+        await SelectAppAsync(appId);
+        if (ActiveGame?.AppId != appId) return false;
+        if (!CanStartDepotDownload)
+            await LoadDepotsAsync();
+        if (!CanStartDepotDownload) return false;
+        if (!IsSelectMode) StartDepotDownload();
+        return IsSelectMode && ActiveGame?.AppId == appId;
+    }
+
     [RelayCommand]
     private void StartDepotDownload()
     {
