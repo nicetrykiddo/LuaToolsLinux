@@ -241,7 +241,7 @@ test('imported Lua keeps Steam purchase controls and leaves installation to Stea
   assert.ok(f.product.contains(f.purchase));
 });
 
-test('Steam Store and desktop use the same confirmed raw depot picker', () => {
+test('Steam overlay selects and confirms raw depots without opening desktop', () => {
   const appId=960990;
   const game={AppId:appId,Name:'Beyond: Two Souls',LuaImported:true,
     SteamInstallState:'NotStarted',Depots:[{DepotId:960991,LuaState:'Unpinned'}],
@@ -250,14 +250,23 @@ test('Steam Store and desktop use the same confirmed raw depot picker', () => {
   f.evaluate();
   const root=f.document.getElementById('luatools-store-controls');
   findButton(root.shadow,'Manage game').click();
-  assert.ok(findButton(root.shadow,'Download game files…'));
-  assert.equal(findButton(root.shadow,'Install in Steam'),undefined);
   findButton(root.shadow,'Download game files…').click();
-  const command=f.evaluate();
-  assert.equal(command.action,'desktop-depot-download');
+  let command=f.evaluate();
+  assert.equal(command.action,'lookup-depot-files');
   assert.equal(command.appId,appId);
-  // The Store delegates selection and confirmation; it never starts a
-  // Steam install or a blind 43 GB download by itself.
+  assert.equal(findButton(root.shadow,'Confirm depot download'),undefined);
+
+  const options=[{DepotId:960991,Size:46331916288,Os:'windows',Language:null,
+    ManifestId:'1913757105463724521',CanDownload:true,Selected:true,Label:'Depot 960991'}];
+  f.evaluate([game],[],[],{DepotCatalog:[{AppId:appId,Phase:'ready',Depots:options}],
+    DesktopQueueActive:true});
+  assert.ok(findButton(root.shadow,'Confirm depot download'));
+  findButton(root.shadow,'Confirm depot download').click();
+  command=f.evaluate([game],[],[],{DepotCatalog:[{AppId:appId,Phase:'ready',Depots:options}],
+    DesktopQueueActive:true});
+  assert.equal(command.action,'queue-depot-files');
+  assert.equal(command.appId,appId);
+  assert.equal(Array.from(command.depotIds).join(','),'960991');
   assert.ok(f.product.contains(f.purchase));
 });
 
