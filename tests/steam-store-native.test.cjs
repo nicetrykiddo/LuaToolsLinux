@@ -652,7 +652,7 @@ test('Store downloads show completed desktop history without stale failures', ()
   findButton(root.shadow,'More LuaTools options').click();
   const tab=children(root.shadow).find(n=>n.attrs.role==='tab'&&n.textContent==='Downloads');
   tab.click();
-  assert.ok(children(root.shadow).some(n=>n.textContent==='Recent completed desktop downloads'));
+  assert.ok(children(root.shadow).some(n=>n.textContent==='Recent completed LuaTools downloads'));
   assert.ok(children(root.shadow).some(n=>n.textContent==='Terraria · Manifest'));
   assert.ok(findButton(root.shadow,'Full download manager'));
 });
@@ -699,7 +699,7 @@ test('Steam overlay displays desktop downloads without claiming control',()=>{
   findButton(root.shadow,'More LuaTools options').click();
   children(root.shadow).find(node=>node.attrs.role==='tab' &&
     node.textContent==='Downloads').click();
-  assert.ok(children(root.shadow).some(node=>node.textContent.includes('Desktop downloads')));
+  assert.ok(children(root.shadow).some(node=>node.textContent.includes('LuaTools downloads')));
   assert.ok(children(root.shadow).some(node=>node.textContent.includes('Downloading · 50%')));
   assert.ok(children(root.shadow).some(node=>node.textContent==='Receiving chunks'));
   assert.equal(findButton(root.shadow,'Cancel desktop job'),undefined);
