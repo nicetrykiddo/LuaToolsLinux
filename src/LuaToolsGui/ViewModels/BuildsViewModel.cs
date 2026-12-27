@@ -131,6 +131,12 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     public bool CanInstallInSteam => HasSelection && !IsSelectMode && !InstallingInSteam;
     public string InstallSteamLabel => InstallingInSteam ? "Starting Steam install…" : "Install in Steam";
 
+    [ObservableProperty] private string? _steamContentWarning;
+
+    private void RefreshSteamContentWarning() =>
+        SteamContentWarning = ActiveGame is { } game
+            ? SteamContentHealth.Diagnose(_steam.EffectivePath, game.AppId) : null;
+
     public BuildsViewModel(SteamService steam, LuaVault vault, SteamAppListCache appList,
         SteamAppInfoCache appInfo, CoverCache covers, SteamDepotInfo depotInfo, ToastService toast,
         SettingsService settings, DepotDownloaderService depotTool, DownloadQueue queue,
@@ -206,7 +212,10 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
                 return;
             }
             var result = await _steamInstaller.StartAsync(game.AppId, lua.ActivePins);
-            _toast.Show("Install in Steam", result.Message, error: !result.Acknowledged);
+            RefreshSteamContentWarning();
+            string? contentWarning = SteamContentWarning;
+            _toast.Show("Install in Steam", contentWarning is null ? result.Message : contentWarning,
+                error: !result.Acknowledged || contentWarning is not null);
         }
         catch (Exception ex)
         {
@@ -227,6 +236,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
         IsRenaming = false;
         DepotSearchText = "";
         RefreshVariants();
+        RefreshSteamContentWarning();
         if (oldValue?.AppId != newValue?.AppId)
             ClearBuildHistory();
     }
@@ -364,6 +374,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     private Task Refresh()
     {
         if (ActiveGame is { } game) _depotInfo.Invalidate(game.AppId);
+        RefreshSteamContentWarning();
         return LoadAsync();
     }
 
