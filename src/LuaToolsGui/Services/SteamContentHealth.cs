@@ -20,6 +20,16 @@ internal static class SteamContentHealth
         foreach (string line in lines)
         {
             if (!line.Contains(app, StringComparison.Ordinal)) continue;
+            // A newer download may be in progress. Do not keep showing an
+            // old zero-depot failure while Steam is attempting a fresh install.
+            if (line.Contains("App update changed : Running Update,Downloading",
+                    StringComparison.OrdinalIgnoreCase) ||
+                line.Contains("state changed : Update Required,Update Queued,Update Running",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                lastCompletedHadNoDepots = null;
+                ownershipDenied = false;
+            }
             if (line.Contains("failed to update ownership ticket (Access Denied)",
                     StringComparison.OrdinalIgnoreCase))
                 ownershipDenied = true;
