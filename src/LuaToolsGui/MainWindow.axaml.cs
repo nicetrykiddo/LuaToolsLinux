@@ -36,6 +36,9 @@ public partial class MainWindow : Window
         _vm = viewModel;
         _services = services;
         InitializeComponent();
+        // Steam's overlay may start this process only as a background download
+        // worker. Do not show another desktop window over the Steam client.
+        if (Program.StartMinimized) { ShowInTaskbar = false; WindowState = WindowState.Minimized; }
         string iconPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "icon.png");
         if (System.IO.File.Exists(iconPath))
             SidebarIcon.Source = new Avalonia.Media.Imaging.Bitmap(iconPath);
@@ -60,6 +63,7 @@ public partial class MainWindow : Window
 
         Loaded += async (_, _) =>
         {
+            if (Program.StartMinimized) Hide();
             if (!Program.SmokeTest) _protocolTimer.Start();
             Navigate(typeof(HomeView));
             try { await viewModel.InitializeAsync(); }
@@ -428,6 +432,7 @@ public partial class MainWindow : Window
 
     public void RestoreFromTray()
     {
+        ShowInTaskbar = true;
         if (!IsVisible) Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
