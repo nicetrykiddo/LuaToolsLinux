@@ -155,7 +155,7 @@
     'save-preset','switch-build','rename-build','delete-build','edit-depot',
     'revert-fix','pause-manifests','resume-manifests','cancel-manifests',
     'remove-manifests','set-overlay-setting','cancel-import-download',
-    'open-downloads','library','workshop','play','fixes','desktop-builds','desktop-downloads',
+    'open-downloads','library','workshop','play','fixes','desktop-builds','desktop-depot-download','desktop-downloads',
     'desktop-add','desktop-mode','desktop-plugin','desktop-settings','desktop-saves','backup-local',
     'steam-launch-options','desktop-launch-options','desktop-queue-control','desktop-queue-fix']);
   const longActions = new Set(['lookup-sources','lookup-fixes','download-from-source',
@@ -312,6 +312,7 @@
     'cancel-manifests':() => enqueue('cancel-manifests'),
     'remove-manifests':() => enqueue('remove-manifests'),
     'desktop-builds':() => enqueue('desktop-builds'),
+    'desktop-depot-download':() => enqueue('desktop-depot-download'),
     'desktop-downloads':() => enqueue('desktop-downloads'),
     'desktop-add':() => enqueue('desktop-add'),
     'desktop-mode':() => enqueue('desktop-mode'),
@@ -584,6 +585,8 @@
       };
     }
     const steamActions = element('div','buttons',null,content);
+    if (game.LuaImported)
+      button('Download game files…','desktop-depot-download',steamActions,'primary');
     if (trackedGame) button('Open in Steam Library','library',steamActions,'subtle');
     else element('p','note','Import or install this app before opening it in your Library.',steamActions);
     if (game.SteamInstallState === 'Installed')
@@ -668,7 +671,7 @@
     }
     if (game.LuaImported) {
       const actions = element('div','buttons',null,content);
-      button('Select depot downloads in desktop','desktop-builds',actions,'subtle');
+      button('Download game files…','desktop-depot-download',actions,'primary');
       button('Generate DLC in desktop','desktop-add',actions,'subtle');
     }
     if (game.CanFetchManifests) {
