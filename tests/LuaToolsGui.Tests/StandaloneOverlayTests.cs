@@ -76,6 +76,15 @@ public sealed class StandaloneOverlayTests
     }
 
 
+    [Theory]
+    [InlineData("luatools://depot-download/960990", false)]
+    [InlineData("https://example.com/960990", true)]
+    [InlineData("luatools://unrecognized/960990", true)]
+    public void RejectsForwardingToUnavailableDesktopOrUnknownProtocol(string url, bool alive)
+    {
+        Assert.False(StandaloneOverlay.ForwardDesktopLinkToRunningApp(url, alive));
+    }
+
     [Fact]
     public void RawDepotDownloadsRequireImportedLuaAndRemainDesktopNavigation()
     {
