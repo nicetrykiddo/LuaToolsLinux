@@ -1130,6 +1130,22 @@ internal static class StandaloneOverlay
                 selectedSlot.GetString() is "manifest" or "fix")
                 return new OverlayRequest("desktop-queue-fix", numericId,
                     FixId: selectedFixId, Operation: selectedSlot.GetString());
+            if (action.GetString() == "queue-depot-files" &&
+                value.TryGetProperty("depotIds", out var depotIdsJson) &&
+                depotIdsJson.ValueKind == JsonValueKind.Array &&
+                depotIdsJson.GetArrayLength() is >= 1 and <= 32)
+            {
+                var ids = new List<long>();
+                foreach (var depot in depotIdsJson.EnumerateArray())
+                {
+                    if (depot.ValueKind != JsonValueKind.Number ||
+                        !depot.TryGetInt64(out long id) || id is <= 0 or > uint.MaxValue)
+                        return null;
+                    ids.Add(id);
+                }
+                if (ids.Distinct().Count() != ids.Count) return null;
+                return new OverlayRequest("queue-depot-files", numericId, DepotIds: ids.ToArray());
+            }
             if (action.GetString() == "desktop-queue-control" &&
                 value.TryGetProperty("itemId", out var queueItem) &&
                 queueItem.ValueKind == JsonValueKind.String &&
