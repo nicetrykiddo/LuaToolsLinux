@@ -333,6 +333,15 @@ public partial class MainWindow : Window
                 case "builds":
                     await OpenBuildsAsync(appId.Value);
                     break;
+                case "depot-download":
+                    NavigateToBuilds();
+                    var depotPicker = _services.GetRequiredService<BuildsViewModel>();
+                    if (!await depotPicker.OpenDepotPickerForAppAsync(appId.Value))
+                        _services.GetRequiredService<ToastService>().Show(
+                            "Download game files",
+                            "Could not load this game's depot list. Import its Lua or refresh depot metadata first.",
+                            error: true);
+                    break;
                 case "downloads":
                     NavigateToDownloads();
                     break;
