@@ -1171,9 +1171,9 @@ internal static class StandaloneOverlay
                 foreach (var depot in depotIdsJson.EnumerateArray())
                 {
                     if (depot.ValueKind != JsonValueKind.Number ||
-                        !depot.TryGetInt64(out long id) || id is <= 0 or > uint.MaxValue)
+                        !depot.TryGetInt64(out long selectedDepotId) || selectedDepotId is <= 0 or > uint.MaxValue)
                         return null;
-                    ids.Add(id);
+                    ids.Add(selectedDepotId);
                 }
                 if (ids.Distinct().Count() != ids.Count) return null;
                 return new OverlayRequest("queue-depot-files", numericId, DepotIds: ids.ToArray());
