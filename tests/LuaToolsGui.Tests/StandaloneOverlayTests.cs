@@ -25,6 +25,20 @@ public sealed class StandaloneOverlayTests
     }
 
     [Fact]
+    public void SteamTransferWorkerLivesOutsideOverlaySystemdServiceGroup()
+    {
+        const string executable = "/usr/lib/luatools-linux/LuaTools";
+        var scoped = StandaloneOverlay.BackgroundWorkerLaunchInfo(executable, independent: true);
+        Assert.Equal("systemd-run", scoped.FileName);
+        Assert.Equal(new[] { "--user", "--scope", "--collect", "--quiet", executable, "--minimized" },
+            scoped.ArgumentList.ToArray());
+
+        var direct = StandaloneOverlay.BackgroundWorkerLaunchInfo(executable, independent: false);
+        Assert.Equal(executable, direct.FileName);
+        Assert.Equal(["--minimized"], direct.ArgumentList.ToArray());
+    }
+
+    [Fact]
     public void FixCatalogSkipsMalformedRowsWithoutLosingValidResults()
     {
         var catalog = new LuaToolsGui.Models.DenuvoFixesResponse
