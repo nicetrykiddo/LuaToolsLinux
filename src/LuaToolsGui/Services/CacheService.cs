@@ -137,6 +137,15 @@ public class CacheService
             };
     });
 
+    /// <summary>Persist an overlay handoff outcome without changing completed download files.</summary>
+    public void RecordDepotHandoffMessage(string id, long appId, string message) => Update(cache =>
+    {
+        int index = cache.DownloadHistory.FindIndex(record => record.Id == id &&
+            record.AppId == appId && record.Kind == nameof(Downloads.DownloadKind.Depot));
+        if (index >= 0)
+            cache.DownloadHistory[index] = cache.DownloadHistory[index] with { Message = message };
+    });
+
     public void ClearDownloadHistory() => Update(cache => cache.DownloadHistory.Clear());
 
     public void RemoveDownloadHistory(string id) =>
