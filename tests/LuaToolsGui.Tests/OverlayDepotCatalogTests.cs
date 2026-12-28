@@ -48,6 +48,27 @@ public sealed class OverlayDepotCatalogTests
     }
 
     [Fact]
+    public void DisabledDepotCannotBeQueuedEvenIfItHasAKey()
+    {
+        var game = Lua with
+        {
+            DisabledEntries = [new LuaEntry(960992, new string('b', 64), null, null, null)]
+        };
+        Assert.Null(OverlayDepotCatalog.ValidateSelection(game, Info, [960992]));
+        Assert.NotNull(OverlayDepotCatalog.ValidateSelection(game, Info, [960991]));
+    }
+
+    [Fact]
+    public void MalformedManifestIsNotSentToTheDownloadWorker()
+    {
+        var info = Info with
+        {
+            Depots = [new ContentDepot(960991, 1000, null, false, "windows", null, "bogus")]
+        };
+        Assert.Null(OverlayDepotCatalog.ValidateSelection(Lua, info, [960991]));
+    }
+
+    [Fact]
     public void DepotBridgeAcceptsOnlyBoundedValidSelections()
     {
         Assert.True(DesktopQueueBridge.Valid(new("queue-depot", "", AppId: 960990,
