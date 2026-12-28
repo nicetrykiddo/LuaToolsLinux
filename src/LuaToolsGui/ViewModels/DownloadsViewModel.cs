@@ -210,6 +210,7 @@ public partial class DownloadsViewModel : ObservableObject
         string? folder = entry.Record.RevealPath;
         if (folder is null) return;
 
+        bool steamWasRunning = SteamService.IsSteamRunning();
         try
         {
             // Steam owns the install location. If the game is not yet registered,
@@ -265,7 +266,24 @@ public partial class DownloadsViewModel : ObservableObject
             DepotImportStatus = ex.Message;
             _toast.Show("Steam depot handoff", ex.Message, error: true);
         }
-        finally { IsImportingDepot = false; }
+        finally
+        {
+            // If moving files fails after Steam shut down, never strand the user
+            // without their client. Don't start Steam if it was already closed.
+            if (steamWasRunning && !SteamService.IsSteamRunning())
+            {
+                try
+                {
+                    if (!_steam.StartSteam())
+                        _toast.Show("Steam depot handoff", "Steam did not reopen automatically. Launch Steam normally.", error: true);
+                }
+                catch (Exception ex)
+                {
+                    _toast.Show("Steam depot handoff", "Could not restart Steam: " + ex.Message, error: true);
+                }
+            }
+            IsImportingDepot = false;
+        }
     }
 
     [RelayCommand]
