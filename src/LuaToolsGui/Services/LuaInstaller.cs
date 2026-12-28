@@ -85,6 +85,21 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     /// Home/Manage library views refresh (this is the single chokepoint every lua install passes through).</summary>
     private void RecordLoaded(long appId)
     {
+        // Stock SLSsteam does NOT discover a Steam Library app from stplug-in
+        // alone. Register the base app in AdditionalApps and tag just this entry
+        // for LuaTools removal. Existing manual entries stay user-owned.
+        if (OperatingSystem.IsLinux() && steam.HasSlsSteam)
+        {
+            try
+            {
+                if (SlsAppRegistration.Register(appId))
+                    Console.WriteLine($"LuaTools registered app {appId} with SLSsteam. Restart Steam to refresh the Library.");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                Console.Error.WriteLine($"LuaTools imported app {appId}, but could not register it in SLSsteam: {ex.Message}");
+            }
+        }
         try { cache.RecordLoadedAppId(appId); }
         catch { /* the notification is cosmetic */ }
         try { Installed?.Invoke(appId); }
