@@ -44,6 +44,20 @@ public sealed class SteamContentHealthTests
     }
 
     [Fact]
+    public void SuccessfulInstallWithLaterLaunchTicketWarningsIsNotReportedAsDownloadFailure()
+    {
+        string[] events =
+        [
+            "[2026-12-27 03:16:21] AppID 960990 finished update, 0 mounted depots (BuildID 5117920) : ",
+            "[2026-12-29 02:37:25] AppID 960990 finished update, 1 mounted depots (BuildID 5117920) : 960991 (1913757105463724521),",
+            "[2026-12-29 02:37:29] AppID 960990 scheduler finished : removed from schedule (result No Error, state 0xc)",
+            "[2026-12-29 02:48:57] AppID 960990 state changed : Fully Installed,App Running,",
+            "[2026-12-29 02:49:00] AppID 960990 failed to update ownership ticket (Access Denied)"
+        ];
+        Assert.Null(SteamContentHealth.Diagnose(events, 960990));
+    }
+
+    [Fact]
     public void LatestZeroDepotInstallOverridesEarlierSuccessfulOne()
     {
         string[] lines =
