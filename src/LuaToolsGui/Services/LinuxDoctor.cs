@@ -86,6 +86,27 @@ internal static class LinuxDoctor
         };
         output.WriteLine($"Lua metadata: {metadataState}.");
         output.WriteLine($"Steam install: {game.SteamInstallState}.");
+        var clientHook = SteamSessionPreflight.Inspect();
+        output.WriteLine($"Native Steam content hook: {clientHook}.");
+        if (clientHook != SteamSessionPreflight.HookState.Loaded)
+            output.WriteLine("Native Steam install: SLSsteam must be loaded into the content client " +
+                "before an imported Lua can produce a depot plan.");
+        try
+        {
+            var info = new SteamDepotInfo().GetAsync(appId).GetAwaiter().GetResult();
+            if (info is not null)
+            {
+                string? platformHint = ContentPlatformHint(info);
+                if (platformHint is not null) output.WriteLine(platformHint);
+                var mainDepots = info.Depots.Where(d => !d.IsShared && !d.IsDlc);
+                var expected = mainDepots.OrderByDescending(d => d.Size).FirstOrDefault();
+                if (expected is { Size: > 0 })
+                    output.WriteLine($"Largest declared content depot: {expected.Id}, " +
+                        $"{expected.Size} bytes (metadata, not installed).");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException)
+        { output.WriteLine("Steam depot metadata lookup unavailable."); }
         string? contentFailure = SteamContentHealth.Diagnose(steam.EffectivePath, appId);
         if (contentFailure is not null)
             output.WriteLine("Steam depot installation: " + contentFailure);
@@ -99,6 +120,18 @@ internal static class LinuxDoctor
             output.WriteLine($"Depot {depot.DepotId}, manifest {depot.CacheManifest}: {depot.CacheState}.");
         output.WriteLine($"Stored builds: {game.SavedBuilds?.Length ?? 0}.");
         output.WriteLine($"Recorded fixes: {game.Fixes.Length}.");
+    }
+
+    internal static string? ContentPlatformHint(AppDepotInfo info)
+    {
+        var content = info.Depots.Where(d => !d.IsShared && !d.IsDlc).ToArray();
+        bool windows = content.Any(d => d.Os?.Contains("windows", StringComparison.OrdinalIgnoreCase) == true);
+        bool linux = content.Any(d => d.Os?.Contains("linux", StringComparison.OrdinalIgnoreCase) == true);
+        if (windows && !linux && content.All(d => !string.IsNullOrWhiteSpace(d.Os)))
+            return "Content platform: Windows-only depots. In Steam Properties > Compatibility, " +
+                "verify Steam Play/Proton is enabled so Steam selects Windows depots. " +
+                "This does not fix account-entitlement or missing hook errors.";
+        return null;
     }
 
     private static string SlsConfigStatus()
@@ -152,7 +185,8 @@ internal static class LinuxDoctor
                 try
                 {
                     string maps = File.ReadAllText($"/proc/{process.Id}/maps");
-                    if (SteamSessionPreflight.HasHook(maps)) return "SLSsteam loaded";
+                    if (SteamSessionPreflight.IsHookedContentClient(maps))
+                        return "SLSsteam loaded in Steam content client";
                     flipperLoaded |= SteamSessionPreflight.HasMappedModule(maps, "SteamFlipper.so");
                 }
                 catch (IOException) { unreadable = true; }
@@ -162,6 +196,7 @@ internal static class LinuxDoctor
         finally { foreach (var process in processes) process.Dispose(); }
         if (flipperLoaded) return "SteamFlipper loaded";
         if (processes.Length == 0) return "Steam is not running";
-        return unreadable ? "could not inspect all Steam processes" : "no known module detected in Steam or steamwebhelper processes";
+        return unreadable ? "could not inspect all Steam processes" :
+            "SLSsteam not verified in Steam content client (launcher mapping alone is insufficient)";
     }
 }
