@@ -136,7 +136,7 @@
       filePending:false,filePendingSince:0,luaImportedBefore:game.LuaImported,
       removing:false,confirmRemove:false,confirmDlc:false,selectedBuild:'',
       renameBuild:false,deleteBuildHash:null,statusAt:0,pendingActions:{},
-      pendingOnlineFix:null,depotPickerOpen:false,selectedDepotIds:null};
+      pendingOnlineFix:null,depotPickerOpen:false,selectedDepotIds:null,confirmSteamImportId:null};
     globalThis.luatoolsStoreNative = state;
   } else {
     if (root.nextSibling !== purchase && root.parentElement !== purchase.parentElement)
@@ -159,10 +159,10 @@
     'open-downloads','library','workshop','play','fixes','desktop-builds','desktop-depot-download','desktop-downloads',
     'desktop-add','desktop-mode','desktop-plugin','desktop-settings','desktop-saves','backup-local',
     'steam-launch-options','desktop-launch-options','desktop-queue-control','desktop-queue-fix',
-    'lookup-depot-files','queue-depot-files']);
+    'lookup-depot-files','queue-depot-files','import-depot-to-steam']);
   const longActions = new Set(['lookup-sources','lookup-fixes','download-from-source',
     'generate-dlc','fetch-manifests','load-build-history','sign-in','revert-fix','desktop-queue-fix',
-    'lookup-depot-files','queue-depot-files']);
+    'lookup-depot-files','queue-depot-files','import-depot-to-steam']);
   const signature = action => {
     if (['lookup-sources','download-from-source','generate-dlc','cancel-import-download'].includes(action))
       return JSON.stringify([add?.Phase,add?.Message,add?.Progress,add?.RequestId,game.SteamInstallState]);
@@ -910,6 +910,33 @@
         const entry = element('div','row',null,list);
         element('span','row-title',record.Title + ' · ' + record.Kind,entry);
         element('small','','App ' + record.AppId,entry);
+        if (record.Message) element('small','note',record.Message,list);
+        const eligible = record.AppId === appId && record.Kind === 'Depot' &&
+          record.CanImportToSteam && game.SteamInstallState !== 'Installed' &&
+          /^[0-9a-f]{32}$/i.test(record.Id ?? '');
+        if (!eligible) continue;
+        const action = 'ask-steam-import:' + record.Id;
+        button('Use files in Steam…',action,list,'subtle');
+        actionHandlers[action] = () => {
+          state.confirmSteamImportId = record.Id; render(true);
+        };
+        if (state.confirmSteamImportId === record.Id) {
+          const confirm = element('div','confirm',null,list);
+          element('p','','Steam must close normally to safely move the completed depot into its registered game folder. Files already in Steam will NOT be overwritten. Steam will restart and must verify the files. Close Steam and continue?',confirm);
+          const buttons = element('div','buttons',null,confirm);
+          const proceed = 'confirm-steam-import:' + record.Id;
+          button('Close Steam and transfer',proceed,buttons,'primary','import-depot-to-steam');
+          actionHandlers[proceed] = () => {
+            if (!enqueue('import-depot-to-steam',{itemId:record.Id})) return;
+            state.confirmSteamImportId = null;
+            state.message = 'Sending transfer request to the background worker…';
+            render(true);
+          };
+          button('Cancel','cancel-steam-import',buttons,'subtle');
+          actionHandlers['cancel-steam-import'] = () => {
+            state.confirmSteamImportId = null; render(true);
+          };
+        }
       }
     }
 
@@ -982,7 +1009,8 @@
     const key = state.tab + ':' + state.expanded + ':' + snapshot + ':' + state.message + ':' +
       JSON.stringify(state.pendingActions) + ':' +
       (state.replacement ? JSON.stringify(state.replacement) : '') + ':' +
-      state.depotPickerOpen + ':' + JSON.stringify(state.selectedDepotIds);
+      state.depotPickerOpen + ':' + JSON.stringify(state.selectedDepotIds) +
+      ':' + state.confirmSteamImportId;
     if (!force && state.previous === key) return;
     if (!force && state.previous && Date.now() < (state.interactingUntil ?? 0)) return;
     if (!force && state.renameBuild && state.shadow.activeElement?.type === 'text') return;
