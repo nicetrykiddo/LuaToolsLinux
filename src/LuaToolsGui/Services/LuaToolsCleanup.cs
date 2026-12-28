@@ -22,7 +22,11 @@ internal static class LuaToolsCleanup
         bool unregistered = false;
         if (OperatingSystem.IsLinux() && steam.HasSlsSteam)
         {
-            try { unregistered = SlsAppRegistration.UnregisterManaged(appId); }
+            try
+            {
+                bool depotsRemoved = SlsNativeDepotIntegration.Remove(appId);
+                unregistered = SlsAppRegistration.UnregisterManaged(appId) || depotsRemoved;
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
             {
                 return "LuaTools Lua and saved builds were removed, but SLSsteam Library " +
@@ -30,7 +34,7 @@ internal static class LuaToolsCleanup
             }
         }
         string restart = unregistered
-            ? " LuaTools' SLSsteam registration was also removed. Restart Steam to refresh the Library."
+            ? " LuaTools-managed SLSsteam app/depot entries were removed. Restart Steam to refresh the Library."
             : " Existing Steam installs and external SLSsteam registrations were left untouched.";
         return hasLua || hasBuilds || unregistered
             ? "Removed LuaTools Lua and saved builds. Steam game files were kept." + restart
