@@ -955,28 +955,48 @@ internal static class StandaloneOverlay
         return uri is not null;
     }
 
-    private static async Task<bool> EnsureBackgroundWorkerAsync(CancellationToken ct)
+    internal static ProcessStartInfo BackgroundWorkerLaunchInfo(string executable, bool independent)
+    {
+        // An overlay instance runs inside luatools-steam-session.service.
+        // Closing Steam can terminate that service's ENTIRE cgroup, including
+        // ordinary child processes. A file transfer that shuts down Steam must
+        // instead run in its own transient user scope.
+        var start = new ProcessStartInfo(independent ? "systemd-run" : executable)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = false,
+            RedirectStandardError = false,
+        };
+        if (independent)
+        {
+            start.ArgumentList.Add("--user");
+            start.ArgumentList.Add("--scope");
+            start.ArgumentList.Add("--collect");
+            start.ArgumentList.Add("--quiet");
+            start.ArgumentList.Add(executable);
+        }
+        start.ArgumentList.Add("--minimized");
+        return start;
+    }
+
+    private static async Task<bool> EnsureBackgroundWorkerAsync(CancellationToken ct,
+        bool independent = false)
     {
         if (DesktopQueueSnapshot.IsAlive()) return true;
+        if (independent && !OperatingSystem.IsLinux()) return false;
         try
         {
             string? executable = Environment.ProcessPath;
             if (executable is null || !File.Exists(executable)) return false;
-            var start = new ProcessStartInfo(executable)
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = false,
-                RedirectStandardError = false,
-            };
-            start.ArgumentList.Add("--minimized");
-            using var child = Process.Start(start);
+            using var child = Process.Start(BackgroundWorkerLaunchInfo(executable, independent));
             if (child is null) return false;
-            // Do not open the desktop UI. Wait for its background queue heartbeat
-            // so the first click can queue a depot immediately.
+            // Scope launch inherits the graphical session's environment and
+            // moves its worker into a separate cgroup before signaling readiness.
             for (int i = 0; i < 50 && !ct.IsCancellationRequested; i++)
             {
                 if (DesktopQueueSnapshot.IsAlive()) return true;
+                if (child.HasExited && child.ExitCode != 0) return false;
                 await Task.Delay(200, ct);
             }
         }
@@ -991,8 +1011,8 @@ internal static class StandaloneOverlay
     {
         if (request.ItemId is not { Length: 32 } id || !id.All(Uri.IsHexDigit))
             return "Invalid completed download selection.";
-        if (!DesktopQueueSnapshot.IsAlive() && !await EnsureBackgroundWorkerAsync(ct))
-            return "LuaTools could not start the hidden transfer worker.";
+        if (!DesktopQueueSnapshot.IsAlive() && !await EnsureBackgroundWorkerAsync(ct, independent: true))
+            return "The independent transfer worker could not start. Start LuaTools minimized outside the Steam session, then retry.";
         var command = new DesktopQueueBridge.Command("import-depot", id, AppId: request.AppId);
         return await DesktopQueueBridge.SendFixAsync(command, ct) switch
         {
