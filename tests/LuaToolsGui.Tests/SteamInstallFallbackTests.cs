@@ -1,17 +1,20 @@
-using LuaToolsGui.ViewModels;
+using LuaToolsGui.Services;
 using Xunit;
 
 namespace LuaToolsGui.Tests;
 
 public sealed class SteamInstallFallbackTests
 {
-    [Theory]
-    [InlineData(null, false)]
-    [InlineData("", false)]
-    [InlineData("Steam acknowledged the installation.", false)]
-    [InlineData("Steam's last recorded update mounted 0 game depots. Listed depot sizes are metadata.", true)]
-    public void RedirectsOnlyKnownZeroDepotInstalls(string? report, bool expected)
+    [Fact]
+    public void ZeroDepotReportRemainsAVisibleNativeInstallFailure()
     {
-        Assert.Equal(expected, BuildsViewModel.ShouldOfferRawDepotDownload(report));
+        var report = SteamContentHealth.Diagnose(
+            [
+                "[2026-12-27 03:13:23] AppID 960990 failed to update ownership ticket (Access Denied)",
+                "[2026-12-27 03:13:44] AppID 960990 finished update, 0 mounted depots (BuildID 5117920) :"
+            ], 960990);
+        Assert.NotNull(report);
+        Assert.Contains("0 game depots", report);
+        Assert.Contains("Access Denied", report);
     }
 }
