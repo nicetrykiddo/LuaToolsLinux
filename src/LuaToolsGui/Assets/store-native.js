@@ -371,8 +371,6 @@
       else if (add?.Message && !staleAddFailure && !staleAddResult)
         element('p','note',add.Message,content);
       if (add?.Busy) activity(content);
-      const downloadControls = element('div','buttons',null,content);
-      button('Download game files…','desktop-depot-download',downloadControls,'primary');
       const cleanupControls = element('div','buttons',null,content);
       workingButton(state.removing ? 'Removing…' : 'Remove from LuaTools',
         'ask-remove-luatools',cleanupControls,'subtle',importBusy() || steamDownloading);
@@ -598,8 +596,6 @@
       };
     }
     const steamActions = element('div','buttons',null,content);
-    if (game.LuaImported)
-      button('Download game files…','desktop-depot-download',steamActions,'primary');
     if (trackedGame) button('Open in Steam Library','library',steamActions,'subtle');
     else element('p','note','Import or install this app before opening it in your Library.',steamActions);
     if (game.SteamInstallState === 'Installed')
@@ -684,7 +680,7 @@
     }
     if (game.LuaImported) {
       const actions = element('div','buttons',null,content);
-      button('Download game files…','desktop-depot-download',actions,'primary');
+      button('Advanced: raw depot download…','desktop-depot-download',actions,'subtle');
       if (state.depotPickerOpen) renderRawDepotPicker(content);
       button('Generate DLC in desktop','desktop-add',actions,'subtle');
     }
