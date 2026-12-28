@@ -11,6 +11,14 @@ internal static class SteamSessionPreflight
 
     internal static bool HasCloudHook(string maps) => HasMappedModule(maps, "cloud_redirect.so");
 
+    // Modern Steam uses multiple processes named "steam". A hook merely mapped
+    // in a launcher is NOT evidence that the actual content client is hooked.
+    internal static bool IsHookedContentClient(string maps, string? expectedModulePath = null) =>
+        HasMappedModule(maps, "steamclient.so") &&
+        (expectedModulePath is null
+            ? HasHook(maps)
+            : HasMappedModule(maps, Path.GetFileName(expectedModulePath), expectedModulePath));
+
     internal static bool HasMappedModule(string maps, string fileName, string? expectedPath = null)
     {
         foreach (var line in maps.Split('\n', StringSplitOptions.RemoveEmptyEntries))
@@ -49,9 +57,9 @@ internal static class SteamSessionPreflight
                 try
                 {
                     string maps = File.ReadAllText($"/proc/{process.Id}/maps");
+                    if (!HasMappedModule(maps, "steamclient.so")) continue;
                     inspected = true;
-                    slsLoaded |= expectedModulePath is null ? HasHook(maps) :
-                        HasMappedModule(maps, Path.GetFileName(expectedModulePath), expectedModulePath);
+                    slsLoaded |= IsHookedContentClient(maps, expectedModulePath);
                     cloudLoaded |= HasCloudHook(maps);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
