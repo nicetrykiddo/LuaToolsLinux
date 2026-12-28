@@ -69,6 +69,17 @@ public sealed class OverlayDepotCatalogTests
     }
 
     [Fact]
+    public void CompletedDepotHandoffIpcRequiresValidAppAndHistoryId()
+    {
+        Assert.True(DesktopQueueBridge.Valid(new("import-depot", new string('a', 32),
+            AppId: 960990)));
+        Assert.False(DesktopQueueBridge.Valid(new("import-depot", "../../downloads",
+            AppId: 960990)));
+        Assert.False(DesktopQueueBridge.Valid(new("import-depot", new string('a', 32),
+            AppId: 0)));
+    }
+
+    [Fact]
     public void DepotBridgeAcceptsOnlyBoundedValidSelections()
     {
         Assert.True(DesktopQueueBridge.Valid(new("queue-depot", "", AppId: 960990,
