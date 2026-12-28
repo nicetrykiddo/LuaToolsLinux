@@ -61,6 +61,11 @@ internal static class SlsAppRegistration
                 int boundary = header + 1;
                 while (boundary < lines.Count && !TopLevel.IsMatch(lines[boundary]))
                     boundary++;
+                // Split leaves an empty sentinel after the file's trailing newline.
+                // Inserting after it adds an unwanted blank line before the first app.
+                if (boundary == lines.Count)
+                    while (boundary > header + 1 && lines[boundary - 1].Length == 0)
+                        boundary--;
                 lines.Insert(boundary, entry);
             }
             return string.Join(lineEnding, lines).TrimEnd('\r', '\n') + lineEnding;
