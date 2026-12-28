@@ -40,6 +40,21 @@ public sealed class SteamInstallCoordinator(SteamService steam, SteamLibraryServ
                 return new(false, false, "Steam never started. No installation was attempted.", null);
         }
 
+        // A Lua-injected game needs the hook inside the actual Steam content
+        // client. A plain steam://install on an unhooked client may show an
+        // install dialog but then mount zero depots. Do not treat that as success.
+        if (OperatingSystem.IsLinux() && steam.StPlugInDir is { } luaDir &&
+            File.Exists(Path.Combine(luaDir, appId + ".lua")))
+        {
+            var state = SteamSessionPreflight.Inspect();
+            if (state != SteamSessionPreflight.HookState.Loaded)
+                return new(false, false,
+                    SteamSessionPreflight.Explain(state) ??
+                    "The Steam content-client hook could not be verified. Check " +
+                    "luatools-linux --doctor and ~/.SLSsteam.log before retrying. " +
+                    "No install request was sent.", beforeGame?.InstallDir);
+        }
+
         var options = NativeSteamOperations.ReadSlsOptions(SlsConfig.ConfigPath);
         bool slsLoaded = NativeSlsInstallation.Find() is { } sls &&
             SteamSessionPreflight.Inspect(expectedModulePath: sls.ModulePath) ==
