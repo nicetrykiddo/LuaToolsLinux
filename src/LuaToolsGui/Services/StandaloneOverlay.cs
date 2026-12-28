@@ -28,7 +28,8 @@ internal static class StandaloneOverlay
     internal sealed record GameState(long AppId, string Name, bool SteamFilesPresent,
         string? LuaFile, bool LuaParsed, DepotState[] Depots, FixState[] Fixes,
         string SteamInstallState, long BytesDownloaded, long BytesToDownload,
-        string? ManifestFetchStatus = null, bool ManifestFetchRunning = false, BuildState[]? SavedBuilds = null)
+        string? ManifestFetchStatus = null, bool ManifestFetchRunning = false, BuildState[]? SavedBuilds = null,
+        string? SteamInstallWarning = null)
     {
         public bool CanFetchManifests => Depots.Any(depot => OverlayManifestFetch.NeedsFetch(this, depot));
         public bool LuaImported => LuaFile is not null;
@@ -102,7 +103,9 @@ internal static class StandaloneOverlay
                 ReadDepots(game?.InstalledDepots, lua, steam.DepotCacheDir, steam.LegacyDepotCacheDir), fixes,
                 (game?.State ?? SteamLibraryService.InstallState.NotStarted).ToString(),
                 game?.BytesDownloaded ?? 0, game?.BytesToDownload ?? 0,
-                SavedBuilds: builds);
+                SavedBuilds: builds,
+                SteamInstallWarning: luaPath is not null && visibleApps?.Contains(appId) == true
+                    ? SteamContentHealth.Diagnose(steam.EffectivePath, appId) : null);
         }).OrderByDescending(g => g.LuaImported).ThenBy(g => g.Name).ToArray();
     }
 
