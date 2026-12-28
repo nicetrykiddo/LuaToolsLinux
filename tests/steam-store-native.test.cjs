@@ -241,6 +241,21 @@ test('imported Lua keeps Steam purchase controls and leaves installation to Stea
   assert.ok(f.product.contains(f.purchase));
 });
 
+test('Store surfaces an actual zero-depot install failure instead of pretending import means download works', () => {
+  const game={AppId:960990,Name:'Beyond: Two Souls',LuaImported:true,
+    SteamInstallState:'NotStarted',Depots:[],Fixes:[],SavedBuilds:[],
+    SteamInstallWarning:'Steam\'s last recorded update mounted 0 game depots. Steam also logged an ownership-ticket Access Denied error.'};
+  const f=fixture('https://store.steampowered.com/app/960990/Beyond_Two_Souls/',[game]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Manage game').click();
+  const visible=children(root.shadow).map(node => node.textContent).join(' ');
+  assert.match(visible,/Native Steam download failed/);
+  assert.match(visible,/0 game depots/);
+  assert.match(visible,/Access Denied/);
+  assert.equal(findButton(root.shadow,'Install in Steam'),undefined);
+});
+
 test('Steam overlay selects and confirms raw depots without opening desktop', () => {
   const appId=960990;
   const game={AppId:appId,Name:'Beyond: Two Souls',LuaImported:true,
