@@ -256,6 +256,43 @@ test('Store surfaces an actual zero-depot install failure instead of pretending 
   assert.equal(findButton(root.shadow,'Install in Steam'),undefined);
 });
 
+test('completed raw depot can be transferred to Steam only after an explicit confirmation', () => {
+  const appId=960990;
+  const game={AppId:appId,LuaImported:true,SteamInstallState:'Incomplete',
+    Depots:[],Fixes:[],SavedBuilds:[]};
+  const downloads=[{Id:'a'.repeat(32),AppId:appId,Title:'Beyond: Two Souls',
+    Kind:'Depot',CompletedAtMs:1,CanImportToSteam:true}];
+  const settings={RecentDownloads:downloads};
+  const f=fixture('https://store.steampowered.com/app/960990/Beyond_Two_Souls/',[game]);
+  assert.equal(f.evaluate([game],[],[],settings),null);
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Manage game').click();
+  children(root.shadow).find(node=>node.attrs.role==='tab' && node.textContent==='Downloads').click();
+  assert.ok(findButton(root.shadow,'Use files in Steam…'));
+  findButton(root.shadow,'Use files in Steam…').click();
+  assert.ok(findButton(root.shadow,'Close Steam and transfer'));
+  assert.equal(f.evaluate([game],[],[],settings),null);
+  findButton(root.shadow,'Close Steam and transfer').click();
+  const request=f.evaluate([game],[],[],settings);
+  assert.equal(request.action,'import-depot-to-steam');
+  assert.equal(request.itemId,'a'.repeat(32));
+  assert.equal(request.appId,appId);
+});
+
+test('completed raw depots cannot overwrite a game Steam already installed', () => {
+  const appId=960990;
+  const game={AppId:appId,LuaImported:true,SteamInstallState:'Installed',
+    Depots:[],Fixes:[],SavedBuilds:[]};
+  const downloads=[{Id:'b'.repeat(32),AppId:appId,Title:'Beyond: Two Souls',
+    Kind:'Depot',CompletedAtMs:1,CanImportToSteam:true}];
+  const f=fixture('https://store.steampowered.com/app/960990/Beyond_Two_Souls/',[game]);
+  f.evaluate([game],[],[],{RecentDownloads:downloads});
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Manage game').click();
+  children(root.shadow).find(node=>node.attrs.role==='tab' && node.textContent==='Downloads').click();
+  assert.equal(findButton(root.shadow,'Use files in Steam…'),undefined);
+});
+
 test('Steam overlay selects and confirms raw depots without opening desktop', () => {
   const appId=960990;
   const game={AppId:appId,Name:'Beyond: Two Souls',LuaImported:true,
