@@ -305,7 +305,11 @@ internal static class StandaloneOverlay
                                     .Take(8)
                                     .Select(record => new
                                     {
-                                        record.AppId, record.Title, record.Kind, record.CompletedAtMs
+                                        record.Id, record.AppId, record.Title, record.Kind,
+                                        record.CompletedAtMs, record.Message,
+                                        CanImportToSteam = record.Kind == nameof(DownloadKind.Depot) &&
+                                            record.AppId > 0 &&
+                                            DepotDownloaderService.HasDownloadedContent(record.RevealPath)
                                     }).ToArray(),
                             }),
                             StringComparison.Ordinal)
@@ -443,6 +447,12 @@ internal static class StandaloneOverlay
                             if (action is { Action: "queue-depot-files" } depotDownload)
                             {
                                 string result = await QueueOverlayDepotsAsync(depotDownload, stop.Token);
+                                await connection.ShowStatusAsync(result, stop.Token, action);
+                                continue;
+                            }
+                            if (action is { Action: "import-depot-to-steam", ItemId: not null } import)
+                            {
+                                string result = await QueueOverlaySteamImportAsync(import, stop.Token);
                                 await connection.ShowStatusAsync(result, stop.Token, action);
                                 continue;
                             }
@@ -977,6 +987,25 @@ internal static class StandaloneOverlay
         return DesktopQueueSnapshot.IsAlive();
     }
 
+    private static async Task<string> QueueOverlaySteamImportAsync(OverlayRequest request, CancellationToken ct)
+    {
+        if (request.ItemId is not { Length: 32 } id || !id.All(Uri.IsHexDigit))
+            return "Invalid completed download selection.";
+        if (!DesktopQueueSnapshot.IsAlive() && !await EnsureBackgroundWorkerAsync(ct))
+            return "LuaTools could not start the hidden transfer worker.";
+        var command = new DesktopQueueBridge.Command("import-depot", id, AppId: request.AppId);
+        return await DesktopQueueBridge.SendFixAsync(command, ct) switch
+        {
+            DesktopQueueBridge.FixDispatch.Queued =>
+                "Steam transfer accepted. The worker will close Steam, move only missing files, and restart it. Steam must still verify the files.",
+            DesktopQueueBridge.FixDispatch.AlreadyQueued =>
+                "A Steam transfer is already running.",
+            DesktopQueueBridge.FixDispatch.Unconfirmed =>
+                "Transfer not acknowledged. Check downloaded files before retrying.",
+            _ => "Steam transfer rejected. The game must have an incomplete Steam install location, and no downloads may be active. Check the Downloads status."
+        };
+    }
+
     private static async Task<string> QueueOverlayDepotsAsync(OverlayRequest request, CancellationToken ct)
     {
         if (request.AppId is <= 0 or > uint.MaxValue ||
@@ -1181,6 +1210,12 @@ internal static class StandaloneOverlay
                 if (ids.Distinct().Count() != ids.Count) return null;
                 return new OverlayRequest("queue-depot-files", numericId, DepotIds: ids.ToArray());
             }
+            if (action.GetString() == "import-depot-to-steam" &&
+                value.TryGetProperty("itemId", out var completedId) &&
+                completedId.ValueKind == JsonValueKind.String &&
+                completedId.GetString() is { Length: 32 } historyId &&
+                historyId.All(Uri.IsHexDigit))
+                return new OverlayRequest("import-depot-to-steam", numericId, ItemId: historyId);
             if (action.GetString() == "desktop-queue-control" &&
                 value.TryGetProperty("itemId", out var queueItem) &&
                 queueItem.ValueKind == JsonValueKind.String &&
