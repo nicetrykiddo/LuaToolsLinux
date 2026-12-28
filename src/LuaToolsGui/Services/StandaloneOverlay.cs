@@ -1031,8 +1031,8 @@ internal static class StandaloneOverlay
         if (request.AppId is <= 0 or > uint.MaxValue ||
             request.DepotIds is not { Length: >= 1 and <= 32 })
             return "Select at least one valid depot.";
-        if (!DesktopQueueSnapshot.IsAlive() && !await EnsureBackgroundWorkerAsync(ct))
-            return "The download worker could not start. Check LuaTools logs and retry.";
+        if (!DesktopQueueSnapshot.IsAlive() && !await EnsureBackgroundWorkerAsync(ct, independent: true))
+            return "The independent download worker could not start. Check the user systemd session or start LuaTools minimized.";
         var command = new DesktopQueueBridge.Command("queue-depot", "",
             AppId: request.AppId, DepotIds: request.DepotIds);
         return await DesktopQueueBridge.SendFixAsync(command, ct) switch
