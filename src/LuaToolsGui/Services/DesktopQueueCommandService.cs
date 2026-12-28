@@ -8,10 +8,13 @@ namespace LuaToolsGui.Services;
 /// <summary>Desktop keeps authority over scheduling; Steam sends only validated local requests.</summary>
 internal sealed class DesktopQueueCommandService(DownloadQueue queue,
     ManifestJobFactory jobs, SteamService steam, SteamDepotInfo depotInfo,
-    DepotDownloaderService downloader, ILogger<DesktopQueueCommandService> logger) : IHostedService
+    DepotDownloaderService downloader, SteamLibraryService library, CacheService cache,
+    ILogger<DesktopQueueCommandService> logger) : IHostedService
 {
     private readonly CancellationTokenSource _stop = new();
     private Task? _task;
+    private Task? _depotImport;
+    private readonly SemaphoreSlim _depotImportGate = new(1, 1);
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -38,6 +41,11 @@ internal sealed class DesktopQueueCommandService(DownloadQueue queue,
                             if (request.Operation == "queue-fix")
                             {
                                 QueueFix(request);
+                                continue;
+                            }
+                            if (request.Operation == "import-depot")
+                            {
+                                QueueDepotImport(request);
                                 continue;
                             }
                             var item = queue.Items.FirstOrDefault(i => i.Id == request.ItemId);
@@ -101,6 +109,110 @@ internal sealed class DesktopQueueCommandService(DownloadQueue queue,
             logger.LogWarning(ex, "Could not queue Steam overlay depots for app {AppId}", request.AppId);
         }
         finally { DesktopQueueBridge.Reply(request, outcome); }
+    }
+
+    /// <summary>Accept an explicit Steam overlay confirmation, then do the file
+    /// handoff in the existing desktop worker. The overlay service can stop when
+    /// Steam shuts down; it must NEVER own this long-running filesystem operation.</summary>
+    private void QueueDepotImport(DesktopQueueBridge.Command request)
+    {
+        var result = DesktopQueueBridge.FixDispatch.Rejected;
+        bool locked = false;
+        try
+        {
+            if (!DesktopQueueBridge.Valid(request) || request.Operation != "import-depot")
+                return;
+            if (!(_depotImportGate.Wait(0))) return;
+            locked = true;
+            if (queue.Items.Any(item => item.IsActive))
+            {
+                cache.RecordDepotHandoffMessage(request.ItemId, request.AppId,
+                    "Wait for current downloads to finish before transferring files to Steam.");
+                return;
+            }
+            var record = cache.GetDownloadHistory().FirstOrDefault(record =>
+                record.Id == request.ItemId && record.AppId == request.AppId &&
+                record.Kind == nameof(DownloadKind.Depot) &&
+                record.Status == nameof(DownloadStatus.Completed) &&
+                DepotDownloaderService.HasDownloadedContent(record.RevealPath));
+            if (record is null) return;
+            // Resolve the install from Steam's own appmanifest; reject fully
+            // installed games, duplicates and absent install locations.
+            string destination = DepotSteamImport.ResolveDestination(library, request.AppId);
+            _depotImport = Task.Run(async () =>
+            {
+                try { await ImportDepotToSteamAsync(record, destination); }
+                finally { _depotImportGate.Release(); }
+            });
+            locked = false;
+            result = DesktopQueueBridge.FixDispatch.Queued;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Steam overlay handoff rejected for app {AppId}", request.AppId);
+            try { cache.RecordDepotHandoffMessage(request.ItemId, request.AppId, ex.Message); }
+            catch (Exception) { }
+        }
+        finally
+        {
+            if (locked) _depotImportGate.Release();
+            DesktopQueueBridge.Reply(request, result);
+        }
+    }
+
+    private async Task ImportDepotToSteamAsync(DownloadHistoryRecord record, string originalDestination)
+    {
+        bool steamWasRunning = SteamService.IsSteamRunning();
+        bool completed = false;
+        try
+        {
+            // Allow the IPC receipt to reach Steam before it begins closing.
+            await Task.Delay(700);
+            await Task.Run(() =>
+            {
+                if (SteamService.IsSteamRunning()) steam.StopSteam();
+                if (SteamService.IsSteamRunning())
+                    throw new IOException("Steam is still running. No game files were moved.");
+                string current = DepotSteamImport.ResolveDestination(library, record.AppId);
+                if (!string.Equals(current, originalDestination, OperatingSystem.IsWindows()
+                    ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                    throw new IOException("Steam changed its install location. No files were moved.");
+                DepotSteamImport.MoveFiles(record.RevealPath!, current);
+            });
+            // The handoff is NOT an install. Steam must still validate the files.
+            await UiThread.InvokeAsync(() =>
+            {
+                var history = queue.History.FirstOrDefault(item => item.Id == record.Id);
+                if (history is not null)
+                    queue.MarkDepotHistoryImported(history, originalDestination);
+                else cache.MarkDepotHistoryImported(record.Id, originalDestination);
+            });
+            completed = true;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Steam depot handoff failed for app {AppId}", record.AppId);
+            try { cache.RecordDepotHandoffMessage(record.Id, record.AppId,
+                "Steam transfer failed: " + ex.Message); }
+            catch (Exception) { }
+        }
+        finally
+        {
+            // Steam is restored even after a failed or partial transfer, never
+            // left closed because of an exception in the copy/metadata operation.
+            if ((steamWasRunning || completed) && !SteamService.IsSteamRunning())
+            {
+                try
+                {
+                    if (!steam.StartSteam())
+                        logger.LogWarning("Steam did not reopen after depot transfer for {AppId}", record.AppId);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "Could not restart Steam after depot transfer for {AppId}", record.AppId);
+                }
+            }
+        }
     }
 
     private void QueueFix(DesktopQueueBridge.Command request)
