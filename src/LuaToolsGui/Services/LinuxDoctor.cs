@@ -86,6 +86,23 @@ internal static class LinuxDoctor
         };
         output.WriteLine($"Lua metadata: {metadataState}.");
         output.WriteLine($"Steam install: {game.SteamInstallState}.");
+        if (steam.StPlugInDir is { } luaDirectory)
+        {
+            string luaFile = Path.Combine(luaDirectory, appId + ".lua");
+            LuaContents? lua = File.Exists(luaFile) ? LuaFileParser.Parse(luaFile, appId) : null;
+            if (lua?.BaseAppId == appId && NativeSlsInstallation.Find() is not null)
+            {
+                try
+                {
+                    output.WriteLine("SLSsteam Library registration: " +
+                        (SlsAppRegistration.IsRegistered(appId) ? "present" : "MISSING"));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+                    InvalidDataException or YamlDotNet.Core.YamlException)
+                { output.WriteLine("SLSsteam Library registration: config unreadable"); }
+                output.WriteLine(SlsNativeDepotIntegration.Status(appId, lua));
+            }
+        }
         var clientHook = SteamSessionPreflight.Inspect();
         output.WriteLine($"Native Steam content hook: {clientHook}.");
         if (clientHook != SteamSessionPreflight.HookState.Loaded)
