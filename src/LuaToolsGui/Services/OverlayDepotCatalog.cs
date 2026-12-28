@@ -32,7 +32,7 @@ internal sealed class OverlayDepotCatalog(SteamService steam, CancellationToken 
                 if (lua is null) { _views[appId] = new(appId, "failed", "Import the game's Lua first.", []); return; }
                 var info = await _info.GetAsync(appId, stop);
                 if (info is null) { _views[appId] = new(appId, "failed", "Steam depot metadata unavailable. Retry.", []); return; }
-                var keys = lua.Entries.Concat(lua.DisabledEntries)
+                var keys = lua.Entries
                     .Where(e => e.HasKey).Select(e => e.Id).ToHashSet();
                 var depots = info.Depots.Where(d => keys.Contains(d.Id) && !d.IsShared)
                     .Select(d =>
@@ -78,13 +78,14 @@ internal sealed class OverlayDepotCatalog(SteamService steam, CancellationToken 
     {
         if (depotIds.Count is < 1 or > 32 || depotIds.Distinct().Count() != depotIds.Count)
             return null;
-        var keyed = lua.Entries.Concat(lua.DisabledEntries).Where(e => e.HasKey)
+        var keyed = lua.Entries.Where(e => e.HasKey)
             .Select(e => e.Id).ToHashSet();
         var selected = new List<DepotSelection>();
         foreach (long id in depotIds)
         {
             var depot = info.Depots.FirstOrDefault(d => d.Id == id && !d.IsShared);
-            if (depot is null || !keyed.Contains(id) || ManifestId(lua, depot) is not { } gid)
+            if (depot is null || !keyed.Contains(id) || ManifestId(lua, depot) is not { } gid ||
+                !ulong.TryParse(gid, out ulong parsed) || parsed == 0)
                 return null;
             selected.Add(new DepotSelection(id, gid, null, depot.Size));
         }
