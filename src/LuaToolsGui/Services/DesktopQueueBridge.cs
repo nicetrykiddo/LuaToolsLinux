@@ -16,6 +16,9 @@ internal static class DesktopQueueBridge
     internal static bool Valid(Command command) =>
         (command.Operation is "cancel" or "pause" or "resume" or "retry" or "remove" &&
          command.ItemId is { Length: 32 } id && id.All(Uri.IsHexDigit))
+        || (command.Operation == "import-depot" &&
+            command.AppId is > 0 and <= uint.MaxValue &&
+            command.ItemId is { Length: 32 } historyId && historyId.All(Uri.IsHexDigit))
         || (command.Operation == "queue-depot" &&
             command.AppId is > 0 and <= uint.MaxValue &&
             command.DepotIds is { Length: >= 1 and <= 32 } ids &&
@@ -56,7 +59,7 @@ internal static class DesktopQueueBridge
         string? directory = null, TimeSpan? timeout = null)
     {
         ct.ThrowIfCancellationRequested();
-        if (command.Operation is not ("queue-fix" or "queue-depot") || !Valid(command))
+        if (command.Operation is not ("queue-fix" or "queue-depot" or "import-depot") || !Valid(command))
             return FixDispatch.Rejected;
         directory ??= DirectoryPath;
         string id = Guid.NewGuid().ToString("N");
