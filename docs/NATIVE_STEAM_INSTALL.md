@@ -37,6 +37,35 @@ dependencies, appinfo/platform selection and request codes are separate steps.
 That plugin reports depot IDs and keys globally, not an independently verified
 app-specific download plan.
 
+## Native Install versus Advanced raw depot downloads
+
+**Steam's normal Install button downloads straight into the selected Steam library.**
+LuaTools does not set a second output folder for that operation.
+
+The Advanced raw-depot downloader is separate: it starts in
+`~/Downloads/LuaTools Depots/<appid>/` to avoid writing into game files that
+Steam may be concurrently updating. It does not mark a game installed.
+
+When a raw download finishes, **Steam Store overlay → LuaTools → Downloads →
+Use files in Steam…** can transfer it into the destination from Steam's existing,
+incomplete `appmanifest_<appid>.acf`. An explicit confirmation is required:
+Steam will close normally, the worker will move only files that do not already
+exist in Steam (never overwriting), and Steam will reopen for validation.
+If the game is already fully installed, the handoff is intentionally refused:
+use Steam **Verify integrity of game files** instead. It does not invent
+appmanifests or bypass account access checks.
+
+The worker must live independently of `luatools-steam-session.service`, since
+that unit can stop when Steam shuts down. New headless workers use a separate
+`systemd-run --user --scope` unit; unsafe inherited-service workers reject
+shutdown-triggering transfers instead of dying halfway through. The UI reports
+failures in recent download history after Steam restarts.
+
+A successfully mounted depot and a completed Steam scheduler are evidence of
+download success even when later, launch-time ownership-ticket warnings appear.
+Such warnings may reflect authorization or launch behavior and should be
+investigated separately; never silently rewrite Steam entitlements.
+
 ## User-safe troubleshooting
 
 1. Verify `luatools-linux --doctor-app APPID`: check the Library entry, active
