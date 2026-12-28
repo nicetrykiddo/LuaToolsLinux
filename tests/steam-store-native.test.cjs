@@ -250,7 +250,10 @@ test('Steam overlay selects and confirms raw depots without opening desktop', ()
   f.evaluate();
   const root=f.document.getElementById('luatools-store-controls');
   findButton(root.shadow,'Manage game').click();
-  findButton(root.shadow,'Download game files…').click();
+  assert.equal(findButton(root.shadow,'Download game files…'),undefined);
+  children(root.shadow).find(node => node.attrs.role === 'tab' &&
+    node.textContent === 'Depots').click();
+  findButton(root.shadow,'Advanced: raw depot download…').click();
   let command=f.evaluate();
   assert.equal(command.action,'lookup-depot-files');
   assert.equal(command.appId,appId);
