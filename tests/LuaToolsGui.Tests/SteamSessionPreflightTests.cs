@@ -37,6 +37,20 @@ public sealed class SteamSessionPreflightTests
     }
 
     [Fact]
+    public void LauncherOnlyHookMustNotPassNativeContentDownloadPreflight()
+    {
+        const string audit = "7f0000-7f1000 r-xp 0 00:01 100 /usr/lib/libSLSsteam.so\n";
+        const string client = "7f1000-7f2000 r-xp 0 00:01 101 /home/user/.local/share/Steam/steamrt64/steamclient.so\n";
+        Assert.False(SteamSessionPreflight.IsHookedContentClient(audit));
+        Assert.False(SteamSessionPreflight.IsHookedContentClient(client));
+        Assert.True(SteamSessionPreflight.IsHookedContentClient(audit + client));
+        Assert.True(SteamSessionPreflight.IsHookedContentClient(audit + client,
+            "/usr/lib/libSLSsteam.so"));
+        Assert.False(SteamSessionPreflight.IsHookedContentClient(audit + client,
+            "/tmp/SLSsteam.so"));
+    }
+
+    [Fact]
     public void CloudRedirectMustBeMappedSeparatelyFromAceSls()
     {
         const string slsOnly = "7f0000-7f1000 r-xp 0000 00:01 100 /home/test/.local/share/SLSsteam/SLSsteam.so\n";
