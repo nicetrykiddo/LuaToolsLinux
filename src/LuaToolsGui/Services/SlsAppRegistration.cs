@@ -117,7 +117,7 @@ internal static class SlsAppRegistration
         return yaml;
     }
 
-    private static bool Change(string path, Func<string, string?> transform)
+    internal static bool Change(string path, Func<string, string?> transform)
     {
         using var gate = new Mutex(false, LockName);
         bool acquired = false;
@@ -137,7 +137,10 @@ internal static class SlsAppRegistration
             {
                 File.WriteAllText(tmp, updated);
                 if (OperatingSystem.IsLinux())
-                    File.SetUnixFileMode(tmp, File.GetUnixFileMode(path));
+                    // An imported depot key is sensitive. Never publish a config
+                    // containing DecryptionKeys with group/world read permissions.
+                    File.SetUnixFileMode(tmp, File.GetUnixFileMode(path) &
+                        (UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute));
                 SlsYamlValidation.BackupIfMissing(path);
                 File.Move(tmp, path, overwrite: true);
             }
