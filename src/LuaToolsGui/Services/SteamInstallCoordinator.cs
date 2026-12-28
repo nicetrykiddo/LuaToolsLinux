@@ -20,6 +20,41 @@ public sealed class SteamInstallCoordinator(SteamService steam, SteamLibraryServ
 
         manifestPins ??= new Dictionary<long, string>();
         var beforeGame = ReadGame();
+        // Steam sometimes writes a fully-installed appmanifest after downloading
+        // zero depots. That is NOT evidence that any game files were installed.
+        string? emptyInstall = SteamContentHealth.Diagnose(steam.EffectivePath, appId);
+        if (beforeGame?.State == SteamLibraryService.InstallState.Installed &&
+            emptyInstall is not null && beforeGame.InstalledDepots.Count == 0)
+            return new(false, false, emptyInstall, beforeGame.InstallDir);
+
+        // Repair imports made by older LuaTools releases before asking Steam to
+        // install. Steam must reload the config before its native planner sees
+        // new app licenses, depot IDs, keys and selected manifest versions.
+        if (OperatingSystem.IsLinux() && steam.HasSlsSteam &&
+            steam.StPlugInDir is { } installedLuaDirectory &&
+            File.Exists(Path.Combine(installedLuaDirectory, appId + ".lua")))
+        {
+            try
+            {
+                string path = Path.Combine(installedLuaDirectory, appId + ".lua");
+                LuaContents? lua = LuaFileParser.Parse(path, appId);
+                if (lua is null || lua.BaseAppId != appId)
+                    return new(false, false, "The active game Lua is unreadable. Re-import it before installing.", null);
+                bool registered = SlsAppRegistration.Register(appId);
+                bool prepared = SlsNativeDepotIntegration.Sync(appId, lua);
+                if ((registered || prepared) && SteamService.IsSteamRunning())
+                    return new(false, false,
+                        "LuaTools repaired the SLSsteam app/depot configuration. " +
+                        "Fully restart Steam through SLSsteam, then use Steam's Install button. " +
+                        "No download request was sent.", null);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                return new(false, false,
+                    "Could not prepare the native Steam depot configuration: " + ex.Message, null);
+            }
+        }
+
         if (beforeGame?.State == SteamLibraryService.InstallState.Installed)
         {
             bool wrongBuild = manifestPins.Any(pin =>
