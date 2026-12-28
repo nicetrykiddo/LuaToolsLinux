@@ -362,6 +362,12 @@
   function renderAdd(content) {
     if (game.LuaImported) {
       element('p','note','Lua imported. Manage versions, depots and fixes with LuaTools.',content);
+      if (game.SteamInstallWarning) {
+        const problem = element('div','notice warning',null,content);
+        element('strong','','Native Steam download failed',problem);
+        element('p','note',game.SteamInstallWarning,problem);
+        element('p','note','A Library entry, Lua keys or manifest metadata do not prove Steam has a valid depot download plan. Verify account access, Proton selection and SLSsteam runtime before retrying.',problem);
+      }
       if (game.HasVersionMismatch)
         element('p','note','Steam has a different version installed. Check the selected and installed manifests in Depots.',content);
       else if (game.SteamInstallState === 'Installed')
