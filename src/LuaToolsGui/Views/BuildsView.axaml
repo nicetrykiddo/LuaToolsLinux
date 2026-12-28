@@ -262,14 +262,7 @@
                     Content="{Binding InstallSteamLabel}"
                     IsEnabled="{Binding CanInstallInSteam}"
                     IsVisible="{Binding IsBrowseMode, Converter={StaticResource BoolToVis}}"
-                    ToolTip.Tip="Use Steam's native installer. If it previously mounted zero depots, opens the raw depot picker instead." />
-                <Button
-                    Margin="8,0,0,0"
-                    Command="{Binding StartDepotDownloadCommand}"
-                    Content="Download game files…"
-                    IsEnabled="{Binding CanStartDepotDownload}"
-                    IsVisible="{Binding IsBrowseMode, Converter={StaticResource BoolToVis}}"
-                    ToolTip.Tip="Download selected raw game depots with their manifests and keys. Files go to your chosen directory, not into Steam automatically." />
+                    ToolTip.Tip="Use Steam's native installation flow. Requires working Steam content client and compatible depots." />
                 <Button
                     Margin="8,0,0,0"
                     Command="{Binding OpenInManageCommand}"
@@ -612,11 +605,20 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                        <TextBox
-                            Margin="0,0,12,0"
-                            Watermark="{x:Static res:Strings.Builds_Depot_Search}"
-                            Text="{Binding DepotSearchText, UpdateSourceTrigger=PropertyChanged}"
-                            IsVisible="{Binding IsBrowseMode, Converter={StaticResource BoolToVis}}" />
+                        <Grid ColumnDefinitions="*,Auto"
+                              IsVisible="{Binding IsBrowseMode, Converter={StaticResource BoolToVis}}">
+                            <TextBox
+                                Grid.Column="0"
+                                Margin="0,0,12,0"
+                                Watermark="{x:Static res:Strings.Builds_Depot_Search}"
+                                Text="{Binding DepotSearchText, UpdateSourceTrigger=PropertyChanged}" />
+                            <Button
+                                Grid.Column="1"
+                                Command="{Binding StartDepotDownloadCommand}"
+                                Content="Advanced: raw depot download…"
+                                IsEnabled="{Binding CanStartDepotDownload}"
+                                ToolTip.Tip="Advanced: download raw depot files to a separate folder, not Steam Library." />
+                        </Grid>
 
                         <TextBlock
                             Grid.Row="1"
