@@ -29,6 +29,46 @@ internal static class SlsNativeDepotIntegration
 
     internal static bool Remove(long appId, string? path = null) => Apply(appId, null, path);
 
+    internal static string Status(long appId, LuaContents lua, string? path = null)
+    {
+        path ??= SlsConfig.ConfigPath;
+        if (!File.Exists(path)) return "SLSsteam depot config missing.";
+        try
+        {
+            SlsYamlValidation.Validate(File.ReadAllText(path));
+            var yaml = new YamlStream();
+            yaml.Load(new StringReader(File.ReadAllText(path)));
+            var root = (YamlMappingNode)yaml.Documents[0].RootNode;
+            bool ContainsList(string name, long id) =>
+                root.Children.TryGetValue(new YamlScalarNode(name), out var n) &&
+                n is YamlSequenceNode seq && seq.Children.Any(item =>
+                    item is YamlScalarNode scalar && scalar.Value == id.ToString(CultureInfo.InvariantCulture));
+            string? Value(string section, long id)
+            {
+                if (!root.Children.TryGetValue(new YamlScalarNode(section), out var n) ||
+                    n is not YamlMappingNode map) return null;
+                return map.Children.TryGetValue(new YamlScalarNode(id.ToString(CultureInfo.InvariantCulture)),
+                    out var value) && value is YamlScalarNode scalar ? scalar.Value : null;
+            }
+            var active = lua.Entries.Where(e => e.HasKey).ToArray();
+            int listed = active.Count(e => ContainsList("AdditionalDepots", e.Id));
+            int keyed = active.Count(e => e.Key is not null && Value("DecryptionKeys", e.Id) is { } key &&
+                key.Equals(e.Key, StringComparison.OrdinalIgnoreCase));
+            int pinned = lua.ActivePins.Count(pair => Value("ManifestIds", pair.Key) == pair.Value);
+            bool updatesEnabled = root.Children.TryGetValue(new YamlScalarNode("DisableUpdates"),
+                out var flag) && flag is YamlScalarNode value &&
+                value.Value?.ToLowerInvariant() is "no" or "false" or "off";
+            return $"Native depot plan: {listed}/{active.Length} IDs, " +
+                $"{keyed}/{active.Length} matching keys, {pinned}/{lua.ActivePins.Count} manifest pins; " +
+                $"Steam updates: {(updatesEnabled ? "enabled" : "DISABLED (set DisableUpdates: no)")}.";
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or
+            YamlDotNet.Core.YamlException or UnauthorizedAccessException)
+        {
+            return "SLSsteam depot config cannot be verified: " + ex.Message;
+        }
+    }
+
     private static bool Apply(long appId, LuaContents? lua, string? path)
     {
         if (appId is <= 0 or > uint.MaxValue)
