@@ -19,8 +19,21 @@ internal static class LuaToolsCleanup
         if (hasLua) File.Delete(activeLua);
         vault.ClearApp(appId);
         cache?.RemoveLoadedAppId(appId);
-        return hasLua || hasBuilds
-            ? "Removed LuaTools Lua and saved builds. Steam game files were kept."
-            : "No LuaTools Lua or saved builds remain. Steam game files were not changed.";
+        bool unregistered = false;
+        if (OperatingSystem.IsLinux() && steam.HasSlsSteam)
+        {
+            try { unregistered = SlsAppRegistration.UnregisterManaged(appId); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                return "LuaTools Lua and saved builds were removed, but SLSsteam Library " +
+                    "cleanup failed: " + ex.Message + ". Check config.yaml before restarting Steam.";
+            }
+        }
+        string restart = unregistered
+            ? " LuaTools' SLSsteam registration was also removed. Restart Steam to refresh the Library."
+            : " Existing Steam installs and external SLSsteam registrations were left untouched.";
+        return hasLua || hasBuilds || unregistered
+            ? "Removed LuaTools Lua and saved builds. Steam game files were kept." + restart
+            : "No LuaTools Lua or saved builds remain. Steam game files were not changed." + restart;
     }
 }
