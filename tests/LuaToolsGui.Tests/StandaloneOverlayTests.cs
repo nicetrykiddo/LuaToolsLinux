@@ -25,6 +25,16 @@ public sealed class StandaloneOverlayTests
     }
 
     [Fact]
+    public void SteamTransferRefusesWorkerThatWillDieWithTheOverlay()
+    {
+        Assert.True(DesktopQueueCommandService.SharesSteamOverlayCgroup(
+            "0::/user.slice/user-1000.slice/user@1000.service/app.slice/luatools-steam-session.service"));
+        Assert.False(DesktopQueueCommandService.SharesSteamOverlayCgroup(
+            "0::/user.slice/user-1000.slice/user@1000.service/app.slice/run-abc123.scope"));
+        Assert.False(DesktopQueueCommandService.SharesSteamOverlayCgroup(null));
+    }
+
+    [Fact]
     public void SteamTransferWorkerLivesOutsideOverlaySystemdServiceGroup()
     {
         const string executable = "/usr/lib/luatools-linux/LuaTools";
