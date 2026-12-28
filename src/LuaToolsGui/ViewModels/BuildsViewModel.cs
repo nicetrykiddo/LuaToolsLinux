@@ -131,12 +131,6 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     public bool CanInstallInSteam => HasSelection && !IsSelectMode && !InstallingInSteam;
     public string InstallSteamLabel => InstallingInSteam ? "Starting Steam install…" : "Install via Steam";
 
-    // Do not redirect a normal working Steam install. Only fall back when
-    // the last completed update explicitly mounted zero game depots.
-    internal static bool ShouldOfferRawDepotDownload(string? steamContentWarning) =>
-        !string.IsNullOrEmpty(steamContentWarning) &&
-        steamContentWarning.Contains("0 game depots", StringComparison.Ordinal);
-
     [ObservableProperty] private string? _steamContentWarning;
 
     private void RefreshSteamContentWarning() =>
@@ -205,26 +199,9 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
             return;
         }
 
-        // Steam's install API can report success while mounting zero depots
-        // (for example when its ownership ticket is denied). In that case
-        // don't ask Steam to repeat a known no-content install. The user's
-        // existing raw-depot download flow fetches the selected depot files
-        // independently and lets them verify size/location before confirming.
-        if (ShouldOfferRawDepotDownload(SteamContentHealth.Diagnose(_steam.EffectivePath, game.AppId)))
-        {
-            if (CanStartDepotDownload)
-            {
-                StartDepotDownload();
-                _toast.Show("Steam installed no game files",
-                    "Select the Windows game and language depots, then confirm Download. " +
-                    "Raw depot files are saved to your chosen folder; they are not a native Steam installation.");
-            }
-            else
-                _toast.Show("Steam installed no game files",
-                    "The raw depot list isn't ready yet. Wait for depot data to load or click Refresh, " +
-                    "then use Download game files.", error: true);
-            return;
-        }
+        // Native Steam remains the default install flow. An earlier failed update
+        // is reported, not silently redirected into a second raw-download workflow.
+        // After fixing the runtime or Steam Play mapping the user can retry Install.
 
         InstallingInSteam = true;
         try
