@@ -111,6 +111,10 @@ internal sealed class DesktopQueueCommandService(DownloadQueue queue,
         finally { DesktopQueueBridge.Reply(request, outcome); }
     }
 
+    internal static bool SharesSteamOverlayCgroup(string? procCgroup) =>
+        procCgroup is not null && procCgroup.Split('\n').Any(line =>
+            line.Contains("/luatools-steam-session.service", StringComparison.Ordinal));
+
     /// <summary>Accept an explicit Steam overlay confirmation, then do the file
     /// handoff in the existing desktop worker. The overlay service can stop when
     /// Steam shuts down; it must NEVER own this long-running filesystem operation.</summary>
@@ -122,7 +126,21 @@ internal sealed class DesktopQueueCommandService(DownloadQueue queue,
         {
             if (!DesktopQueueBridge.Valid(request) || request.Operation != "import-depot")
                 return;
-            if (!(_depotImportGate.Wait(0))) return;
+            // An older overlay may have launched a child worker in its own
+            // service group. Closing Steam stops the overlay service, so it
+            // would SIGTERM this child mid-move. Refuse instead of risking loss.
+            if (OperatingSystem.IsLinux() && File.Exists("/proc/self/cgroup") &&
+                SharesSteamOverlayCgroup(File.ReadAllText("/proc/self/cgroup")))
+            {
+                cache.RecordDepotHandoffMessage(request.ItemId, request.AppId,
+                    "Transfer worker is tied to Steam's overlay service. Start LuaTools independently (minimized), then retry.");
+                return;
+            }
+            if (!_depotImportGate.Wait(0))
+            {
+                result = DesktopQueueBridge.FixDispatch.AlreadyQueued;
+                return;
+            }
             locked = true;
             if (queue.Items.Any(item => item.IsActive))
             {
