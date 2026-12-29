@@ -87,7 +87,8 @@ public static class ProtocolService
 
     internal static void WritePending(string url, string? directory)
     {
-        if (url.Length > 8192 || Parse(url).Action is null) return;
+        if (url.Length > 8192 || Encoding.UTF8.GetByteCount(url) > 8192 ||
+            Parse(url).Action is null) return;
         try
         {
             string root = directory ?? AppPaths.DataDir;
@@ -108,7 +109,7 @@ public static class ProtocolService
     {
         string root = directory ?? AppPaths.DataDir;
         // Consume legacy single-file requests left by previous installed versions.
-        string legacy = Path.Combine(root, "protocol_url.tmp");
+        string legacy = directory is null ? PendingFile : Path.Combine(root, "protocol_url.tmp");
         try
         {
             if (File.Exists(legacy))

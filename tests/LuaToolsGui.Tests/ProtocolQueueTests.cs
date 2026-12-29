@@ -6,6 +6,18 @@ namespace LuaToolsGui.Tests;
 public sealed class ProtocolQueueTests
 {
     [Fact]
+    public void OversizeUtf8LinkCannotEscapeQueueLimit()
+    {
+        string root = Directory.CreateTempSubdirectory("luatools-protocol-").FullName;
+        try
+        {
+            ProtocolService.WritePending("luatools://install/123?x=" + new string('猫', 3000), root);
+            Assert.Null(ProtocolService.TryReadPending(root));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void ConcurrentLinksAreDeliveredIndividually()
     {
         string root = Directory.CreateTempSubdirectory("luatools-protocol-").FullName;
