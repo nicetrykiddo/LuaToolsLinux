@@ -114,4 +114,30 @@ public sealed class SettingsServiceTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Fact]
+    public void ExistingWorldReadableApiKeyFileIsRepairedAtStartup()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        string root = Directory.CreateTempSubdirectory("luatools-settings-migrate-").FullName;
+        try
+        {
+            string directory = Path.Combine(root, "LuaToolsGui");
+            Directory.CreateDirectory(directory);
+            string path = Path.Combine(directory, "settings.json");
+            File.WriteAllText(path, "{\"HubcapApiKey\":\"smm_legacy_token\"}");
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite |
+                UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+            File.Copy(path, path + ".bak");
+            File.SetUnixFileMode(path + ".bak", UnixFileMode.UserRead |
+                UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+            var settings = new SettingsService(root);
+            Assert.Equal("smm_legacy_token", settings.HubcapApiKey);
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                File.GetUnixFileMode(path));
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                File.GetUnixFileMode(path + ".bak"));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
 }
