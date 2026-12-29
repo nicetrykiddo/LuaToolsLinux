@@ -86,8 +86,13 @@ internal sealed class FixesClient(AuthSession session) : IDisposable
         try
         {
             await using var source = await response.Content.ReadAsStreamAsync(ct);
-            await using (var output = new FileStream(staged, FileMode.CreateNew, FileAccess.Write,
-                FileShare.None, 128 * 1024, FileOptions.Asynchronous))
+            await using (var output = new FileStream(staged, new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew, Access = FileAccess.Write,
+                Share = FileShare.None, BufferSize = 128 * 1024,
+                Options = FileOptions.Asynchronous,
+                UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite
+            }))
             {
                 byte[] buffer = new byte[128 * 1024];
                 long total = 0;
