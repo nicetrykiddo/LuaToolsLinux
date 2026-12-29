@@ -665,6 +665,21 @@
                         IsEnabled="{Binding DonationTransportSecure}" />
                 </Grid>
             </Border>
+            <Border Classes="settingsCard">
+                <Grid Margin="14,12" ColumnDefinitions="*,Auto">
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock FontSize="13" FontWeight="Medium"
+                                   Text="Share anonymous app-launch counts (optional)" />
+                        <TextBlock Margin="0,4,0,0" FontSize="12"
+                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                   Text="Off by default. Sends LuaTools version and a launch event; the server also receives your IP address."
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" Margin="12,0,0,0"
+                                  VerticalAlignment="Center"
+                                  IsChecked="{Binding AnonymousTelemetry, Mode=TwoWay}" />
+                </Grid>
+            </Border>
         </StackPanel>
     </ctrls:SmoothScrollViewer>
 </UserControl>
