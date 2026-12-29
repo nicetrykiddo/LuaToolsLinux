@@ -93,6 +93,8 @@
       .btn:hover:not(:disabled){background:#3d7091}
       .primary{background:linear-gradient(#82b635,#567e16);color:white;border-color:#6c9d23}
       .primary:hover:not(:disabled){background:#7fae35}
+      .danger{background:#713633;color:#fff4f3;border-color:#ad6861}
+      .danger:hover:not(:disabled){background:#8c423e}
       .subtle{background:transparent;border-color:#476074}
       .note{color:#9eb9cd}
       .feedback{background:#1b3345;border-left:3px solid #66c0f4;padding:8px 10px;margin:10px 0;
@@ -263,6 +265,7 @@
     const item = element('button', 'btn ' + variant, label, parent);
     item.type = 'button';
     item.dataset.action = action;
+    item.dataset.focusKey = 'action:' + action;
     if (pending(key)) markWorking(item);
     item.addEventListener('click', event => {
       if (!event.isTrusted || item.disabled || !state.card.contains(item) || pending(key)) return;
@@ -369,7 +372,7 @@
           'Deletes the imported Lua and its saved builds. ' +
           'Steam game files are NOT deleted. Installed games can remain in Steam Library.',confirmation);
         const choices = element('div','buttons',null,confirmation);
-        workingButton('Confirm removal','remove-luatools',choices,'primary',importBusy() || steamDownloading);
+        workingButton('Confirm removal','remove-luatools',choices,'danger',importBusy() || steamDownloading);
         button('Cancel','cancel-remove-luatools',choices);
         actionHandlers['cancel-remove-luatools'] = () => {
           state.confirmRemove = false;
@@ -487,6 +490,7 @@
     } else {
       const select = element('select','field',null,content);
       select.setAttribute('aria-label','Saved game build');
+      select.dataset.focusKey = 'select:saved-build';
       for (const build of builds) {
         const option = element('option','',build.Label,select);
         option.value = build.Hash;
@@ -505,8 +509,10 @@
       const chosen = builds.find(v => v.Hash === (state.selectedBuild || select.value)) ||
         builds.find(v => v.Active) || builds[0];
       const buildKey = requestKey('switch-build',{buildHash:chosen.Hash});
-      button(pending(buildKey) ? 'Applying version…' : 'Use selected version',
+      const switchButton = button(pending(buildKey) ? 'Applying version…' :
+          chosen.Active ? 'Already active' : 'Use selected version',
         'switch-build',buttons,'primary',buildKey);
+      if (chosen.Active) switchButton.disabled = true;
       actionHandlers['switch-build'] = () => {
         const hash = chosen.Hash;
         if (!/^[a-fA-F0-9]{64}$/.test(hash)) return;
@@ -537,6 +543,8 @@
         element('h3','','Rename saved version',editor);
         const input = element('input','field',null,editor);
         input.type = 'text';
+        input.dataset.focusKey = 'input:build-name';
+        input.setAttribute('aria-label','Saved build name');
         input.maxLength = 80;
         input.value = state.renameDraft;
         input.addEventListener('input', () => { state.renameDraft = input.value; });
@@ -556,7 +564,7 @@
         const confirmation = element('div','confirm',null,content);
         element('p','','Delete “' + chosen.Label + '”? The active Lua is kept.',confirmation);
         const actions = element('div','buttons',null,confirmation);
-        button('Confirm delete','confirm-delete-build',actions,'primary');
+        button('Confirm delete','confirm-delete-build',actions,'danger');
         button('Cancel','cancel-delete-build',actions);
         actionHandlers['confirm-delete-build'] = () => {
           enqueue('delete-build',{buildHash:state.deleteBuildHash,label:''});
@@ -928,7 +936,10 @@
     function toggle(label,setting,value) {
       const line = element('div','row',null,content);
       element('span','row-title',label,line);
-      button(value ? 'On' : 'Off','toggle:' + setting,line,'subtle');
+      const control = button(value ? 'On' : 'Off','toggle:' + setting,line,'subtle');
+      control.setAttribute('role','switch');
+      control.setAttribute('aria-checked',String(value));
+      control.setAttribute('aria-label',label + ': ' + (value ? 'on' : 'off'));
       actionHandlers['toggle:' + setting] = () =>
         enqueue('set-overlay-setting',{setting,value:String(!value)});
     }
@@ -941,6 +952,8 @@
     const dns = element('div','row',null,content);
     element('span','row-title','DNS resolution',dns);
     const dnsSelect = element('select','field',null,dns);
+    dnsSelect.dataset.focusKey = 'select:dns';
+    dnsSelect.setAttribute('aria-label','DNS resolution');
     for (const mode of ['Auto','Always','Never']) {
       const option = element('option','',mode,dnsSelect);
       option.value = mode;
@@ -992,6 +1005,9 @@
     if (!force && state.previous && Date.now() < (state.interactingUntil ?? 0)) return;
     if (!force && state.renameBuild && state.shadow.activeElement?.type === 'text') return;
     state.previous = key;
+    // Steam replaces live Store state frequently. Re-rendering must not steal
+    // keyboard focus from a user interacting with a stable action or field.
+    const focusKey = state.shadow.activeElement?.dataset?.focusKey;
     const card = state.card;
     card.replaceChildren();
     card.className = state.expanded ? 'card expanded' : 'card';
@@ -1039,6 +1055,8 @@
         result.setAttribute('role','status');
       }
       feedback(card);
+      if (focusKey) Array.from(state.shadow.querySelectorAll('[data-focus-key]'))
+        .find(node => node.dataset.focusKey === focusKey && !node.disabled)?.focus({preventScroll:true});
       return;
     }
     const close = element('div','buttons',null,card);
@@ -1049,6 +1067,7 @@
     };
     const tabs = element('div','tabs',null,card);
     tabs.setAttribute('role','tablist');
+    tabs.setAttribute('aria-label','LuaTools sections');
     for (const [id,label] of [
       ['add','Add game'],['versions','Versions'],['depots','Depots'],
       ['fixes','Fixes'],['downloads','Downloads'],['account','Account']
@@ -1056,18 +1075,37 @@
       const item = element('button','tab',label,tabs);
       item.type = 'button';
       item.setAttribute('role','tab');
+      item.id = 'luatools-tab-' + appId + '-' + id;
+      item.dataset.focusKey = 'tab:' + id;
+      item.setAttribute('aria-controls','luatools-panel-' + appId);
       item.setAttribute('aria-selected',String(id === state.tab));
-      item.addEventListener('click',event => {
-        if (!event.isTrusted) return;
-        state.tab = id;
-        if (id === 'fixes' && !catalog) enqueue('lookup-fixes');
+      item.tabIndex = id === state.tab ? 0 : -1;
+      const activateTab = targetId => {
+        state.tab = targetId;
+        if (targetId === 'fixes' && !catalog) enqueue('lookup-fixes');
         render(true);
-        const active = Array.from(state.shadow.querySelectorAll('[role=tab]')).find(
-          b => b.textContent === label);
-        active?.focus({preventScroll:true});
+        Array.from(state.shadow.querySelectorAll('[role=tab]'))
+          .find(tab => tab.dataset.focusKey === 'tab:' + targetId)?.focus({preventScroll:true});
+      };
+      item.addEventListener('click',event => {
+        if (event.isTrusted) activateTab(id);
+      });
+      item.addEventListener('keydown',event => {
+        if (!event.isTrusted) return;
+        const order = Object.keys(renderers);
+        const index = order.indexOf(id);
+        const next = event.key === 'ArrowRight' ? (index + 1) % order.length :
+          event.key === 'ArrowLeft' ? (index + order.length - 1) % order.length :
+          event.key === 'Home' ? 0 : event.key === 'End' ? order.length - 1 : -1;
+        if (next < 0) return;
+        event.preventDefault();
+        activateTab(order[next]);
       });
     }
     const body = element('div','content',null,card);
+    body.id = 'luatools-panel-' + appId;
+    body.setAttribute('role','tabpanel');
+    body.setAttribute('aria-labelledby','luatools-tab-' + appId + '-' + state.tab);
     if (game.LuaImported && game.SteamInstallWarning) {
       const problem = element('div','confirm',null,body);
       element('strong','','Native Steam download failed',problem);
@@ -1076,6 +1114,8 @@
     }
     renderers[state.tab](body);
     feedback(card);
+    if (focusKey) Array.from(state.shadow.querySelectorAll('[data-focus-key]'))
+      .find(node => node.dataset.focusKey === focusKey && !node.disabled)?.focus({preventScroll:true});
   }
   globalThis.luatoolsShowStatus = (message, action, targetAppId, preferences) => {
     if (globalThis.luatoolsStoreNative?.root !== root || (targetAppId != null && targetAppId !== appId)) return;

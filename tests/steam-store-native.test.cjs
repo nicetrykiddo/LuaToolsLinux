@@ -64,6 +64,7 @@ class Node {
     function walk(node) {
       for (const child of node.children) {
         if (selector === '[role=tab]' && child.attrs.role === 'tab') out.push(child);
+        else if (selector === '[data-focus-key]' && child.dataset.focusKey) out.push(child);
         else if (selector === '.feedback' && child.className.includes('feedback')) out.push(child);
         walk(child);
       }
@@ -81,7 +82,11 @@ class Node {
     if (!this.parentElement) return null;
     return this.parentElement.children[this.parentElement.children.indexOf(this) + 1] ?? null;
   }
-  focus() {}
+  focus() {
+    let root = this;
+    while (root.parentElement) root = root.parentElement;
+    root.activeElement = this;
+  }
 }
 
 function fixture(url, games = [], storeAdds = [], history = [], oldNative = []) {
@@ -1090,4 +1095,60 @@ test('upgrading an open Store page discards old install buttons and pending requ
   assert.notEqual(f.context.luatoolsStoreNative.root,old.root);
   assert.equal(findButton(f.context.luatoolsStoreNative.shadow,'Install in Steam'),undefined);
   assert.ok(f.product.contains(f.purchase));
+});
+
+test('Store tabs are keyboard-operable and expose panel relationships', () => {
+  const f = fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/');
+  f.evaluate();
+  const root = f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'More LuaTools options').click();
+  let tabs = children(root.shadow).filter(node => node.attrs.role === 'tab');
+  assert.equal(tabs.length,6);
+  assert.equal(tabs.filter(node => node.tabIndex === 0).length,1);
+  assert.equal(tabs[5].attrs['aria-selected'],'true');
+  let prevented = false;
+  tabs[5].events.keydown[0]({isTrusted:true,key:'ArrowRight',
+    preventDefault() { prevented = true; }});
+  assert.equal(prevented,true);
+  tabs = children(root.shadow).filter(node => node.attrs.role === 'tab');
+  assert.equal(tabs[0].attrs['aria-selected'],'true');
+  assert.equal(tabs[0].tabIndex,0);
+  assert.equal(root.shadow.activeElement,tabs[0]);
+  const panel = children(root.shadow).find(node => node.attrs.role === 'tabpanel');
+  assert.equal(panel.attrs['aria-labelledby'],tabs[0].id);
+  tabs[0].events.keydown[0]({isTrusted:true,key:'End',preventDefault() {}});
+  assert.equal(children(root.shadow).filter(node => node.attrs.role === 'tab')[5]
+    .attrs['aria-selected'],'true');
+});
+
+test('Store polling preserves focused controls and settings switches have names', () => {
+  const f = fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/');
+  f.evaluate();
+  const root = f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'More LuaTools options').click();
+  const controls = children(root.shadow).filter(node => node.attrs.role === 'switch');
+  assert.ok(controls.some(node => node.attrs['aria-label'].includes('Fast source fetching')));
+  assert.ok(controls.every(node => node.attrs['aria-checked'] === 'true' ||
+    node.attrs['aria-checked'] === 'false'));
+  const selectedTab = children(root.shadow).find(node => node.attrs.role === 'tab'
+    && node.attrs['aria-selected'] === 'true');
+  selectedTab.focus();
+  f.evaluate([],[],[],{FastFetch:true});
+  const after = children(root.shadow).find(node => node.attrs.role === 'tab'
+    && node.attrs['aria-selected'] === 'true');
+  assert.equal(root.shadow.activeElement,after);
+});
+
+test('active saved version cannot be applied again and destructive actions look destructive', () => {
+  const game={AppId:1888660,Name:'Mini Pipes',LuaImported:true,SteamInstallState:'NotStarted',
+    SavedBuilds:[{Hash:'a'.repeat(64),Label:'Current',Active:true}],
+    Depots:[],Fixes:[]};
+  const f=fixture('https://store.steampowered.com/app/1888660/Mini_Pipes/',[game]);
+  f.evaluate();
+  const root=f.document.getElementById('luatools-store-controls');
+  findButton(root.shadow,'Manage game').click();
+  assert.equal(findButton(root.shadow,'Already active').disabled,true);
+  findButton(root.shadow,'Add game').click();
+  findButton(root.shadow,'Remove from LuaTools').click();
+  assert.ok(findButton(root.shadow,'Confirm removal').className.includes('danger'));
 });
