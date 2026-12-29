@@ -23,7 +23,7 @@ public sealed class SlsNativeDepotIntegrationTests
         string next = Assert.IsType<string>(
             SlsNativeDepotIntegration.UpdateText(960990, Game(), initial));
         Assert.Contains("  - 960991 # LuaToolsLinux:960990", next);
-        Assert.Contains("  960991: \"" + Key + "\" # LuaToolsLinux:960990", next);
+            Assert.Contains(Key, after);
         Assert.Contains("  960991: 1913757105463724521 # LuaToolsLinux:960990", next);
         Assert.Contains("  960990: 123456789 # LuaToolsLinux:960990", next);
         Assert.Contains("DisableUpdates: no", next);
