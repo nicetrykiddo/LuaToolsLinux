@@ -48,6 +48,34 @@ public sealed class UiBindingWiringTests
         }
     }
 
+    // These pages use item-specific DataTemplates and a shared paging base VM.
+    // Validate root-level buttons without confusing a tile's binding with the page VM.
+    [Theory]
+    [InlineData("Manage", typeof(ManageViewModel))]
+    [InlineData("Builds", typeof(BuildsViewModel))]
+    [InlineData("Fixes", typeof(FixesViewModel))]
+    public void PrimaryWorkflowButtonsAreBoundToLiveCommands(string screen, Type viewModel)
+    {
+        string path = Path.Combine(FindRepoRoot(), "src", "LuaToolsGui",
+            "Views", screen + "View.axaml");
+        var document = XDocument.Load(path);
+        foreach (var element in document.Descendants())
+        {
+            if (element.Ancestors().Any(e => e.Name.LocalName is
+                "DataTemplate" or "ControlTemplate")) continue;
+            if (element.Ancestors().Any(e => e.Attributes().Any(a =>
+                a.Name.LocalName == "DataContext" && a.Value.StartsWith("{Binding", StringComparison.Ordinal))))
+                continue;
+            foreach (var attr in element.Attributes().Where(a => a.Name.LocalName == "Command"))
+            {
+                var match = Regex.Match(attr.Value, @"^\{Binding\s+([A-Za-z_][A-Za-z_0-9]*)");
+                if (!match.Success || match.Groups[1].Value == "DataContext") continue;
+                string command = match.Groups[1].Value;
+                Assert.NotNull(viewModel.GetProperty(command, BindingFlags.Instance | BindingFlags.Public));
+            }
+        }
+    }
+
     private static string FindRepoRoot()
     {
         var current = new DirectoryInfo(AppContext.BaseDirectory);
