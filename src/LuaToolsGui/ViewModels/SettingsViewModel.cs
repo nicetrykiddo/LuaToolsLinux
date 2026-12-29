@@ -108,6 +108,14 @@ public partial class SettingsViewModel : ObservableObject
         if (!_loadingSharedSettings) _settings.DonateKeys = value;
     }
 
+    /// <summary>Optional usage statistics. Never tracked without consent.</summary>
+    [ObservableProperty] private bool _anonymousTelemetry;
+
+    partial void OnAnonymousTelemetryChanged(bool value)
+    {
+        if (!_loadingSharedSettings) _settings.AnonymousTelemetry = value;
+    }
+
     // ── Startup behavior ────────────────────────────────────────────
     public bool ShowOverlayStartup => OperatingSystem.IsLinux();
     public bool ShowWindowsStartup => OperatingSystem.IsWindows();
@@ -325,6 +333,7 @@ public partial class SettingsViewModel : ObservableObject
         _autoUpdateApps = settings.AutoUpdateApps; // init from saved value (default ON) without triggering Save
         _fastFetch = settings.FastFetch;
         _donateKeys = settings.DonateKeys;
+        _anonymousTelemetry = settings.AnonymousTelemetry;
         _overlayEnabled = OverlayAutoStart.IsEnabled();
         _startWithWindows = settings.StartWithWindows; // default OFF. Init without triggering the registry write
         _minimizeToTray = settings.MinimizeToTray;
@@ -488,6 +497,7 @@ public partial class SettingsViewModel : ObservableObject
             AutoUpdateApps = _settings.AutoUpdateApps;
             FastFetch = _settings.FastFetch;
             DonateKeys = _settings.DonateKeys;
+            AnonymousTelemetry = _settings.AnonymousTelemetry;
             SelectedDnsMode = DnsModeOptions.FirstOrDefault(option => option.Tag == _settings.DnsMode) ?? DnsModeOptions[0];
         }
         finally { _loadingSharedSettings = false; }
