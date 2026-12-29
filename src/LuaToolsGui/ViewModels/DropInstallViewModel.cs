@@ -91,6 +91,16 @@ public partial class DropInstallViewModel : ObservableObject
     /// <summary>Entry point: hand the dropped file paths to install (called by the view's Drop handler).</summary>
     public async Task HandleDropAsync(IEnumerable<string> paths)
     {
+        // The batch queue and replacement confirmation belong to one import.
+        // Another drop must not overwrite those fields while the first batch is
+        // waiting for the user or processing its remaining files.
+        if (_queue is not null || IsConfirming)
+        {
+            ResultFailed = true;
+            ResultText = "Finish or cancel the current import before adding more files.";
+            return;
+        }
+
         var files = paths.Where(LuaInstaller.IsInstallable).ToList();
         if (files.Count == 0)
         {
