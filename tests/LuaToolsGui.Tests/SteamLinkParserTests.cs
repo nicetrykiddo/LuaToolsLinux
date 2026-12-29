@@ -25,6 +25,10 @@ public class SteamLinkParserTests
     // steam:// verbs.
     [InlineData("steam://store/648800", 648800)]
     [InlineData("steam://install/648800", 648800)]
+    [InlineData("https://www.steamdb.info/app/648800/", 648800)]
+    [InlineData("https://steamdb.info/app/648800/ (a game)", 648800)]
+    [InlineData("https://store.steampowered.com/app/648800/! More text", 648800)]
+    [InlineData("steam://run/648800", 648800)]
     public void RecognisedLinks_YieldTheAppId(string text, long expected) =>
         Assert.Equal(expected, SteamLinkParser.AppIdFrom(text));
 
@@ -40,6 +44,16 @@ public class SteamLinkParserTests
     [InlineData("steam://rungameid/13548193523847888896")]
     // Nothing to find.
     [InlineData("https://example.com/app/648800/")]
+    [InlineData("https://steamdb.info.evil.example/app/648800/")]
+    [InlineData("https://evil.example/steamdb.info/app/648800/")]
+    [InlineData("https://evil.example/?next=https://steamdb.info/app/648800/")]
+    [InlineData("https://store.steampowered.com.evil.example/app/648800/")]
+    [InlineData("https://steamdb.info/depot/648800/")]
+    [InlineData("https://steamdb.info/app/648800x/")]
+    [InlineData("https://steamdb.info/app/0/")]
+    [InlineData("https://steamdb.info/app/2000000000/")]
+    [InlineData("https://steamdb.info/app/%36%34%38%38%30%30/")]
+    [InlineData("https://steamdb.info/sub/648800/")]
     [InlineData("https://steamdb.info/")]
     [InlineData("")]
     [InlineData("   ")]
@@ -51,6 +65,16 @@ public class SteamLinkParserTests
     public void TextWithSeveralLinks_TakesTheFirst() =>
         Assert.Equal(648800, SteamLinkParser.AppIdFrom(
             "https://steamdb.info/app/648800/\nhttps://steamdb.info/app/220/"));
+
+    [Fact]
+    public void MixedProvidersChooseFirstActualUrlNotFirstMatchingProvider() =>
+        Assert.Equal(220, SteamLinkParser.AppIdFrom(
+            "https://store.steampowered.com/app/220/\nhttps://steamdb.info/app/648800/"));
+
+    [Fact]
+    public void UntrustedLinkBeforeRealLinkIsSkipped() =>
+        Assert.Equal(220, SteamLinkParser.AppIdFrom(
+            "https://steamdb.info.evil.example/app/648800/\nhttps://store.steampowered.com/app/220/"));
 
     /// <summary>Case and scheme vary by where the link was copied from.</summary>
     [Fact]
