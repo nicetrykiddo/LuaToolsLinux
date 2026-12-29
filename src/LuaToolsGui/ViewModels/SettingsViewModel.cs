@@ -127,14 +127,21 @@ public partial class SettingsViewModel : ObservableObject
     {
         try
         {
+            if (value && !_steam.IsValid)
+                throw new DirectoryNotFoundException("Native Steam was not found. Configure its path before enabling Store integration.");
             OverlayAutoStart.SetEnabled(value);
             OverlayStartupError = null;
-            if (value && !OverlayAutoStart.ActivateWatch())
-                OverlayStartupError = "Could not activate the Steam-session watcher. Check the user systemd session.";
+            if (value)
+            {
+                OverlaySetup.EnsureBrowserMarker(_steam);
+                if (!OverlayAutoStart.ActivateWatch())
+                    OverlayStartupError = "Could not activate the Steam-session watcher. Startup will retry; check the user systemd session.";
+            }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            _overlayEnabled = !value;
+            // Reflect the actual on-disk switch, not an optimistic state that may have failed.
+            _overlayEnabled = OverlayAutoStart.IsEnabled();
             OnPropertyChanged(nameof(OverlayEnabled));
             OverlayStartupError = ex.Message;
         }

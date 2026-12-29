@@ -6,6 +6,34 @@ namespace LuaToolsGui.Tests;
 public sealed class OverlayAutoStartTests
 {
     [Fact]
+    public void MissingBrowserMarkerRepairsOnlyWhenOverlayEnabled()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        string root = Directory.CreateTempSubdirectory("luatools-autorepair-").FullName;
+        try
+        {
+            string steamRoot = Path.Combine(root, "Steam");
+            Directory.CreateDirectory(steamRoot);
+            File.WriteAllText(Path.Combine(steamRoot, "steam.sh"), "#!/bin/sh\n");
+            var settings = new SettingsService(root) { SteamPathOverride = steamRoot };
+            var steam = new SteamService(settings, new LuaToolsGui.Platform.LinuxPlatformService());
+            string marker = Path.Combine(steamRoot, OverlaySetup.BrowserMarker);
+
+            Assert.True(OverlayAutoStart.RepairBrowserMarker(steam, root, hasWatcher: true));
+            Assert.True(File.Exists(marker));
+            Assert.False(OverlayAutoStart.RepairBrowserMarker(steam, root, hasWatcher: true));
+            File.Delete(marker);
+            OverlayAutoStart.SetEnabled(false, root, hasWatcher: true);
+            Assert.False(OverlayAutoStart.RepairBrowserMarker(steam, root, hasWatcher: true));
+            Assert.False(File.Exists(marker));
+            OverlayAutoStart.SetEnabled(true, root, hasWatcher: true);
+            Assert.True(OverlayAutoStart.RepairBrowserMarker(steam, root, hasWatcher: true));
+            Assert.True(File.Exists(marker));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void PerUserSwitchOverridesPackagedDesktopStartup()
     {
         string root = Path.Combine(Path.GetTempPath(), "luatools-startup-" + Guid.NewGuid().ToString("N"));

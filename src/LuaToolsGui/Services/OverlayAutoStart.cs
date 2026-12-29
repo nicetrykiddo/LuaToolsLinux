@@ -92,9 +92,27 @@ internal static class OverlayAutoStart
         }
     }
 
+    // Restore only the browser opt-in marker; never restart Steam or change SLSsteam/depot settings.
+    // The enabled switch is authoritative, so a user-disabled overlay remains untouched.
+    internal static bool RepairBrowserMarker(SteamService steam, string? configRoot = null, bool? hasWatcher = null)
+    {
+        if (!OperatingSystem.IsLinux() || !IsEnabled(configRoot, hasWatcher)) return false;
+        return OverlaySetup.EnsureBrowserMarker(steam);
+    }
+
     internal static void StartIfEnabled()
     {
-        if (OperatingSystem.IsLinux() && IsEnabled() && !ActivateWatch())
+        if (!OperatingSystem.IsLinux() || !IsEnabled()) return;
+        try
+        {
+            var steam = new SteamService(new SettingsService(), new Platform.LinuxPlatformService());
+            RepairBrowserMarker(steam);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            Console.Error.WriteLine("Could not restore the Steam browser marker: " + ex.Message);
+        }
+        if (!ActivateWatch())
             Console.Error.WriteLine("Could not activate the Steam-session watcher. Check the user systemd session.");
     }
 

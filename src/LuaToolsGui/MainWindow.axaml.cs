@@ -319,7 +319,8 @@ public partial class MainWindow : Window
         {
             var (action, appId, silent) = ProtocolService.Parse(url);
             if (action is null || appId is null) return;
-            RestoreFromTray();
+            // A silent install is explicitly headless; do not steal focus or unhide the window.
+            if (!silent) RestoreFromTray();
             switch (action)
             {
                 case "game":
