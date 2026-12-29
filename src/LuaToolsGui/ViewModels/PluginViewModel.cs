@@ -111,8 +111,8 @@ public partial class PluginViewModel : ObservableObject
             : null;
     }
 
-    private bool ConfirmSteamRestart() =>
-        LuaToolsGui.Platform.MsgBox.Confirm(
+    private Task<bool> ConfirmSteamRestartAsync() =>
+        LuaToolsGui.Platform.MsgBox.ConfirmAsync(
             Resources.Strings.Plugin_Confirm_RestartBody,
             Resources.Strings.Plugin_Confirm_RestartCaption);
 
@@ -126,7 +126,7 @@ public partial class PluginViewModel : ObservableObject
     private async Task Install()
     {
         if (IsBusy) return;
-        if (!ConfirmSteamRestart()) return;
+        if (!await ConfirmSteamRestartAsync()) return;
 
         IsBusy = true;
         IsProgressIndeterminate = true;
@@ -149,7 +149,7 @@ public partial class PluginViewModel : ObservableObject
     private async Task Uninstall()
     {
         if (IsBusy || !IsInstalled) return;
-        if (!ConfirmSteamRestart()) return;
+        if (!await ConfirmSteamRestartAsync()) return;
 
         IsBusy = true;
         IsProgressIndeterminate = true;
