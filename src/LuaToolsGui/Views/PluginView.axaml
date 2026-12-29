@@ -141,32 +141,27 @@
                         </Border>
 
                         <!-- Buttons -->
-                        <StackPanel Margin="0,16,0,0" Orientation="Horizontal">
+                        <WrapPanel Margin="0,16,0,0" Orientation="Horizontal" ItemSpacing="10" LineSpacing="8">
                             <Button
                                 MinWidth="120"
                                 HorizontalContentAlignment="Center"
                                 Command="{Binding InstallCommand}"
                                 Content="{Binding InstallButtonText}"
-                                IsEnabled="{Binding NotBusy}">
-                                <!-- TODO(port): Dynamic accent class based on InstallIsPrimary binding.
-                                     WPF used DataTrigger to switch Appearance between Primary/Secondary.
-                                     Consider adding IsPrimary class via code-behind or a value converter. -->
-                            </Button>
+                                Classes.accent="{Binding InstallIsPrimary}"
+                                IsEnabled="{Binding NotBusy}" />
                             <Button
-                                Margin="10,0,0,0"
                                 MinWidth="110"
                                 HorizontalContentAlignment="Center"
                                 Command="{Binding UninstallCommand}"
-                                Content="{x:Static res:Strings.Plugin_Btn_Uninstall}"
+                                Content="{Binding UninstallButtonText}"
                                 IsEnabled="{Binding CanUninstall}"
                                 IsVisible="{Binding IsInstalled, Converter={StaticResource BoolToVis}}" />
                             <Button
-                                Margin="10,0,0,0"
                                 HorizontalContentAlignment="Center"
                                 Command="{Binding CheckForUpdatesCommand}"
-                                Content="{x:Static res:Strings.Plugin_Btn_CheckForUpdates}"
+                                Content="{Binding RefreshButtonText}"
                                 IsEnabled="{Binding NotBusy}" />
-                        </StackPanel>
+                        </WrapPanel>
 
                         <!-- Progress -->
                         <ProgressBar

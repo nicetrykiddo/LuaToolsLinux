@@ -47,6 +47,8 @@ public partial class HomeViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(NotInstallingPlugin))]
     private bool _isInstallingPlugin;
     public bool NotInstallingPlugin => !IsInstallingPlugin;
+    public string PluginActionLabel => OperatingSystem.IsLinux()
+        ? "Enable Store integration" : Resources.Strings.Plugin_Btn_Install;
 
     // ── Recently added strip ────────────────────────────────────────
     [ObservableProperty]
@@ -104,10 +106,10 @@ public partial class HomeViewModel : ObservableObject
     private async Task InstallPlugin()
     {
         if (IsInstallingPlugin) return;
-        var confirm = await LuaToolsGui.Platform.MsgBox.ConfirmAsync(
-            Resources.Strings.Plugin_Confirm_RestartBody,
-            Resources.Strings.Plugin_Confirm_RestartCaption);
-        if (!confirm) return;
+        // No Steam restart happens when enabling the bundled Linux Store overlay.
+        if (!OperatingSystem.IsLinux() && !await LuaToolsGui.Platform.MsgBox.ConfirmAsync(
+                Resources.Strings.Plugin_Confirm_RestartBody,
+                Resources.Strings.Plugin_Confirm_RestartCaption)) return;
 
         IsInstallingPlugin = true;
         PluginStatusText = Resources.Strings.Plugin_Checking;
@@ -116,9 +118,10 @@ public partial class HomeViewModel : ObservableObject
         {
             var (ok, error) = await _plugin.InstallAsync(progress: null);
             _toast.Show(Resources.Strings.Plugin_Toast_Title, ok
-                ? Resources.Strings.Plugin_Toast_Installed
+                ? OperatingSystem.IsLinux() ? "Store integration configured." : Resources.Strings.Plugin_Toast_Installed
                 : string.Format(Resources.Strings.Plugin_Toast_InstallFailed, error), error: !ok);
         }
+        catch (Exception ex) { _toast.Show(Resources.Strings.Plugin_Toast_Title, ex.Message, error: true); }
         finally
         {
             IsInstallingPlugin = false;

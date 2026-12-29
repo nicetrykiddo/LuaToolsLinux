@@ -82,7 +82,7 @@
                             </Grid>
                         </Button>
                         <Button Classes="accent" Margin="27,1,0,5" HorizontalAlignment="Left"
-                                Command="{Binding InstallPluginCommand}" Content="{x:Static res:Strings.Plugin_Btn_Install}"
+                                Command="{Binding InstallPluginCommand}" Content="{Binding PluginActionLabel}"
                                 IsEnabled="{Binding NotInstallingPlugin}" IsVisible="{Binding ShowPluginInstall}" />
                         <Button Classes="flatRow" Command="{Binding OpenSettingsCommand}" ToolTip.Tip="{Binding SteamStatus}">
                             <Grid ColumnDefinitions="22,*">

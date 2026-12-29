@@ -22,7 +22,7 @@ public partial class PluginViewModel : ObservableObject
         ? "Built-in Store integration"
         : Resources.Strings.Plugin_Row_Loader;
     public string Footer => OperatingSystem.IsLinux()
-        ? "Runs at login. The desktop app and Steam Store share the same game files and versions."
+        ? "Follows the Steam session. The desktop app and Store share Lua metadata and saved builds."
         : Resources.Strings.Plugin_Footer;
     public string MillenniumText => OperatingSystem.IsLinux()
         ? "Millennium detected. LuaTools can run alongside it."
@@ -82,9 +82,14 @@ public partial class PluginViewModel : ObservableObject
     /// <summary>Non-null shows a small info/error line under the buttons (e.g. offline).</summary>
     [ObservableProperty] private string? _statusLine;
 
-    public string InstallButtonText => !IsInstalled
-        ? Resources.Strings.Plugin_Btn_Install
+    public string InstallButtonText => OperatingSystem.IsLinux()
+        ? IsInstalled ? "Repair integration" : "Enable Store integration"
+        : !IsInstalled ? Resources.Strings.Plugin_Btn_Install
         : UpdateAvailable ? Resources.Strings.Plugin_Btn_Update : Resources.Strings.Plugin_Btn_Reinstall;
+    public string UninstallButtonText => OperatingSystem.IsLinux()
+        ? "Disable integration" : Resources.Strings.Plugin_Btn_Uninstall;
+    public string RefreshButtonText => OperatingSystem.IsLinux()
+        ? "Refresh status" : Resources.Strings.Plugin_Btn_CheckForUpdates;
 
     public async Task LoadAsync() => await RefreshAsync(force: false);
 
@@ -111,8 +116,10 @@ public partial class PluginViewModel : ObservableObject
             : null;
     }
 
-    private Task<bool> ConfirmSteamRestartAsync() =>
-        LuaToolsGui.Platform.MsgBox.ConfirmAsync(
+    // Linux setup enables the packaged watcher; it does not forcibly restart Steam.
+    private Task<bool> ConfirmSteamRestartAsync() => OperatingSystem.IsLinux()
+        ? Task.FromResult(true)
+        : LuaToolsGui.Platform.MsgBox.ConfirmAsync(
             Resources.Strings.Plugin_Confirm_RestartBody,
             Resources.Strings.Plugin_Confirm_RestartCaption);
 
@@ -135,13 +142,20 @@ public partial class PluginViewModel : ObservableObject
         {
             var (ok, error) = await _installer.InstallAsync(MakeProgress());
             _toast.Show(Resources.Strings.Plugin_Toast_Title, ok
-                ? Resources.Strings.Plugin_Toast_Installed
+                ? OperatingSystem.IsLinux()
+                    ? "Store integration configured. Restart Steam only if the panel is missing."
+                    : Resources.Strings.Plugin_Toast_Installed
                 : string.Format(Resources.Strings.Plugin_Toast_InstallFailed, error), error: !ok);
+        }
+        catch (Exception ex)
+        {
+            _toast.Show(Resources.Strings.Plugin_Toast_Title, ex.Message, error: true);
         }
         finally
         {
             IsBusy = false;
-            await RefreshAsync(force: true);
+            try { await RefreshAsync(force: true); }
+            catch (Exception ex) { StatusLine = "Status refresh failed: " + ex.Message; }
         }
     }
 
@@ -157,13 +171,20 @@ public partial class PluginViewModel : ObservableObject
         {
             var (ok, error) = await _installer.UninstallAsync();
             _toast.Show(Resources.Strings.Plugin_Toast_Title, ok
-                ? Resources.Strings.Plugin_Toast_Removed
+                ? OperatingSystem.IsLinux()
+                    ? "Store integration disabled. Existing Steam browser settings were kept."
+                    : Resources.Strings.Plugin_Toast_Removed
                 : string.Format(Resources.Strings.Plugin_Toast_UninstallFailed, error), error: !ok);
+        }
+        catch (Exception ex)
+        {
+            _toast.Show(Resources.Strings.Plugin_Toast_Title, ex.Message, error: true);
         }
         finally
         {
             IsBusy = false;
-            await RefreshAsync(force: true);
+            try { await RefreshAsync(force: true); }
+            catch (Exception ex) { StatusLine = "Status refresh failed: " + ex.Message; }
         }
     }
 
@@ -177,9 +198,11 @@ public partial class PluginViewModel : ObservableObject
         {
             await RefreshAsync(force: true);
             if (StatusLine is null)
-                _toast.Show(Resources.Strings.Plugin_Toast_Title,
-                    UpdateAvailable ? Resources.Strings.Plugin_Toast_UpdateAvailable : Resources.Strings.Plugin_Toast_UpToDate);
+                _toast.Show(Resources.Strings.Plugin_Toast_Title, OperatingSystem.IsLinux()
+                    ? IsInstalled ? "Steam Store integration is configured." : "Steam Store integration needs setup."
+                    : UpdateAvailable ? Resources.Strings.Plugin_Toast_UpdateAvailable : Resources.Strings.Plugin_Toast_UpToDate);
         }
+        catch (Exception ex) { StatusLine = "Status check failed: " + ex.Message; }
         finally { IsBusy = false; }
     }
 }
