@@ -108,15 +108,44 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     /// before this session's junction fix, or any other leftover cruft that isn't actually a reparse
     /// point), it's cleared first, since a plain file at this path doesn't survive Millennium's cleanup and
     /// silently breaks CDP forever otherwise.</summary>
+    internal static bool IsSafeToReplaceCdpMarker(string path)
+    {
+        try
+        {
+            // Never recursively delete an unrelated Steam directory, even if
+            // it happens to use our CDP marker's special name.
+            if (Directory.Exists(path))
+                return IsReparsePoint(path) || !Directory.EnumerateFileSystemEntries(path).Any();
+            if (File.Exists(path))
+                return IsReparsePoint(path) || new FileInfo(path).Length == 0;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    internal static bool IsSafeCdpMarkerCommandPath(string path) =>
+        Path.IsPathFullyQualified(path) &&
+        path.IndexOfAny(['"', '&', '|', '<', '>', '^', '%', '!', '\r', '\n']) < 0;
+
     private static void CreateCdpMarkerJunction(string path)
     {
         if (IsReparsePoint(path)) return;
+        if (!IsSafeToReplaceCdpMarker(path) || !IsSafeCdpMarkerCommandPath(path))
+        {
+            Console.Error.WriteLine("CDP marker path is unsafe or contains existing user data. " +
+                "LuaTools will not delete it: " + path);
+            return;
+        }
         try
         {
-            if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
+            if (Directory.Exists(path)) Directory.Delete(path);
             else if (File.Exists(path)) File.Delete(path);
         }
-        catch { /* best effort; mklink below just no-ops/fails harmlessly if this didn't clear it */ }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine("CDP marker could not be replaced safely: " + ex.Message);
+            return;
+        }
 
         var psi = new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /j \"{path}\" \"{CdpMarkerJunctionTarget}\"")
         {
@@ -131,7 +160,8 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
 
     private static void RemoveCdpMarkerJunction(string path)
     {
-        if (!Directory.Exists(path)) return;
+        if (!Directory.Exists(path) || !IsReparsePoint(path) ||
+            !IsSafeCdpMarkerCommandPath(path)) return;
         var psi = new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c rmdir \"{path}\"")
         {
             UseShellExecute = false,
