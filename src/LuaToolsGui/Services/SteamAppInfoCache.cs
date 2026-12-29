@@ -567,12 +567,40 @@ public class SteamAppInfoCache
 
     private async Task SaveFullDetailsAsync(long appid, string rawJson)
     {
+        string? stage = null;
         try
         {
             Directory.CreateDirectory(DetailsDir);
-            await File.WriteAllTextAsync(DetailsPath(appid), rawJson);
+            string path = DetailsPath(appid);
+            stage = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            var options = new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None,
+                Options = FileOptions.Asynchronous
+            };
+            if (OperatingSystem.IsLinux())
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            await using (var stream = new FileStream(stage, options))
+            await using (var writer = new StreamWriter(stream))
+            {
+                await writer.WriteAsync(rawJson);
+                await writer.FlushAsync();
+                stream.Flush(flushToDisk: true);
+            }
+            File.Move(stage, path, overwrite: true);
         }
-        catch { /* best effort */ }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log.LogDebug(ex, "Could not atomically cache Steam details for {AppId}", appid);
+        }
+        finally
+        {
+            if (stage is not null)
+            {
+                try { if (File.Exists(stage)) File.Delete(stage); }
+                catch (IOException) { }
+            }
+        }
     }
 
     // >0 while an interactive (non-background) throttle acquisition is queued. Background work (the Manage
