@@ -649,12 +649,20 @@
                             Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                             Text="{x:Static res:Strings.Settings_DonateKeys_Hint}"
                             TextWrapping="Wrap" />
+                        <TextBlock
+                            Margin="0,6,0,0"
+                            FontSize="12"
+                            Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                            Text="Key donation is unavailable: the backend does not provide HTTPS. No keys are sent."
+                            IsVisible="{Binding DonationTransportUnavailable}"
+                            TextWrapping="Wrap" />
                     </StackPanel>
                     <ToggleSwitch
                         Grid.Column="1"
                         Margin="12,0,0,0"
                         VerticalAlignment="Center"
-                        IsChecked="{Binding DonateKeys, Mode=TwoWay}" />
+                        IsChecked="{Binding DonateKeys, Mode=TwoWay}"
+                        IsEnabled="{Binding DonationTransportSecure}" />
                 </Grid>
             </Border>
         </StackPanel>
