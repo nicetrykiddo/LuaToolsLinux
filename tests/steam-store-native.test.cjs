@@ -210,7 +210,7 @@ test('Store discards selected files and late file picker results after switching
   const f=fixture('https://store.steampowered.com/app/1888660/');
   f.evaluate();
   const shadow=f.document.getElementById('luatools-store-controls').shadow;
-  findButton(shadow,'More LuaTools options').click();
+  findButton(shadow,'Add with LuaTools').click();
   const input=children(shadow).find(node=>node.type==='file');
   input.files=[{name:'1888660.lua'}];
   input.events.change[0]({isTrusted:true});
@@ -654,6 +654,7 @@ test('depot controls send only selected App ID and depot ID', () => {
   f.evaluate();
   const root=f.document.getElementById('luatools-store-controls');
   findButton(root.shadow,'Manage game').click();
+  findButton(root.shadow,'Depots').click();
   findButton(root.shadow,'Pin manifest').click();
   let command=f.evaluate();
   assert.equal(command.action,'edit-depot');
@@ -957,14 +958,13 @@ test('Store keeps working desktop shortcuts but omits Library navigation for an 
   f.evaluate();
   const shadow=f.document.getElementById('luatools-store-controls').shadow;
   findButton(shadow,'More LuaTools options').click();
-  findButton(shadow,'Versions').click();
   assert.equal(findButton(shadow,'Open in Steam Library'),undefined);
-  findButton(shadow,'Open save backup manager').click();
+  assert.equal(findButton(shadow,'Open save backup manager'),undefined);
+  findButton(shadow,'Manage save backups').click();
   assert.equal(f.evaluate().action,'desktop-saves');
   findButton(shadow,'Fixes').click();
   assert.equal(f.evaluate().action,'lookup-fixes');
-  findButton(shadow,'Open full Fixes catalog in desktop').click();
-  assert.equal(f.evaluate().action,'fixes');
+  assert.equal(findButton(shadow,'Open full Fixes catalog in desktop'),undefined);
 });
 
 test('desktop queue controls show pending feedback for the specific operation',()=>{
