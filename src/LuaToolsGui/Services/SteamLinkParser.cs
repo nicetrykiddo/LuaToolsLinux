@@ -1,53 +1,59 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace LuaToolsGui.Services;
 
 /// <summary>
-/// Pulls a Steam appid out of a link: what makes dragging a SteamDB/store URL onto the drop box install
-/// that game.
+/// Extract a Steam application ID from a dropped browser URL or Steam protocol link.
+/// Only trusted hosts and exact /app/{id} paths qualify. A link inside an unrelated
+/// URL's query string must never turn into an accidental game import.
 /// </summary>
 public static partial class SteamLinkParser
 {
-    /// <summary>
-    /// Appids are well under this. <c>steam://rungameid/</c> encodes a COMPOSITE 64-bit id for non-Steam
-    /// shortcuts and mods, which is not an appid. Without this guard one of those would be handed to the
-    /// installer as a game id.
-    /// </summary>
+    // A rungameid can encode a non-Steam shortcut's composite 64-bit identifier.
     private const long MaxAppId = 2_000_000_000;
 
-    // Every pattern requires the id to sit in an "/app/" (or steam:// verb) slot. That's load-bearing:
-    // steamdb.info/depot/<id> and /sub/<id> are a DEPOT and a PACKAGE id, and installing either as an
-    // appid would quietly fetch the wrong game.
-    [GeneratedRegex(@"steamdb\.info/app/(\d+)", RegexOptions.IgnoreCase)]
-    private static partial Regex SteamDbRegex();
+    // Scan URLs in *text order*, not provider order. Selections can include links to
+    // different games, and picking SteamDB before the first Store link is surprising.
+    [GeneratedRegex(@"(?<![\p{L}\p{N}@/])(?:https?://|steam://)[^\s<>""']+", RegexOptions.IgnoreCase)]
+    private static partial Regex UrlCandidates();
 
-    [GeneratedRegex(@"store\.steampowered\.com/(?:agecheck/)?app/(\d+)", RegexOptions.IgnoreCase)]
-    private static partial Regex StoreRegex();
-
-    [GeneratedRegex(@"steamcommunity\.com/app/(\d+)", RegexOptions.IgnoreCase)]
-    private static partial Regex CommunityRegex();
-
-    [GeneratedRegex(@"steam://(?:store|install|run|rungameid)/(\d+)", RegexOptions.IgnoreCase)]
-    private static partial Regex SteamProtocolRegex();
-
-    /// <summary>
-    /// The appid a dragged or pasted link refers to, or null when there isn't one.
-    ///
-    /// <para>
-    /// A BARE number is deliberately not accepted: dragged text is often incidental, and turning any
-    /// stray digits into an install is too easy to do by accident. The link has to name an app.
-    /// </para>
-    /// </summary>
     public static long? AppIdFrom(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
 
-        foreach (var regex in new[] { SteamDbRegex(), StoreRegex(), CommunityRegex(), SteamProtocolRegex() })
+        foreach (Match candidate in UrlCandidates().Matches(text))
         {
-            // Dragged text can carry more than one URL (a selection, a multi-line paste). First wins.
-            var match = regex.Match(text);
-            if (match.Success && long.TryParse(match.Groups[1].Value, out long appId)
-                              && appId > 0 && appId < MaxAppId)
+            // Dragged Markdown links and copied sentences can include punctuation.
+            string raw = candidate.Value.TrimEnd('.', ',', ';', ')', ']', '}', '!', '?');
+            if (!Uri.TryCreate(raw, UriKind.Absolute, out Uri? uri))
+                continue;
+
+            string[] segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            string? id = null;
+            if (uri.Scheme.Equals("steam", StringComparison.OrdinalIgnoreCase))
+            {
+                if (uri.Host is "store" or "install" or "run" or "rungameid" && segments.Length >= 1)
+                    id = segments[0];
+            }
+            else if (uri.Scheme is "http" or "https")
+            {
+                string host = uri.Host.ToLowerInvariant();
+                if (host is "steamdb.info" or "www.steamdb.info" or
+                    "store.steampowered.com" or "steamcommunity.com" or "www.steamcommunity.com")
+                {
+                    if (segments.Length >= 2 && segments[0].Equals("app", StringComparison.OrdinalIgnoreCase))
+                        id = segments[1];
+                    else if (host == "store.steampowered.com" && segments.Length >= 3 &&
+                             segments[0].Equals("agecheck", StringComparison.OrdinalIgnoreCase) &&
+                             segments[1].Equals("app", StringComparison.OrdinalIgnoreCase))
+                        id = segments[2];
+                }
+            }
+
+            if (id is not null && id.Length > 0 && id.All(char.IsAsciiDigit) &&
+                long.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out long appId) &&
+                appId > 0 && appId < MaxAppId)
                 return appId;
         }
         return null;
