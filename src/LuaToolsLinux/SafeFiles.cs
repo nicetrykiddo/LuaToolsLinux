@@ -16,7 +16,15 @@ internal static class SafeFiles
         var tmp = Path.Combine(parent, "." + Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
-            using (var dest = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            // This legacy frontend also imports depot-key Lua files. Create
+            // the stage private BEFORE writing any content to disk.
+            using (var dest = new FileStream(tmp, new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.Write,
+                Share = FileShare.None,
+                UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite
+            }))
             {
                 var buf = new byte[128 * 1024];
                 long total = 0;
