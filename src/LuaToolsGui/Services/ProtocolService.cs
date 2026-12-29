@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text;
 using LuaToolsGui.Platform;
 
 namespace LuaToolsGui.Services;
@@ -80,28 +81,63 @@ public static class ProtocolService
         catch (UnauthorizedAccessException) { return false; }
     }
 
-    public static void WritePending(string url)
+    // One fixed pending file loses launches when two Steam links arrive before the UI polls.
+    // Publish each URL atomically with a unique, sortable name instead.
+    public static void WritePending(string url) => WritePending(url, null);
+
+    internal static void WritePending(string url, string? directory)
     {
+        if (url.Length > 8192 || Parse(url).Action is null) return;
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(PendingFile)!);
-            File.WriteAllText(PendingFile, url);
+            string root = directory ?? AppPaths.DataDir;
+            string queued = Path.Combine(root, "protocol-queue");
+            Directory.CreateDirectory(queued);
+            string name = DateTime.UtcNow.Ticks.ToString("D19", System.Globalization.CultureInfo.InvariantCulture)
+                + "-" + Guid.NewGuid().ToString("N") + ".url";
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(url.Trim()));
+            SafeFiles.WriteReplace(stream, Path.Combine(queued, name), 8192);
         }
-        catch { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        { Console.Error.WriteLine("Could not queue LuaTools link: " + ex.Message); }
     }
 
-    public static string? TryReadPending()
+    public static string? TryReadPending() => TryReadPending(null);
+
+    internal static string? TryReadPending(string? directory)
     {
+        string root = directory ?? AppPaths.DataDir;
+        // Consume legacy single-file requests left by previous installed versions.
+        string legacy = Path.Combine(root, "protocol_url.tmp");
         try
         {
-            if (File.Exists(PendingFile))
+            if (File.Exists(legacy))
             {
-                string url = File.ReadAllText(PendingFile).Trim();
-                File.Delete(PendingFile);
-                return string.IsNullOrEmpty(url) ? null : url;
+                string oldUrl = File.ReadAllText(legacy).Trim();
+                File.Delete(legacy);
+                if (oldUrl.Length != 0) return oldUrl;
             }
         }
-        catch { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+
+        string queued = Path.Combine(root, "protocol-queue");
+        try
+        {
+            if (!Directory.Exists(queued)) return null;
+            foreach (string file in Directory.EnumerateFiles(queued, "*.url")
+                         .OrderBy(Path.GetFileName, StringComparer.Ordinal))
+            {
+                try
+                {
+                    string url = File.ReadAllText(file).Trim();
+                    File.Delete(file);
+                    if (url.Length != 0) return url;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                { /* Another process may be reading it; retry at the next poll. */ }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         return null;
     }
 }
