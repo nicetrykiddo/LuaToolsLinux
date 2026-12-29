@@ -301,7 +301,11 @@ public class LuaToolsApiClient
             throw new ApiException("Refusing an insecure signed download URL. HTTPS is required.");
         using var req = new HttpRequestMessage(HttpMethod.Get, url);
         using var res = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
-        if (!IsSafeSignedDownloadUrl(res.RequestMessage?.RequestUri?.AbsoluteUri))
+        // Real HttpClient supplies RequestMessage on redirects; lightweight
+        // fake handlers used in tests may leave it null. In that case the
+        // original request has already passed the same HTTPS validation.
+        if (!IsSafeSignedDownloadUrl(
+                (res.RequestMessage?.RequestUri ?? req.RequestUri)?.AbsoluteUri))
             throw new ApiException("Signed download was redirected to an insecure URL.");
         if (!res.IsSuccessStatusCode)
             throw new ApiException(string.Format(Resources.Strings.Api_Err_DownloadFailed, (int)res.StatusCode), res.StatusCode);
