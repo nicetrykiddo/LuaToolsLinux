@@ -39,6 +39,19 @@ public sealed class CacheServiceTests : IDisposable
         Assert.Equal("second", Assert.Single(desktop.GetDownloadHistory()).Id);
     }
 
+    [Fact]
+    public void CacheWriteIsAtomicAndPrivateOnLinux()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var cache = new CacheService(_path);
+        cache.RecordLoadedAppId(960990);
+        string file = Path.Combine(_path, "LuaToolsGui", "cache.json");
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite,
+            File.GetUnixFileMode(file));
+        Assert.Empty(Directory.EnumerateFiles(Path.GetDirectoryName(file)!, "*.tmp"));
+        Assert.Equal([960990L], new CacheService(_path).GetLoadedAppIds());
+    }
+
     private static DownloadHistoryRecord MakeRecord(string id, long time) =>
         new(id, "Manifest", 10, "Test game", "", 100, "Completed", null, time);
 
