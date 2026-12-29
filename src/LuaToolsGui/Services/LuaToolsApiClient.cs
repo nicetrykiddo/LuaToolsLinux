@@ -285,13 +285,24 @@ public class LuaToolsApiClient
         return await HttpFileDownloader.SaveResponseAsync(res, fallbackName, progress, ct);
     }
 
+    internal static bool IsSafeSignedDownloadUrl(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+        uri.Scheme == Uri.UriSchemeHttps &&
+        uri.UserInfo.Length == 0 &&
+        !string.IsNullOrWhiteSpace(uri.Host);
+
     /// <summary>Download a file from an absolute URL with NO auth header (e.g. a signed R2 link).</summary>
     private async Task<DownloadedFile> DownloadFromUrlAsync(
         string url, string fallbackName, IProgress<DownloadProgress>? progress, CancellationToken ct)
     {
         // New request (not via SendAsync) so no Bearer header and the absolute URL isn't prefixed.
-        var req = new HttpRequestMessage(HttpMethod.Get, url);
-        var res = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        // A signed download URL must not redirect us into plaintext HTTP.
+        if (!IsSafeSignedDownloadUrl(url))
+            throw new ApiException("Refusing an insecure signed download URL. HTTPS is required.");
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        using var res = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!IsSafeSignedDownloadUrl(res.RequestMessage?.RequestUri?.AbsoluteUri))
+            throw new ApiException("Signed download was redirected to an insecure URL.");
         if (!res.IsSuccessStatusCode)
             throw new ApiException(string.Format(Resources.Strings.Api_Err_DownloadFailed, (int)res.StatusCode), res.StatusCode);
         return await HttpFileDownloader.SaveResponseAsync(res, fallbackName, progress, ct);
