@@ -589,21 +589,12 @@
       const actions = element('div','buttons',null,content);
       button('Save current as preset','save-preset',actions);
       button('Edit Lua in desktop','desktop-builds',actions,'subtle');
-      button('Advanced launch editor','desktop-launch-options',actions,'subtle');
       actionHandlers['save-preset'] = () => {
         enqueue('save-preset',{label:''});
         state.message = 'Saving preset…';
         render(true);
       };
     }
-    const steamActions = element('div','buttons',null,content);
-    if (trackedGame) button('Open in Steam Library','library',steamActions,'subtle');
-    else element('p','note','Import or install this app before opening it in your Library.',steamActions);
-    if (game.SteamInstallState === 'Installed')
-      button('Launch options in Steam','steam-launch-options',steamActions,'subtle');
-    button('Browse Steam Workshop','workshop',steamActions,'subtle');
-    button('Back up saves locally','backup-local',steamActions,'subtle');
-    button('Open save backup manager','desktop-saves',steamActions,'subtle');
     const catalog = element('section','',null,content);
     element('h3','','Public build history',catalog);
     element('p','note','Browse public patch notes for reference. To download an older build, select its saved Lua version above.',catalog);
@@ -680,10 +671,18 @@
       }
     }
     if (game.LuaImported) {
-      const actions = element('div','buttons',null,content);
-      button('Advanced: raw depot download…','desktop-depot-download',actions,'subtle');
-      if (state.depotPickerOpen) renderRawDepotPicker(content);
-      button('Generate DLC in desktop','desktop-add',actions,'subtle');
+      const advanced = element('details','',null,content);
+      advanced.open = state.depotPickerOpen;
+      const toggle = element('summary','','Raw depot downloader (advanced)',advanced);
+      toggle.addEventListener('click',event => {
+        if (!event.isTrusted) return;
+        state.depotPickerOpen = !state.depotPickerOpen;
+        if (state.depotPickerOpen && (!depotCatalog || depotCatalog.Phase === 'failed'))
+          enqueue('lookup-depot-files');
+        if (!state.depotPickerOpen) state.selectedDepotIds = null;
+        render(true);
+      });
+      if (state.depotPickerOpen) renderRawDepotPicker(advanced);
     }
     if (game.CanFetchManifests) {
       const actions = element('div','buttons',null,content);
@@ -751,10 +750,6 @@
         render(true);
       };
     }
-    button('Close picker','close-depot-picker',section,'subtle');
-    actionHandlers['close-depot-picker'] = () => {
-      state.depotPickerOpen = false; state.selectedDepotIds = null; render(true);
-    };
     actionHandlers['lookup-depot-files'] = () => {
       if (enqueue('lookup-depot-files')) render(true);
     };
@@ -850,8 +845,6 @@
       };
     }
     if (catalog?.Phase === 'failed') element('p','note',catalog.Message ?? 'Fix lookup failed.',content);
-    button('Open full Fixes catalog in desktop','open-fixes',actions);
-    actionHandlers['open-fixes'] = () => enqueue('fixes');
   }
 
   function renderDownloads(content) {
@@ -900,9 +893,6 @@
       if (add.Phase === 'downloading')
         button('Cancel manifest download','cancel-import-download',content);
     }
-    const actions = element('div','buttons',null,content);
-    button('Open Steam Downloads','open-downloads',actions);
-    button('Full download manager','desktop-downloads',actions,'subtle');
     if (recentDownloads.length) {
       const list = element('div','list',null,content);
       element('h3','','Recent completed LuaTools downloads',list);
@@ -1048,17 +1038,11 @@
           render(true);
         };
       }
-      const showTools = button('More LuaTools options','expand-options',quick,'subtle');
-      actionHandlers['expand-options'] = () => {
-        state.expanded = true;
-        state.tab = game.LuaImported ? 'depots' : 'add';
-        render(true);
-      };
-      if (job?.Pending || add?.Busy) {
-        button('Import details','expand-downloads',quick);
-        actionHandlers['expand-downloads'] = () => {
+      if (!game.LuaImported) {
+        button('More LuaTools options','expand-options',quick,'subtle');
+        actionHandlers['expand-options'] = () => {
           state.expanded = true;
-          state.tab = 'downloads';
+          state.tab = 'account';
           render(true);
         };
       }
