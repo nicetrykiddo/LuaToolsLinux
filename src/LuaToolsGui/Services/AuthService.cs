@@ -419,14 +419,26 @@ public class AuthService
                 if (OperatingSystem.IsLinux())
                 {
                     string stage = AuthFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                    using (var stream = new FileStream(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None,
-                        4096, FileOptions.None))
+                    try
                     {
-                        File.SetUnixFileMode(stage, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-                        stream.Write(enc);
-                        stream.Flush(flushToDisk: true);
+                        using (var stream = new FileStream(stage, new FileStreamOptions
+                        {
+                            Mode = FileMode.CreateNew,
+                            Access = FileAccess.Write,
+                            Share = FileShare.None,
+                            UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite
+                        }))
+                        {
+                            stream.Write(enc);
+                            stream.Flush(flushToDisk: true);
+                        }
+                        File.Move(stage, AuthFile, overwrite: true);
                     }
-                    File.Move(stage, AuthFile, overwrite: true);
+                    finally
+                    {
+                        try { if (File.Exists(stage)) File.Delete(stage); }
+                        catch (IOException) { }
+                    }
                 }
                 else File.WriteAllBytes(AuthFile, enc);
                 return;
