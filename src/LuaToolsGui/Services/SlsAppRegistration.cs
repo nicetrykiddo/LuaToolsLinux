@@ -143,12 +143,22 @@ internal static class SlsAppRegistration
             string tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.WriteAllText(tmp, updated);
+                // An imported depot key is sensitive. Apply restrictive
+                // permissions at CREATE time, not after writing plaintext.
+                var options = new FileStreamOptions
+                {
+                    Mode = FileMode.CreateNew, Access = FileAccess.Write,
+                    Share = FileShare.None
+                };
                 if (OperatingSystem.IsLinux())
-                    // An imported depot key is sensitive. Even if the original
-                    // YAML was accidentally world-readable, the replacement is
-                    // always readable and writable by its owner ONLY.
-                    File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                    options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+                using (var output = new FileStream(tmp, options))
+                using (var writer = new StreamWriter(output))
+                {
+                    writer.Write(updated);
+                    writer.Flush();
+                    output.Flush(flushToDisk: true);
+                }
                 SlsYamlValidation.BackupIfMissing(path);
                 File.Move(tmp, path, overwrite: true);
             }
