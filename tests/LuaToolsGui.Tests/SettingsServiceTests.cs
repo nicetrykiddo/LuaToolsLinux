@@ -93,4 +93,25 @@ public sealed class SettingsServiceTests
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
+    [Fact]
+    public void HubcapApiKeyAndBackupsAreOwnerOnly()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        string root = Directory.CreateTempSubdirectory("luatools-secret-pref-").FullName;
+        try
+        {
+            var settings = new SettingsService(root);
+            settings.HubcapApiKey = "smm_test_secret";
+            settings.FastFetch = true;
+            string path = Path.Combine(root, "LuaToolsGui", "settings.json");
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                File.GetUnixFileMode(path));
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                File.GetUnixFileMode(path + ".bak"));
+            Assert.DoesNotContain(Directory.EnumerateFiles(Path.GetDirectoryName(path)!),
+                file => file.EndsWith(".tmp", StringComparison.Ordinal));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
 }
