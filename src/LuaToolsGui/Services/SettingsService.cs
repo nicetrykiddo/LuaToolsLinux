@@ -18,8 +18,8 @@ public class AppSettings
     // tell "never set" (→ default ON) from an explicit user choice.
     public bool? AutoUpdateApps { get; set; }
 
-    // When true (default), donate spare Steam decryption keys to the community pool. Nullable so
-    // "never set" (→ default ON) is distinguishable from an explicit user choice.
+    // Steam depot key sharing is explicit opt-in (default OFF). Historically
+    // missing settings enabled it, which was unsafe with the HTTP endpoint.
     public bool? DonateKeys { get; set; }
 
     // Manage-page results-per-page. 0 = "All" (single infinite scroll). Nullable so "never set"
@@ -121,10 +121,10 @@ public class SettingsService
         set => Update(settings => settings.AutoUpdateApps = value);
     }
 
-    /// <summary>When true (default), donate spare Steam decryption keys to the community pool.</summary>
+    /// <summary>Opt in to depot key donations; a secure HTTPS endpoint is also required.</summary>
     public bool DonateKeys
     {
-        get => _settings.DonateKeys ?? true; // default ON
+        get => _settings.DonateKeys ?? false; // explicit opt-in
         set => Update(settings => settings.DonateKeys = value);
     }
 
