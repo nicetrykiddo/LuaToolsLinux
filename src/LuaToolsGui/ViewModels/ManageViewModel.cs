@@ -314,7 +314,7 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
     {
         if (tile is null || IsBusy) return;
 
-        var confirm = LuaToolsGui.Platform.MsgBox.Confirm(
+        var confirm = await LuaToolsGui.Platform.MsgBox.ConfirmAsync(
             Resources.Strings.Manage_Steamless_Confirm_Body,
             Resources.Strings.Manage_Steamless_Confirm_Title);
         if (!confirm) return;
@@ -360,9 +360,9 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
     }
 
     [RelayCommand]
-    private void Delete(LuaTileViewModel tile)
+    private async Task Delete(LuaTileViewModel tile)
     {
-        var result = LuaToolsGui.Platform.MsgBox.Confirm(
+        var result = await LuaToolsGui.Platform.MsgBox.ConfirmAsync(
             string.Format(Resources.Strings.Manage_Delete_Body, tile.Name, tile.AppId),
             Resources.Strings.Manage_Delete_Title);
         if (!result) return;
@@ -381,12 +381,12 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
     }
 
     [RelayCommand]
-    private void DeleteSelected()
+    private async Task DeleteSelected()
     {
         var targets = _all.Where(t => t.IsSelected).ToList();
         if (targets.Count == 0) return;
 
-        var result = LuaToolsGui.Platform.MsgBox.Confirm(
+        var result = await LuaToolsGui.Platform.MsgBox.ConfirmAsync(
             string.Format(Resources.Strings.Manage_DeleteMany_Body, targets.Count),
             Resources.Strings.Manage_DeleteMany_Title);
         if (!result) return;
