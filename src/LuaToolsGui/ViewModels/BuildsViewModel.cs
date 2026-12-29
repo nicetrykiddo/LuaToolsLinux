@@ -561,11 +561,11 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>
     }
 
     [RelayCommand]
-    private void DeleteVariant()
+    private async Task DeleteVariant()
     {
         if (ActiveGame is not { } game || SelectedVariant?.Variant is not { } variant) return;
 
-        var result = LuaToolsGui.Platform.MsgBox.Confirm(
+        var result = await LuaToolsGui.Platform.MsgBox.ConfirmAsync(
             string.Format(Resources.Strings.Builds_Delete_Body, variant.DisplayLabel),
             Resources.Strings.Builds_Delete_Title);
         if (!result) return;
