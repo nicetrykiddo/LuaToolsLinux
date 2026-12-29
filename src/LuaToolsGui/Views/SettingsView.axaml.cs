@@ -80,7 +80,7 @@ public partial class SettingsView : UserControl
             ReleaseCheckStatus.Text = "Native pacman updates require Arch and pkexec with a Polkit agent.";
             return;
         }
-        var consent = LuaToolsGui.Platform.DialogService.Show(
+        var consent = await LuaToolsGui.Platform.DialogService.ShowAsync(
             "Check/build the official " + package + " package, then install it using pacman? " +
             "Your desktop's authentication agent will request administrator permission. " +
             "No password is read by LuaTools.",
