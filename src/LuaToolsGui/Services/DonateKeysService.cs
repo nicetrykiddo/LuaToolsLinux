@@ -16,6 +16,16 @@ public partial class DonateKeysService(SettingsService settings, SteamService st
 {
     private const string DonationUrl = AppConfig.ManifestBackendUrl + "/donatekeys/send";
 
+    // Depot keys must not leave the computer over plaintext HTTP. This backend
+    // currently advertises an http:// IP, so donation is unavailable until
+    // the service publishes a certificate-valid HTTPS endpoint.
+    internal static bool HasSecureDonationEndpoint => IsSecureDonationEndpoint(DonationUrl);
+    internal static bool IsSecureDonationEndpoint(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+        uri.Scheme == Uri.UriSchemeHttps &&
+        !string.IsNullOrEmpty(uri.Host) &&
+        uri.UserInfo.Length == 0;
+
     private readonly HttpClient _http = AppHttp.Create(TimeSpan.FromSeconds(15));
 
     [GeneratedRegex(@"^\d{1,10}$")]
@@ -29,6 +39,11 @@ public partial class DonateKeysService(SettingsService settings, SteamService st
         try
         {
             if (!settings.DonateKeys) return;
+            if (!HasSecureDonationEndpoint)
+            {
+                Console.Error.WriteLine("Depot-key sharing skipped: no HTTPS donation endpoint is configured.");
+                return;
+            }
 
             string? root = steam.EffectivePath;
             if (root is null) return;
