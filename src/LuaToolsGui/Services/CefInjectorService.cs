@@ -248,11 +248,14 @@ public class CefInjectorService : IHostedService
             if (string.IsNullOrWhiteSpace(pendingJson) || pendingJson == "[]" || pendingJson == "null")
                 return;
 
+            if (pendingJson.Length > 64 * 1024) return;
             var pending = JsonSerializer.Deserialize<List<PendingRequest>>(pendingJson, JsonOpts);
             if (pending is null or { Count: 0 }) return;
 
+            // Bound requests handled per tick. The remaining requests stay in
+            // the Store page's queue for the next poll.
             var responses = new List<object>();
-            foreach (var req in pending)
+            foreach (var req in pending.Take(32))
             {
                 try
                 {
@@ -391,6 +394,8 @@ public class CefInjectorService : IHostedService
                 {
                     result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), linked.Token);
                     if (result.MessageType == WebSocketMessageType.Close) { EvictSocket(tabId); return ""; }
+                    if (sb.Length + result.Count > 1024 * 1024)
+                        throw new InvalidDataException("Steam browser debug response exceeded 1 MiB.");
                     sb.Append(Encoding.UTF8.GetString(buffer, 0, result.Count));
                 } while (!result.EndOfMessage);
 
