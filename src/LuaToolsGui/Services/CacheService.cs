@@ -224,8 +224,32 @@ public class CacheService
         }
         change(cache);
 
-        string temporaryPath = _filePath + ".tmp";
-        File.WriteAllText(temporaryPath, JsonSerializer.Serialize(cache, WriteOptions));
-        File.Move(temporaryPath, _filePath, overwrite: true);
+        // Multiple desktop/overlay processes may share this cache. The write
+        // gate serializes them; a unique private stage avoids predictable
+        // symlink targets and half-written final JSON after a crash.
+        string temporaryPath = _filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            var options = new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew, Access = FileAccess.Write,
+                Share = FileShare.None
+            };
+            if (OperatingSystem.IsLinux())
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            using (var output = new FileStream(temporaryPath, options))
+            using (var writer = new StreamWriter(output))
+            {
+                writer.Write(JsonSerializer.Serialize(cache, WriteOptions));
+                writer.Flush();
+                output.Flush(flushToDisk: true);
+            }
+            File.Move(temporaryPath, _filePath, overwrite: true);
+        }
+        finally
+        {
+            try { if (File.Exists(temporaryPath)) File.Delete(temporaryPath); }
+            catch (IOException) { }
+        }
     }
 }
