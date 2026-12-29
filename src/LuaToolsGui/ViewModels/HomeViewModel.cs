@@ -104,7 +104,7 @@ public partial class HomeViewModel : ObservableObject
     private async Task InstallPlugin()
     {
         if (IsInstallingPlugin) return;
-        var confirm = LuaToolsGui.Platform.MsgBox.Confirm(
+        var confirm = await LuaToolsGui.Platform.MsgBox.ConfirmAsync(
             Resources.Strings.Plugin_Confirm_RestartBody,
             Resources.Strings.Plugin_Confirm_RestartCaption);
         if (!confirm) return;
