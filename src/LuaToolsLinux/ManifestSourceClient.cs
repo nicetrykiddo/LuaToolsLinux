@@ -50,7 +50,13 @@ internal sealed class ManifestSourceClient(AuthSession session) : IDisposable
         try
         {
             await using var content = await response.Content.ReadAsStreamAsync(ct);
-            await using (var stream = new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None, 128 * 1024, useAsync: true))
+            await using (var stream = new FileStream(output, new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew, Access = FileAccess.Write,
+                Share = FileShare.None, BufferSize = 128 * 1024,
+                Options = FileOptions.Asynchronous,
+                UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite
+            }))
             {
                 var buffer = new byte[128 * 1024];
                 long count = 0;
