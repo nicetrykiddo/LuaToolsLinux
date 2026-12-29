@@ -139,20 +139,14 @@ public sealed class SteamInstallCoordinator(SteamService steam, SteamLibraryServ
                 before, ct, isSteamRunning: SteamService.IsSteamRunning,
                 retry: useApi);
             var tracked = ReadGame();
-            return outcome switch
-            {
-                SteamInstallRequestProbe.Outcome.DownloadStarted => new(true, false,
-                    "Steam acknowledged the installation. Steam Downloads will finish and verify the files.",
-                    tracked?.InstallDir),
-                SteamInstallRequestProbe.Outcome.AlreadyInstalled => new(true, true,
-                    "Steam reports the game installed.", tracked?.InstallDir),
-                SteamInstallRequestProbe.Outcome.SteamExited => new(false, false,
-                    "Steam exited before acknowledging the install request.", tracked?.InstallDir),
-                _ => new(false, false, useApi
-                    ? "Steam did not report an install after the SLSsteam request. Check Steam Downloads."
-                    : "Confirm the Steam installation dialog, then retry if Steam has not started downloading.",
-                    tracked?.InstallDir),
-            };
+            // The appmanifest can say Installed after a no-op zero-depot update.
+            // Recheck the *new* content log here, not only before sending the
+            // request. Otherwise a failed install is shown as successful.
+            string? zeroDepotFailure = outcome == SteamInstallRequestProbe.Outcome.AlreadyInstalled &&
+                tracked?.InstalledDepots.Count == 0
+                ? SteamContentHealth.Diagnose(steam.EffectivePath, appId)
+                : null;
+            return InterpretOutcome(outcome, tracked, useApi, zeroDepotFailure);
         }
         catch (IOException ex)
         {
@@ -162,5 +156,28 @@ public sealed class SteamInstallCoordinator(SteamService steam, SteamLibraryServ
 
         SteamLibraryService.TrackedGame? ReadGame() =>
             library.EnumerateTracked().FirstOrDefault(game => game.AppId == appId);
+    }
+
+    internal static Result InterpretOutcome(SteamInstallRequestProbe.Outcome outcome,
+        SteamLibraryService.TrackedGame? tracked, bool useApi, string? zeroDepotFailure)
+    {
+        if (outcome == SteamInstallRequestProbe.Outcome.AlreadyInstalled &&
+            tracked?.InstalledDepots.Count == 0 && zeroDepotFailure is not null)
+            return new(false, false, zeroDepotFailure, tracked.InstallDir);
+
+        return outcome switch
+        {
+            SteamInstallRequestProbe.Outcome.DownloadStarted => new(true, false,
+                "Steam acknowledged the installation. Steam Downloads will finish and verify the files.",
+                tracked?.InstallDir),
+            SteamInstallRequestProbe.Outcome.AlreadyInstalled => new(true, true,
+                "Steam reports the game installed.", tracked?.InstallDir),
+            SteamInstallRequestProbe.Outcome.SteamExited => new(false, false,
+                "Steam exited before acknowledging the install request.", tracked?.InstallDir),
+            _ => new(false, false, useApi
+                ? "Steam did not report an install after the SLSsteam request. Check Steam Downloads."
+                : "Confirm the Steam installation dialog, then retry if Steam has not started downloading.",
+                tracked?.InstallDir),
+        };
     }
 }
