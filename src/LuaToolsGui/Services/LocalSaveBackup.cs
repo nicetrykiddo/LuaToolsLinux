@@ -152,7 +152,18 @@ internal sealed class LocalSaveBackup(string steam, string data)
         finally
         {
             Gate.Release();
-            if (temporary != null) File.Delete(temporary);
+            if (temporary != null)
+            {
+                // A failed cleanup must not hide the actual backup error. The
+                // partial file contains save data, so surface the path instead
+                // of silently pretending it was removed.
+                try { File.Delete(temporary); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Console.Error.WriteLine("Local save backup left a partial file at " +
+                        temporary + ": " + ex.Message);
+                }
+            }
         }
     }
 }
