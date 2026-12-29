@@ -31,7 +31,11 @@ internal sealed class BuildStore(string steamRoot, string? rootOverride = null)
         Directory.CreateDirectory(folder);
         var copy = Path.Combine(folder, hash + ".lua");
         var meta = Path.Combine(folder, hash + ".json");
-        if (!File.Exists(copy)) File.Copy(path, copy, overwrite: false);
+        // Build snapshots contain Steam depot decryption keys. Store them
+        // privately, not via File.Copy with the user's default umask.
+        if (!File.Exists(copy)) SafeFiles.CopyReplace(path, copy, 16 * 1024 * 1024);
+        if (OperatingSystem.IsLinux() && File.Exists(copy))
+            File.SetUnixFileMode(copy, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         if (File.Exists(meta))
         {
             try
@@ -46,7 +50,9 @@ internal sealed class BuildStore(string steamRoot, string? rootOverride = null)
             catch (JsonException ex) { AppPaths.Log(ex); }
         }
         var entry = new SavedBuild(hash, buildId, source, DateTimeOffset.UtcNow);
-        File.WriteAllText(meta, JsonSerializer.Serialize(entry));
+        byte[] json = JsonSerializer.SerializeToUtf8Bytes(entry);
+        using var metadata = new MemoryStream(json, writable: false);
+        SafeFiles.WriteReplace(metadata, meta, maxBytes: 64 * 1024);
         return entry;
     }
 
