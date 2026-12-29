@@ -141,22 +141,22 @@
                         </Border>
 
                         <!-- Buttons -->
-                        <WrapPanel Margin="0,16,0,0" Orientation="Horizontal" ItemSpacing="10" LineSpacing="8">
-                            <Button
+                        <WrapPanel Margin="0,16,0,0" Orientation="Horizontal">
+                            <Button Margin="0,0,10,8"
                                 MinWidth="120"
                                 HorizontalContentAlignment="Center"
                                 Command="{Binding InstallCommand}"
                                 Content="{Binding InstallButtonText}"
                                 Classes.accent="{Binding InstallIsPrimary}"
                                 IsEnabled="{Binding NotBusy}" />
-                            <Button
+                            <Button Margin="0,0,10,8"
                                 MinWidth="110"
                                 HorizontalContentAlignment="Center"
                                 Command="{Binding UninstallCommand}"
                                 Content="{Binding UninstallButtonText}"
                                 IsEnabled="{Binding CanUninstall}"
                                 IsVisible="{Binding IsInstalled, Converter={StaticResource BoolToVis}}" />
-                            <Button
+                            <Button Margin="0,0,0,8"
                                 HorizontalContentAlignment="Center"
                                 Command="{Binding CheckForUpdatesCommand}"
                                 Content="{Binding RefreshButtonText}"
