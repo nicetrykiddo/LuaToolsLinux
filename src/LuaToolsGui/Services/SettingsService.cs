@@ -300,8 +300,42 @@ public class SettingsService
         // ever truncate the .tmp. The live settings.json is replaced by an atomic move (same-volume rename)
         // and is therefore never left half-written. (This class of loss is exactly what a forced kill during
         // a plain WriteAllText caused.) A .bak of the last good file is kept as a second recovery source.
-        File.WriteAllText(TmpPath, json);
-        try { if (File.Exists(_filePath)) File.Copy(_filePath, BakPath, overwrite: true); } catch { /* best effort */ }
-        File.Move(TmpPath, _filePath, overwrite: true);
+        // settings.json includes the user's Hubcap API key. Use a UNIQUE
+        // owner-only temporary file so a predictable .tmp symlink cannot
+        // redirect writes, and so it is never briefly world-readable.
+        string staged = _filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            var options = new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None
+            };
+            if (OperatingSystem.IsLinux())
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            using (var output = new FileStream(staged, options))
+            using (var writer = new StreamWriter(output, new System.Text.UTF8Encoding(false)))
+            {
+                writer.Write(json);
+                writer.Flush();
+                output.Flush(flushToDisk: true);
+            }
+            try
+            {
+                if (File.Exists(_filePath))
+                {
+                    File.Copy(_filePath, BakPath, overwrite: true);
+                    if (OperatingSystem.IsLinux())
+                        File.SetUnixFileMode(BakPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                }
+            }
+            catch (IOException) { /* backup best effort; never block primary save */ }
+            catch (UnauthorizedAccessException) { /* backup best effort */ }
+            File.Move(staged, _filePath, overwrite: true);
+        }
+        finally
+        {
+            try { if (File.Exists(staged)) File.Delete(staged); }
+            catch (IOException) { }
+        }
     }
 }
