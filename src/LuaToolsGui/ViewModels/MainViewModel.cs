@@ -102,11 +102,12 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void RestartSteam()
+    private async Task RestartSteamAsync()
     {
         try
         {
-            if (!_steam.RestartSteam())
+            // Steam shutdown/launch can take seconds. Never block Avalonia's UI thread.
+            if (!await Task.Run(_steam.RestartSteam))
                 _toast.Show("Steam restart failed", "Steam could not be started.", error: true);
         }
         catch (Exception ex)
