@@ -29,6 +29,7 @@ public class SteamLinkParserTests
     [InlineData("https://steamdb.info/app/648800/ (a game)", 648800)]
     [InlineData("https://store.steampowered.com/app/648800/! More text", 648800)]
     [InlineData("steam://run/648800", 648800)]
+    [InlineData("https://steamdb.info/app/%36%34%38%38%30%30/", 648800)]
     public void RecognisedLinks_YieldTheAppId(string text, long expected) =>
         Assert.Equal(expected, SteamLinkParser.AppIdFrom(text));
 
@@ -52,7 +53,6 @@ public class SteamLinkParserTests
     [InlineData("https://steamdb.info/app/648800x/")]
     [InlineData("https://steamdb.info/app/0/")]
     [InlineData("https://steamdb.info/app/2000000000/")]
-    [InlineData("https://steamdb.info/app/%36%34%38%38%30%30/")]
     [InlineData("https://steamdb.info/sub/648800/")]
     [InlineData("https://steamdb.info/")]
     [InlineData("")]
