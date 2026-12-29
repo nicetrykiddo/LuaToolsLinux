@@ -183,15 +183,26 @@ public class HttpServerService : IHostedService
             var bytes = Encoding.UTF8.GetBytes(body);
             await resp.OutputStream.WriteAsync(bytes);
         }
+        catch (InvalidDataException ex)
+        {
+            resp.StatusCode = 413;
+            try { await resp.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(JsonErr(ex.Message))); }
+            catch (Exception e) when (e is IOException or HttpListenerException or ObjectDisposedException) { }
+        }
         catch (Exception ex)
         {
-            resp.StatusCode = 500;
-            var body = Encoding.UTF8.GetBytes(JsonErr(ex.Message));
-            await resp.OutputStream.WriteAsync(body);
+            _log.LogWarning(ex, "Local API request failed");
+            try
+            {
+                resp.StatusCode = 500;
+                await resp.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(JsonErr("Request failed.")));
+            }
+            catch (Exception e) when (e is IOException or HttpListenerException or ObjectDisposedException) { }
         }
         finally
         {
-            resp.Close();
+            try { resp.Close(); }
+            catch (Exception ex) when (ex is IOException or HttpListenerException or ObjectDisposedException) { }
         }
     }
 
@@ -215,6 +226,30 @@ public class HttpServerService : IHostedService
             if (!string.Equals(parts[i], pathParts[i], StringComparison.OrdinalIgnoreCase)) return false;
         }
         return !string.IsNullOrEmpty(id);
+    }
+
+    private const int MaxRequestBodyChars = 8 * 1024;
+
+    /// <summary>The browser integration sends tiny JSON requests. A hostile
+    /// localhost caller must not be able to stream unbounded bodies forever.
+    /// Keep this bounded even when Content-Length is omitted.</summary>
+    internal static async Task<string> ReadLimitedBodyAsync(Stream stream, Encoding encoding,
+        CancellationToken ct = default)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        using var reader = new StreamReader(stream, encoding, detectEncodingFromByteOrderMarks: true,
+            bufferSize: 4096, leaveOpen: true);
+        var result = new StringBuilder();
+        var buffer = new char[4096];
+        int read;
+        while ((read = await reader.ReadAsync(buffer.AsMemory(), timeout.Token)) != 0)
+        {
+            if (read > MaxRequestBodyChars - result.Length)
+                throw new InvalidDataException("Request body exceeds 8 KiB.");
+            result.Append(buffer, 0, read);
+        }
+        return result.ToString();
     }
 
     internal static bool MatchPost(string method, string? path, string pattern, out string id)
@@ -255,8 +290,8 @@ public class HttpServerService : IHostedService
         string? name = null;
         try
         {
-            using var reader = new StreamReader(req.InputStream, req.ContentEncoding);
-            var json = JsonSerializer.Deserialize<JsonElement>(await reader.ReadToEndAsync());
+            var json = JsonSerializer.Deserialize<JsonElement>(
+                await ReadLimitedBodyAsync(req.InputStream, req.ContentEncoding));
             if (json.ValueKind == JsonValueKind.Object && json.TryGetProperty("name", out var n))
                 name = n.GetString();
         }
@@ -308,8 +343,7 @@ public class HttpServerService : IHostedService
     private async Task<(int, string)> HandleAddSource(long appId, HttpListenerRequest req)
     {
         string body;
-        using (var reader = new StreamReader(req.InputStream, req.ContentEncoding))
-            body = await reader.ReadToEndAsync();
+        body = await ReadLimitedBodyAsync(req.InputStream, req.ContentEncoding);
         string source = "";
         try
         {
@@ -318,7 +352,7 @@ public class HttpServerService : IHostedService
                 source = s.GetString() ?? "";
         }
         catch { }
-        PluginLog.Log($"/add-source/{appId} body='{body}' parsed source='{source}'");
+        PluginLog.Log($"/add-source/{appId} selected source '{source[..Math.Min(source.Length, 128)]}'");
         if (string.IsNullOrWhiteSpace(source)) return (400, JsonErr("source is required"));
 
         _services.GetRequiredService<PluginAddService>().Pick(appId, source);
@@ -348,8 +382,7 @@ public class HttpServerService : IHostedService
     private async Task<(int, string)> HandleDownload(long appId, HttpListenerRequest req)
     {
         string body;
-        using (var reader = new StreamReader(req.InputStream, req.ContentEncoding))
-            body = await reader.ReadToEndAsync();
+        body = await ReadLimitedBodyAsync(req.InputStream, req.ContentEncoding);
 
         var json = JsonSerializer.Deserialize<JsonElement>(body);
         // Download is by source NAME (the app's authenticated proxy resolves it). Accept
@@ -498,8 +531,7 @@ public class HttpServerService : IHostedService
     private async Task<(int, string)> HandleOpenUrl(HttpListenerRequest req)
     {
         string body;
-        using (var reader = new StreamReader(req.InputStream, req.ContentEncoding))
-            body = await reader.ReadToEndAsync();
+        body = await ReadLimitedBodyAsync(req.InputStream, req.ContentEncoding);
 
         string url = "";
         try
