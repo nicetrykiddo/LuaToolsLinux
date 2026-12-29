@@ -79,7 +79,25 @@ public class SettingsService
     {
         _dir = Path.Combine(configRoot, "LuaToolsGui");
         _filePath = Path.Combine(_dir, "settings.json");
+        RestrictExistingSettingsPermissions();
         Load(preserveCorrupt);
+    }
+
+    private void RestrictExistingSettingsPermissions()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        foreach (string path in new[] { _filePath, _filePath + ".bak", _filePath + ".corrupt" })
+        {
+            try
+            {
+                if (File.Exists(path) && new FileInfo(path).LinkTarget is null)
+                    File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine("Could not protect saved LuaTools preferences: " + ex.Message);
+            }
+        }
     }
 
     /// <summary>User-chosen Steam folder. Null = auto-detect from registry. Persisted only when set.</summary>
