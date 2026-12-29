@@ -385,13 +385,58 @@ public partial class DepotDownloaderService(
     /// <remarks>The caller MUST delete this when the run finishes — it contains decryption keys.</remarks>
     public static string WriteKeysFile(IReadOnlyDictionary<long, string> keys)
     {
-        Directory.CreateDirectory(Downloads.HttpFileDownloader.StagingFolder);
-        string path = Path.Combine(Downloads.HttpFileDownloader.StagingFolder, $"depotkeys_{Guid.NewGuid():N}.txt");
+        string folder = Downloads.HttpFileDownloader.StagingFolder;
+        if (OperatingSystem.IsLinux())
+        {
+            // /tmp is shared between users. Restrict the entire per-user
+            // staging path, not just the secret file within it.
+            string parent = Path.GetDirectoryName(folder)
+                ?? throw new IOException("Missing depot-key staging directory.");
+            EnsurePrivateStagingDirectory(parent);
+            EnsurePrivateStagingDirectory(folder);
+        }
+        else Directory.CreateDirectory(folder);
 
-        var sb = new StringBuilder();
-        foreach (var (id, key) in keys) sb.Append(id).Append(';').Append(key).Append('\n');
-        File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
-        return path;
+        string path = Path.Combine(folder, $"depotkeys_{Guid.NewGuid():N}.txt");
+        try
+        {
+            var options = new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.Write,
+                Share = FileShare.None
+            };
+            if (OperatingSystem.IsLinux())
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+
+            using (var stream = new FileStream(path, options))
+            using (var writer = new StreamWriter(stream, new UTF8Encoding(false)))
+            {
+                foreach (var (id, key) in keys)
+                    writer.Write($"{id};{key}\n");
+                writer.Flush();
+                stream.Flush(flushToDisk: true);
+            }
+            return path;
+        }
+        catch
+        {
+            try { File.Delete(path); }
+            catch (IOException) { }
+            throw;
+        }
+    }
+
+    private static void EnsurePrivateStagingDirectory(string path)
+    {
+        if (new DirectoryInfo(path).LinkTarget is not null)
+            throw new IOException("Depot-key staging path is a symlink; refusing to expose keys.");
+        Directory.CreateDirectory(path, UnixFileMode.UserRead |
+            UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        if (new DirectoryInfo(path).LinkTarget is not null)
+            throw new IOException("Depot-key staging path changed into a symlink.");
+        File.SetUnixFileMode(path, UnixFileMode.UserRead |
+            UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 
     // ── Process invocation ───────────────────────────────────────────
