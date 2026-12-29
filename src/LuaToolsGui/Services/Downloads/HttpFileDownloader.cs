@@ -37,7 +37,15 @@ internal static class HttpFileDownloader
         string fileName = SafeName(raw, fallbackName);
 
         string directory = stagingDirectory ?? StagingFolder;
-        Directory.CreateDirectory(directory);
+        if (stagingDirectory is null && OperatingSystem.IsLinux())
+        {
+            // Shared /tmp is writable by other users. Avoid following
+            // preexisting attacker-controlled symlinks into our staging path.
+            DepotDownloaderService.EnsurePrivateStagingDirectory(
+                Path.GetDirectoryName(StagingFolder)!);
+            DepotDownloaderService.EnsurePrivateStagingDirectory(StagingFolder);
+        }
+        else Directory.CreateDirectory(directory);
         string id = Guid.NewGuid().ToString("N");
         string filePath = Path.Combine(directory,
             stagingDirectory is null ? id + "-" + fileName : fileName);
