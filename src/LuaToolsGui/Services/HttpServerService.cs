@@ -136,32 +136,38 @@ public class HttpServerService : IHostedService
         var req = ctx.Request;
         var resp = ctx.Response;
 
-        SetCors(resp);
         resp.ContentType = "application/json; charset=utf-8";
 
         try
         {
+            if (!IsTrustedHost(req.Headers["Host"]) ||
+                !IsTrustedBrowserRequest(req.Headers["Origin"], req.Headers["Sec-Fetch-Site"]))
+            {
+                resp.StatusCode = 403;
+                await resp.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(JsonErr("Forbidden origin or Host.")));
+                return;
+            }
+            SetCors(resp, req.Headers["Origin"]);
             string? path = req.Url?.AbsolutePath.TrimEnd('/');
             // Log everything except the noisy status poll.
             if (path is not null && !path.StartsWith("/add-status/") && !path.StartsWith("/has/"))
                 PluginLog.Log($"HTTP {req.HttpMethod} {path}");
             (int status, string body) = path switch
             {
-                // Answer CORS preflight FIRST. Otherwise it matches a POST route (the
-                // matchers ignore method) and returns non-2xx, so the browser blocks the
-                // real request (this is why JSON POSTs like /add-source did nothing).
+                // Only validated browser origins may preflight. The route helpers
+                // enforce methods; a GET must never trigger a destructive POST action.
                 _ when req.HttpMethod == "OPTIONS" => (204, ""),
-                var p when MatchGet(p, "/has/{appid}", out var id) => await HandleHas(long.Parse(id)),
+                var p when MatchGet(req.HttpMethod, p, "/has/{appid}", out var id) => await HandleHas(long.Parse(id)),
                 // Steam-plugin headless add: reflects the app's real DownloadViewModel.
-                var p when MatchPost(p, "/add/{appid}", out var id) => await HandleAdd(long.Parse(id), req),
-                var p when MatchGet(p, "/add-status/{appid}", out var id) => HandleAddStatus(long.Parse(id)),
-                var p when MatchPost(p, "/add-source/{appid}", out var id) => await HandleAddSource(long.Parse(id), req),
-                var p when MatchPost(p, "/check-sources/{appid}", out var id) => await HandleCheckSources(long.Parse(id)),
-                var p when MatchPost(p, "/download/{appid}", out var id) => await HandleDownload(long.Parse(id), req),
-                var p when MatchGet(p, "/download-status/{appid}", out var id) => HandleStatus(long.Parse(id)),
-                var p when MatchPost(p, "/cancel/{appid}", out var id) => HandleCancel(long.Parse(id)),
-                var p when MatchPost(p, "/remove/{appid}", out var id) => HandleRemove(long.Parse(id)),
-                var p when MatchPost(p, "/open/fix/{appid}", out var id) => HandleOpenFix(long.Parse(id)),
+                var p when MatchPost(req.HttpMethod, p, "/add/{appid}", out var id) => await HandleAdd(long.Parse(id), req),
+                var p when MatchGet(req.HttpMethod, p, "/add-status/{appid}", out var id) => HandleAddStatus(long.Parse(id)),
+                var p when MatchPost(req.HttpMethod, p, "/add-source/{appid}", out var id) => await HandleAddSource(long.Parse(id), req),
+                var p when MatchPost(req.HttpMethod, p, "/check-sources/{appid}", out var id) => await HandleCheckSources(long.Parse(id)),
+                var p when MatchPost(req.HttpMethod, p, "/download/{appid}", out var id) => await HandleDownload(long.Parse(id), req),
+                var p when MatchGet(req.HttpMethod, p, "/download-status/{appid}", out var id) => HandleStatus(long.Parse(id)),
+                var p when MatchPost(req.HttpMethod, p, "/cancel/{appid}", out var id) => HandleCancel(long.Parse(id)),
+                var p when MatchPost(req.HttpMethod, p, "/remove/{appid}", out var id) => HandleRemove(long.Parse(id)),
+                var p when MatchPost(req.HttpMethod, p, "/open/fix/{appid}", out var id) => HandleOpenFix(long.Parse(id)),
                 "/open/settings" when req.HttpMethod == "POST" => HandleOpenSettings(),
                 "/open-url" when req.HttpMethod == "POST" => await HandleOpenUrl(req),
                 "/restart-steam" when req.HttpMethod == "POST" => HandleRestartSteam(),
@@ -189,23 +195,43 @@ public class HttpServerService : IHostedService
         }
     }
 
-    private static bool MatchGet(string? path, string pattern, out string id)
+    internal static bool MatchGet(string method, string? path, string pattern, out string id)
     {
         id = "";
-        if (path is null) return false;
+        if (method != "GET" || path is null) return false;
         var parts = pattern.TrimEnd('/').Split('/');
         var pathParts = path.Split('/');
         if (parts.Length != pathParts.Length) return false;
         for (int i = 0; i < parts.Length; i++)
         {
-            if (parts[i].StartsWith("{")) { id = pathParts[i]; continue; }
+            if (parts[i].StartsWith("{"))
+            {
+                if (!uint.TryParse(pathParts[i], System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out uint app) || app == 0)
+                    return false;
+                id = pathParts[i];
+                continue;
+            }
             if (!string.Equals(parts[i], pathParts[i], StringComparison.OrdinalIgnoreCase)) return false;
         }
         return !string.IsNullOrEmpty(id);
     }
 
-    private static bool MatchPost(string? path, string pattern, out string id) =>
-        MatchGet(path, pattern, out id);
+    internal static bool MatchPost(string method, string? path, string pattern, out string id) =>
+        method == "POST" && MatchGet("GET", path, pattern, out id);
+
+    internal static bool IsTrustedHost(string? host) =>
+        host is "127.0.0.1:6767" or "localhost:6767" or "127.0.0.1" or "localhost";
+
+    internal static bool IsTrustedBrowserRequest(string? origin, string? fetchSite)
+    {
+        if (origin is not null)
+            return origin is "https://store.steampowered.com" or
+                "http://127.0.0.1:6767" or "http://localhost:6767";
+        // Native Steam plugin/curl requests have no browser Origin and no
+        // Fetch Metadata. Modern browsers expose cross-site requests here.
+        return fetchSite is not "cross-site";
+    }
 
     // ── Endpoint handlers ─────────────────────────────────────────────
 
@@ -417,16 +443,14 @@ public class HttpServerService : IHostedService
     {
         try
         {
-            _cache.RemoveLoadedAppId(appId); // also drop it from the "recently added" popup list
-            var path = _installer.ReadInstalledLua(appId);
-            if (path is not null)
-            {
-                File.Delete(path);
-                var disabled = Path.Combine(Path.GetDirectoryName(path)!, $"{appId}.lua.disabled");
-                if (File.Exists(disabled)) File.Delete(disabled);
-                return (200, Json(new { success = true, deleted = new[] { path }, count = 1 }));
-            }
-            return (200, Json(new { success = true, deleted = Array.Empty<string>(), count = 0 }));
+            // Never delete stplug-in directly. That left LuaTools-managed
+            // AdditionalApps and depot keys behind, recreating stale games
+            // after the next Steam restart.
+            var vault = _services.GetRequiredService<LuaVault>();
+            string status = LuaToolsCleanup.Remove(appId, _steam, vault, _cache);
+            if (status.Contains("cleanup failed", StringComparison.OrdinalIgnoreCase))
+                return (409, JsonErr(status));
+            return (200, Json(new { success = true, message = status }));
         }
         catch (Exception ex)
         {
@@ -585,9 +609,12 @@ public class HttpServerService : IHostedService
 
     // ── Helpers ───────────────────────────────────────────────────────
 
-    private static void SetCors(HttpListenerResponse resp)
+    private static void SetCors(HttpListenerResponse resp, string? origin)
     {
-        resp.AddHeader("Access-Control-Allow-Origin", "*");
+        resp.AddHeader("Vary", "Origin");
+        if (origin is "https://store.steampowered.com" or
+            "http://127.0.0.1:6767" or "http://localhost:6767")
+            resp.AddHeader("Access-Control-Allow-Origin", origin);
         resp.AddHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
         resp.AddHeader("Access-Control-Allow-Headers", "Content-Type");
     }
