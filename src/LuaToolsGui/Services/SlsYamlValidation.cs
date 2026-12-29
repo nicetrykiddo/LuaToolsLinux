@@ -82,6 +82,8 @@ internal static class SlsYamlValidation
             try { acquired = gate.WaitOne(TimeSpan.FromSeconds(10)); }
             catch (AbandonedMutexException) { acquired = true; }
             if (!acquired) throw new IOException("SLSsteam config is busy.");
+            if (new FileInfo(path).LinkTarget is not null)
+                throw new IOException("SLSsteam config is a symlink; refusing to replace it.");
             string original = File.ReadAllText(path);
             string repaired = NormalizeKnownListIndentation(original);
             Validate(repaired);
@@ -91,7 +93,7 @@ internal static class SlsYamlValidation
             {
                 File.WriteAllText(temp, repaired);
                 if (OperatingSystem.IsLinux())
-                    File.SetUnixFileMode(temp, File.GetUnixFileMode(path));
+                    File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
                 BackupIfMissing(path);
                 File.Move(temp, path, overwrite: true);
                 return true;
