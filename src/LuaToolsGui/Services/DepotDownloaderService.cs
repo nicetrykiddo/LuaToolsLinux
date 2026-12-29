@@ -427,7 +427,7 @@ public partial class DepotDownloaderService(
         }
     }
 
-    private static void EnsurePrivateStagingDirectory(string path)
+    internal static void EnsurePrivateStagingDirectory(string path)
     {
         if (new DirectoryInfo(path).LinkTarget is not null)
             throw new IOException("Depot-key staging path is a symlink; refusing to expose keys.");
