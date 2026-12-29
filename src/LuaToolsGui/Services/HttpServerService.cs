@@ -217,8 +217,11 @@ public class HttpServerService : IHostedService
         return !string.IsNullOrEmpty(id);
     }
 
-    internal static bool MatchPost(string method, string? path, string pattern, out string id) =>
-        method == "POST" && MatchGet("GET", path, pattern, out id);
+    internal static bool MatchPost(string method, string? path, string pattern, out string id)
+    {
+        id = "";
+        return method == "POST" && MatchGet("GET", path, pattern, out id);
+    }
 
     internal static bool IsTrustedHost(string? host) =>
         host is "127.0.0.1:6767" or "localhost:6767" or "127.0.0.1" or "localhost";
