@@ -6,13 +6,23 @@ using System.Text.Json;
 namespace LuaToolsGui.Services;
 
 /// <summary>
-/// Anonymous app-launch analytics via a self-hosted Umami instance. Posts a single "app_launch" event
-/// per launch to Umami's /api/send (the same endpoint the browser script calls). No personal data.
-/// Just an event name + app version. Best-effort fire-and-forget: never throws, never blocks startup.
+/// Optional app-launch analytics via a self-hosted Umami instance. The
+/// payload contains only an event name and app version; the remote server can
+/// still see the request's IP address. Explicit opt-in is required.
 /// </summary>
 public class AnalyticsService
 {
-    private readonly HttpClient _http = AppHttp.Create(TimeSpan.FromSeconds(10));
+    private readonly HttpClient _http;
+    private readonly SettingsService _settings;
+
+    public AnalyticsService(SettingsService settings) : this(
+        settings, AppHttp.Create(TimeSpan.FromSeconds(10))) { }
+
+    internal AnalyticsService(SettingsService settings, HttpClient http)
+    {
+        _settings = settings;
+        _http = http;
+    }
 
     private static readonly string Version =
         Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()
@@ -22,6 +32,9 @@ public class AnalyticsService
     /// <summary>Report one app launch. Silent no-op on any failure.</summary>
     public async Task TrackAppLaunchAsync(CancellationToken ct = default)
     {
+        // App-launch telemetry reaches an external service and reveals the
+        // caller's IP address. It must NEVER be transmitted before consent.
+        if (!_settings.AnonymousTelemetry) return;
         try
         {
             // Sent as a PAGEVIEW (no event "name") to /launch/<version>. Umami surfaces this directly in
