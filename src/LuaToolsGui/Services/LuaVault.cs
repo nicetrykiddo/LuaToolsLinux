@@ -480,7 +480,7 @@ public class LuaVault
             _nativeSync?.Invoke(appId, live);
             nativeSyncConfirmed = true;
             SetEditBase(appId, null); // live matches a stored variant again, no pending edit
-            VaultChanged?.Invoke(appId);
+            NotifyCommittedEdit(appId);
             return true;
         }
         catch (Exception ex)
@@ -493,6 +493,18 @@ public class LuaVault
         {
             if (staged is not null)
                 try { File.Delete(staged); } catch { /* best effort */ }
+        }
+    }
+
+    private void NotifyCommittedEdit(long appId)
+    {
+        try { VaultChanged?.Invoke(appId); }
+        catch (Exception ex)
+        {
+            // UI subscribers are observers, not part of the file transaction.
+            // A broken refresh callback must not report failure once both the
+            // active Lua and native depot configuration were committed.
+            Console.Error.WriteLine("Lua saved, but the UI refresh callback failed: " + ex.Message);
         }
     }
 
@@ -535,7 +547,7 @@ public class LuaVault
             _nativeSync?.Invoke(appId, live);
             nativeSyncConfirmed = true;
             StampNow(live);
-            VaultChanged?.Invoke(appId);
+            NotifyCommittedEdit(appId);
             return true;
         }
         catch (Exception ex)
