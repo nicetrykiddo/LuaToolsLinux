@@ -295,7 +295,9 @@ public class HttpServerService : IHostedService
             if (json.ValueKind == JsonValueKind.Object && json.TryGetProperty("name", out var n))
                 name = n.GetString();
         }
-        catch { }
+        catch (InvalidDataException) { throw; }
+        catch (JsonException) { /* missing name: service will retrieve it */ }
+        catch (ArgumentException) { /* missing name: service will retrieve it */ }
         _services.GetRequiredService<PluginAddService>().Start(appId, name);
         return (200, Json(new { success = true }));
     }
@@ -352,7 +354,7 @@ public class HttpServerService : IHostedService
                 source = s.GetString() ?? "";
         }
         catch { }
-        PluginLog.Log($"/add-source/{appId} selected source '{source[..Math.Min(source.Length, 128)]}'");
+        PluginLog.Log($"/add-source/{appId} source selected (length {source.Length})");
         if (string.IsNullOrWhiteSpace(source)) return (400, JsonErr("source is required"));
 
         _services.GetRequiredService<PluginAddService>().Pick(appId, source);
