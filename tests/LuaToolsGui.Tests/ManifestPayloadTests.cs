@@ -94,7 +94,11 @@ public sealed class ManifestPayloadTests
                 installer, new DownloadedFile(staged, downloadName), 2406770, allowOverwrite: false);
 
             Assert.Equal(success, result.LuaInstalled);
-            Assert.Equal(success, File.Exists(Path.Combine(steamRoot, "config", "stplug-in", "2406770.lua")));
+            string installed = Path.Combine(steamRoot, "config", "stplug-in", "2406770.lua");
+            Assert.Equal(success, File.Exists(installed));
+            if (success && OperatingSystem.IsLinux())
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                    File.GetUnixFileMode(installed));
         }
         finally { Directory.Delete(root, recursive: true); }
     }
