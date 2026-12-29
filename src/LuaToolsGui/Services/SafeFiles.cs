@@ -30,6 +30,10 @@ internal static class SafeFiles
                 }
                 dest.Flush(flushToDisk: true);
             }
+            // Lua sources contain depot keys. Respect no broader permissions
+            // than owner read/write regardless of the user's umask.
+            if (OperatingSystem.IsLinux())
+                File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
             File.Move(tmp, destination, overwrite: true);
         }
         finally
