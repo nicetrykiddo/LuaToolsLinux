@@ -447,6 +447,7 @@ public class LuaVault
         string? staged = null;
         byte[]? previous = null;
         bool replacedLive = false;
+        bool nativeSyncConfirmed = false;
 
         try
         {
@@ -477,13 +478,14 @@ public class LuaVault
             // pins, not merely overwrite stplug-in. If that fails, restore the
             // previous Lua so Steam never silently runs a mismatched plan.
             _nativeSync?.Invoke(appId, live);
+            nativeSyncConfirmed = true;
             SetEditBase(appId, null); // live matches a stored variant again, no pending edit
             VaultChanged?.Invoke(appId);
             return true;
         }
         catch (Exception ex)
         {
-            if (replacedLive) RestoreAfterSyncFailure(live, previous);
+            if (replacedLive && !nativeSyncConfirmed) RestoreAfterSyncFailure(live, previous);
             Console.Error.WriteLine("Could not apply Lua build or synchronize native depots: " + ex.Message);
             return false;
         }
@@ -521,6 +523,7 @@ public class LuaVault
         if (live is null) return false;
         byte[]? previous = null;
         bool replacedLive = false;
+        bool nativeSyncConfirmed = false;
         try
         {
             if (_nativeSync is not null && File.Exists(live))
@@ -530,13 +533,14 @@ public class LuaVault
             SafeFiles.WriteReplace(data, live, maxBytes: 16 * 1024 * 1024);
             replacedLive = true;
             _nativeSync?.Invoke(appId, live);
+            nativeSyncConfirmed = true;
             StampNow(live);
             VaultChanged?.Invoke(appId);
             return true;
         }
         catch (Exception ex)
         {
-            if (replacedLive) RestoreAfterSyncFailure(live, previous);
+            if (replacedLive && !nativeSyncConfirmed) RestoreAfterSyncFailure(live, previous);
             Console.Error.WriteLine("Could not write Lua or synchronize SLSsteam depots: " + ex.Message);
             return false;
         }
