@@ -149,6 +149,21 @@ public class LaunchModStoreTests : IDisposable
     }
 
     [Fact]
+    public void LaunchOptionsAndBackupsRemainPrivate()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var store = new LaunchModStore(_path);
+        store.Save(603750, 42, Options("Game.exe"), Options("Mod1.exe"));
+        store.Save(603750, 42, Options("Game.exe"), Options("Mod2.exe"));
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite,
+            File.GetUnixFileMode(_path));
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite,
+            File.GetUnixFileMode(_path + ".bak"));
+        Assert.Empty(Directory.EnumerateFiles(_tmp, "*.tmp"));
+        Assert.Equal("Mod2.exe", new LaunchModStore(_path).Get(603750)!.Desired.Single().Executable);
+    }
+
+    [Fact]
     public void CorruptFile_IsPreservedNotSilentlyReset()
     {
         File.WriteAllText(_path, "{ this is not json");
