@@ -145,10 +145,10 @@ internal static class SlsAppRegistration
             {
                 File.WriteAllText(tmp, updated);
                 if (OperatingSystem.IsLinux())
-                    // An imported depot key is sensitive. Never publish a config
-                    // containing DecryptionKeys with group/world read permissions.
-                    File.SetUnixFileMode(tmp, File.GetUnixFileMode(path) &
-                        (UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute));
+                    // An imported depot key is sensitive. Even if the original
+                    // YAML was accidentally world-readable, the replacement is
+                    // always readable and writable by its owner ONLY.
+                    File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
                 SlsYamlValidation.BackupIfMissing(path);
                 File.Move(tmp, path, overwrite: true);
             }
