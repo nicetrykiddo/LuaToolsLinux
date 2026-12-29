@@ -18,20 +18,25 @@ public record DownloadedFile(string FilePath, string FileName);
 public class LuaToolsApiClient
 {
     private readonly HttpClient _http;
+    private readonly HttpClient _signedHttp;
     private readonly Func<Task<string>> _getAccessToken;
     private readonly SteamAppInfoCache _appInfo;
     private readonly CoverCache _covers;
 
     public LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, CoverCache covers)
         : this(AppHttp.Create(TimeSpan.FromMinutes(5), new Uri(AppConfig.ApiBaseUrl)),
-            auth.GetValidAccessTokenAsync, appInfo, covers)
+            auth.GetValidAccessTokenAsync, appInfo, covers,
+            AppHttp.CreateNoRedirect(TimeSpan.FromMinutes(5)))
     {
     }
 
     internal LuaToolsApiClient(HttpClient http, Func<Task<string>> getAccessToken,
-        SteamAppInfoCache appInfo, CoverCache covers)
+        SteamAppInfoCache appInfo, CoverCache covers, HttpClient? signedHttp = null)
     {
         _http = http;
+        // Mock clients without a separate signed handler preserve test
+        // injection; production always uses the no-redirect handler above.
+        _signedHttp = signedHttp ?? http;
         _getAccessToken = getAccessToken;
         _appInfo = appInfo;
         _covers = covers;
@@ -295,20 +300,38 @@ public class LuaToolsApiClient
     private async Task<DownloadedFile> DownloadFromUrlAsync(
         string url, string fallbackName, IProgress<DownloadProgress>? progress, CancellationToken ct)
     {
-        // New request (not via SendAsync) so no Bearer header and the absolute URL isn't prefixed.
-        // A signed download URL must not redirect us into plaintext HTTP.
-        if (!IsSafeSignedDownloadUrl(url))
-            throw new ApiException("Refusing an insecure signed download URL. HTTPS is required.");
-        using var req = new HttpRequestMessage(HttpMethod.Get, url);
-        using var res = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
-        // Real HttpClient supplies RequestMessage on redirects; lightweight
-        // fake handlers used in tests may leave it null. In that case the
-        // original request has already passed the same HTTPS validation.
-        if (!IsSafeSignedDownloadUrl(
-                (res.RequestMessage?.RequestUri ?? req.RequestUri)?.AbsoluteUri))
-            throw new ApiException("Signed download was redirected to an insecure URL.");
-        if (!res.IsSuccessStatusCode)
-            throw new ApiException(string.Format(Resources.Strings.Api_Err_DownloadFailed, (int)res.StatusCode), res.StatusCode);
-        return await HttpFileDownloader.SaveResponseAsync(res, fallbackName, progress, ct);
+        // Signed URLs carry bearer-like secrets in their query strings.
+        // Validate BEFORE making each network request. The production client
+        // disables redirects so an HTTPS->HTTP redirect cannot leak the token.
+        Uri target = Uri.TryCreate(url, UriKind.Absolute, out var parsed) &&
+                     IsSafeSignedDownloadUrl(url)
+            ? parsed : throw new ApiException("Refusing an insecure signed download URL.");
+
+        for (int redirects = 0; redirects <= 5; redirects++)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, target);
+            using var res = await _signedHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+
+            if ((int)res.StatusCode is >= 300 and < 400 && res.Headers.Location is { } location)
+            {
+                Uri next = location.IsAbsoluteUri ? location : new Uri(target, location);
+                if (!IsSafeSignedDownloadUrl(next.AbsoluteUri))
+                    throw new ApiException("Signed download was redirected to an insecure URL.");
+                target = next;
+                continue;
+            }
+
+            // Also reject an unexpectedly redirected response from externally
+            // injected/mock handlers that do not support our redirect policy.
+            if (res.RequestMessage?.RequestUri is { } final &&
+                !IsSafeSignedDownloadUrl(final.AbsoluteUri))
+                throw new ApiException("Signed download reached an insecure URL.");
+            if (!res.IsSuccessStatusCode)
+                throw new ApiException(
+                    string.Format(Resources.Strings.Api_Err_DownloadFailed, (int)res.StatusCode),
+                    res.StatusCode);
+            return await HttpFileDownloader.SaveResponseAsync(res, fallbackName, progress, ct);
+        }
+        throw new ApiException("Signed download redirected too many times.");
     }
 }
