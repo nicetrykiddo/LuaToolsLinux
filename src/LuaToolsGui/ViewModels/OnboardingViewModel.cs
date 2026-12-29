@@ -106,6 +106,12 @@ public partial class OnboardingViewModel : ObservableObject
             if (!_steam.IsValid)
                 throw new InvalidOperationException("Native Steam was not found. Install Steam or select its location in Settings.");
 
+            // Do not silently mark first-run setup complete when a packaged startup
+            // component is missing. It needs the installer, not an unsafe rootless
+            // attempt to create system package files behind the user's back.
+            if (!OverlayAutoStart.HasWatcher)
+                optionalErrors.Add("Automatic Store integration is missing. Install the Arch package or use the portable installer, then retry.");
+
             if (InstallPlugin && !_pluginDone)
             {
                 SetupMessage = "Configuring Steam Store integration…";

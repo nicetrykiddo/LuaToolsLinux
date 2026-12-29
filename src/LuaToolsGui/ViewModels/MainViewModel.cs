@@ -10,7 +10,6 @@ public partial class MainViewModel : ObservableObject
     private readonly AuthService _auth;
     private readonly SteamService _steam;
     private readonly ToastService _toast;
-    private readonly Func<Type, object?> _pageResolver;
 
     public OnboardingViewModel Onboarding { get; }
 
@@ -73,7 +72,6 @@ public partial class MainViewModel : ObservableObject
         _steam = steam;
         _toast = toast;
         Onboarding = onboarding;
-        _pageResolver = _ => null;
         _auth.AuthStateChanged += () => IsGuest = _auth.IsGuest;
     }
 

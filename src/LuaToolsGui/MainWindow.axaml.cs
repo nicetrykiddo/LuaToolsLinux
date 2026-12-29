@@ -439,10 +439,6 @@ public partial class MainWindow : Window
         Activate();
     }
 
-    public void StartSilent() { }
-
-    public void ShowInstallNotification(string message, bool error) { }
-
     private async void RestartSteam_Click(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not MainViewModel vm) return;
