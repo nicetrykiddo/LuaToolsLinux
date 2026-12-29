@@ -85,4 +85,55 @@ public sealed class SlsNativeDepotIntegrationTests
         Assert.Contains("960991: 987654321 # LuaToolsLinux:960990", second);
         Assert.Contains("105601: 98765", second);
     }
+    [Fact]
+    public void ManagedAppAndNativeDepotsCommitAndCleanupTogether()
+    {
+        string root = Directory.CreateTempSubdirectory("luatools-sls-atomic-").FullName;
+        try
+        {
+            string config = Path.Combine(root, "config.yaml");
+            const string original = "API: yes\nAdditionalApps:\n  - 532210\n" +
+                "AdditionalDepots:\n  - 532211\nDisableUpdates: no\n";
+            File.WriteAllText(config, original);
+
+            Assert.True(SlsNativeDepotIntegration.SyncManagedApp(960990, Game(), config));
+            string after = File.ReadAllText(config);
+            Assert.Contains("  - 960990 # LuaToolsLinux-managed", after);
+            Assert.Contains("  - 960991 # LuaToolsLinux:960990", after);
+            Assert.Contains("  960991: \\"" + Key + "\\" # LuaToolsLinux:960990", after);
+            Assert.True(SlsAppRegistration.IsRegistered(960990, config));
+            Assert.False(SlsNativeDepotIntegration.SyncManagedApp(960990, Game(), config));
+
+            Assert.True(SlsNativeDepotIntegration.RemoveManagedApp(960990, config));
+            Assert.False(SlsAppRegistration.IsRegistered(960990, config));
+            string cleaned = File.ReadAllText(config);
+            Assert.DoesNotContain("LuaToolsLinux", cleaned);
+            Assert.Contains("  - 532210", cleaned);
+            Assert.Contains("  - 532211", cleaned);
+            Assert.False(SlsNativeDepotIntegration.RemoveManagedApp(960990, config));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void InvalidDepotKeyCannotLeaveOrphanLibraryRegistration()
+    {
+        string root = Directory.CreateTempSubdirectory("luatools-sls-atomic-invalid-").FullName;
+        try
+        {
+            string config = Path.Combine(root, "config.yaml");
+            const string original = "API: yes\nAdditionalApps: []\n";
+            File.WriteAllText(config, original);
+            var invalid = Game() with
+            {
+                Entries = [new LuaEntry(960991, "bad-key", null, null, null)]
+            };
+            Assert.Throws<InvalidDataException>(() =>
+                SlsNativeDepotIntegration.SyncManagedApp(960990, invalid, config));
+            Assert.Equal(original, File.ReadAllText(config));
+            Assert.False(File.Exists(config + ".luatools.bak"));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
 }
