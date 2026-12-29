@@ -92,13 +92,12 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
         {
             try
             {
-                bool registered = SlsAppRegistration.Register(appId);
                 string? live = ReadInstalledLua(appId);
                 var lua = live is null ? null : LuaFileParser.Parse(live, appId);
                 if (lua is null || lua.BaseAppId != appId)
                     throw new InvalidDataException("Installed Lua could not be parsed for native depot synchronization.");
-                bool synced = SlsNativeDepotIntegration.Sync(appId, lua);
-                if (registered || synced)
+                bool synced = SlsNativeDepotIntegration.SyncManagedApp(appId, lua);
+                if (synced)
                     Console.WriteLine($"LuaTools registered app {appId} and its native depots with SLSsteam. Restart Steam to load the new download plan.");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
