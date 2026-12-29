@@ -144,11 +144,10 @@ public class SteamlessService(GithubProxy gh, SteamLibraryService library, Steam
                 string unpacked = exe + ".unpacked.exe";
                 if (File.Exists(unpacked))
                 {
-                    // Back the original up (only once, never clobber a known-good .bak), then swap in.
-                    string bak = exe + ".bak";
-                    if (!File.Exists(bak)) File.Copy(exe, bak);
-                    File.Delete(exe);
-                    File.Move(unpacked, exe);
+                    // Preserve the current executable until an already-written
+                    // replacement has passed validation; atomically rename over
+                    // it on the same filesystem so failure never leaves a gap.
+                    CommitPatchedExecutable(exe, unpacked);
                     patched++;
                 }
                 else
@@ -164,6 +163,27 @@ public class SteamlessService(GithubProxy gh, SteamLibraryService library, Steam
             }
         }
         return new SteamlessResult(patched, unchanged, exes.Count, null);
+    }
+
+    internal static void CommitPatchedExecutable(string exe, string unpacked)
+    {
+        if (!File.Exists(exe) || !File.Exists(unpacked) ||
+            new FileInfo(exe).LinkTarget is not null ||
+            new FileInfo(unpacked).LinkTarget is not null)
+            throw new InvalidDataException("Missing or unsafe executable replacement.");
+        if (new FileInfo(unpacked).Length == 0)
+            throw new InvalidDataException("Refusing a zero-length executable replacement.");
+        if (!string.Equals(Path.GetDirectoryName(Path.GetFullPath(exe)),
+            Path.GetDirectoryName(Path.GetFullPath(unpacked)),
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            throw new InvalidDataException("Executable replacement must use the same directory.");
+
+        string bak = exe + ".bak";
+        if (!File.Exists(bak)) File.Copy(exe, bak, overwrite: false);
+        // Wine/Steam executable launch permissions must survive the swap.
+        if (OperatingSystem.IsLinux())
+            File.SetUnixFileMode(unpacked, File.GetUnixFileMode(exe));
+        File.Move(unpacked, exe, overwrite: true);
     }
 
     /// <summary>The exe(s) to patch: precise from Steam's launch config, else a filtered folder scan.</summary>
