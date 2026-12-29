@@ -26,8 +26,14 @@ internal static class SlsAppRegistration
         path ??= SlsConfig.ConfigPath;
         if (!File.Exists(path))
             throw new FileNotFoundException("SLSsteam config.yaml is missing; Lua imported, but Steam Library registration was not possible.", path);
-        return Change(path, text =>
-        {
+        return Change(path, text => RegisterText(appId, text));
+    }
+
+    // A pure transform allows app and depot changes to be committed in one
+    // validated, atomic configuration replacement.
+    internal static string? RegisterText(long appId, string text)
+    {
+            ValidateId(appId);
             var stream = Parse(text);
             var root = (YamlMappingNode)stream.Documents[0].RootNode;
             var key = new YamlScalarNode("AdditionalApps");
@@ -69,7 +75,6 @@ internal static class SlsAppRegistration
                 lines.Insert(boundary, entry);
             }
             return string.Join(lineEnding, lines).TrimEnd('\r', '\n') + lineEnding;
-        });
     }
 
     internal static bool UnregisterManaged(long appId, string? path = null)
@@ -77,8 +82,12 @@ internal static class SlsAppRegistration
         ValidateId(appId);
         path ??= SlsConfig.ConfigPath;
         if (!File.Exists(path)) return false;
-        return Change(path, text =>
-        {
+        return Change(path, text => UnregisterManagedText(appId, text));
+    }
+
+    internal static string? UnregisterManagedText(long appId, string text)
+    {
+            ValidateId(appId);
             Parse(text);
             var lines = text.Replace("\r\n", "\n").Split('\n').ToList();
             int header = lines.FindIndex(line => Heading.IsMatch(line) || EmptyHeading.IsMatch(line));
@@ -94,7 +103,6 @@ internal static class SlsAppRegistration
             lines.RemoveAt(managed);
             string lineEnding = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
             return string.Join(lineEnding, lines).TrimEnd('\r', '\n') + lineEnding;
-        });
     }
 
     internal static bool IsRegistered(long appId, string? path = null)
