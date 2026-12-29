@@ -97,6 +97,9 @@ public partial class SettingsViewModel : ObservableObject
         if (!_loadingSharedSettings) _settings.FastFetch = value;
     }
 
+    public bool DonationTransportSecure => DonateKeysService.HasSecureDonationEndpoint;
+    public bool DonationTransportUnavailable => !DonationTransportSecure;
+
     /// <summary>Donate spare Steam decryption keys to the community pool. Persisted via SettingsService.</summary>
     [ObservableProperty] private bool _donateKeys;
 
