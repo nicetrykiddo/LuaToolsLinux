@@ -60,6 +60,26 @@ public class CefInjectorService : IHostedService
         }
         throw new HttpRequestException("Steam's browser debug endpoint is unavailable.");
     }
+    // Steam's CDP tab URLs are untrusted navigation data. Matching a host
+    // substring admits https://evil.example/?next=store.steampowered.com and
+    // exposes the legacy browser-to-localhost RPC bridge on that page.
+    internal const string TrustedStoreOrigin = "https://store.steampowered.com";
+
+    internal static bool IsTrustedStoreTab(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var parsed) &&
+        parsed.Scheme == Uri.UriSchemeHttps &&
+        parsed.IsDefaultPort &&
+        parsed.UserInfo.Length == 0 &&
+        parsed.Host.Equals("store.steampowered.com", StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsLocalCdpSocket(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var parsed) &&
+        parsed.Scheme == "ws" &&
+        parsed.Port is > 0 and <= 65535 &&
+        parsed.UserInfo.Length == 0 &&
+        parsed.Host is "127.0.0.1" or "localhost" &&
+        parsed.AbsolutePath.StartsWith("/devtools/page/", StringComparison.Ordinal);
+
     private const string BaseUrl = "http://127.0.0.1:6767";
 
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
@@ -165,7 +185,9 @@ public class CefInjectorService : IHostedService
                         // injected by tab ID" is the wrong signal. Check liveness in the CURRENT context every
                         // cycle instead (window.__LuaToolsReady, set as the last statement of luatools.js's
                         // main IIFE) and re-inject whenever it's gone.
-                        var script = _polyfillJs + "\n" + _luatoolsJs;
+                        var script =
+                            "if (location.origin === 'https://store.steampowered.com') {\n" +
+                            _polyfillJs + "\n" + _luatoolsJs + "\n}";
                         var live = new List<(string, string)>();
                         var seen = new HashSet<string>();
                         foreach (var tab in tabs)
@@ -176,9 +198,9 @@ public class CefInjectorService : IHostedService
                             // to the home page, which has no "/app/" in its URL, so the old "/app/"-only filter
                             // meant the icon/popup never appeared there. luatools.js itself gates the per-game
                             // "Add via LuaTools" button to /app/ pages internally, so injecting store-wide is safe.
-                            if (tab.Url?.Contains("store.steampowered.com", StringComparison.OrdinalIgnoreCase) == true
-                                && !string.IsNullOrEmpty(tab.WebSocketDebuggerUrl)
-                                && !string.IsNullOrEmpty(tab.Id))
+                            if (IsTrustedStoreTab(tab.Url) &&
+                                IsLocalCdpSocket(tab.WebSocketDebuggerUrl) &&
+                                !string.IsNullOrEmpty(tab.Id))
                             {
                                 seen.Add(tab.Id!);
                                 // EvaluateReturnAsync's value.GetString() throws (silently, falling through to
@@ -220,7 +242,8 @@ public class CefInjectorService : IHostedService
         try
         {
             var pendingJson = await EvaluateReturnAsync(tabId, wsUrl,
-                "JSON.stringify(Object.values(window.Millennium._pending||{}).map(function(r){return{m:r.method,a:JSON.stringify(r.args)}}))", ct);
+                "location.origin === 'https://store.steampowered.com' && window.Millennium ? " +
+                "JSON.stringify(Object.values(window.Millennium._pending||{}).map(function(r){return{m:r.method,a:JSON.stringify(r.args)}})) : '[]'", ct);
 
             if (string.IsNullOrWhiteSpace(pendingJson) || pendingJson == "[]" || pendingJson == "null")
                 return;
@@ -244,6 +267,7 @@ public class CefInjectorService : IHostedService
 
             var respArray = JsonSerializer.Serialize(responses);
             await EvaluateReturnAsync(tabId, wsUrl,
+                "if (location.origin === 'https://store.steampowered.com' && window.Millennium) " +
                 "(function(r){var ks=Object.keys(window.Millennium._pending);for(var i=0;i<ks.length&&i<r.length;i++){var id=ks[i];window.Millennium._readyResponses[id]=r[i];delete window.Millennium._pending[id];}})(" + respArray + ");", ct);
         }
         catch { }
@@ -323,6 +347,8 @@ public class CefInjectorService : IHostedService
             EvictSocket(tabId); // stale (closed/aborted). Drop and reopen below
         }
 
+        if (!IsLocalCdpSocket(wsUrl))
+            throw new InvalidDataException("Refusing a nonlocal or unexpected Steam browser debug socket.");
         var ws = new ClientWebSocket();
         await ws.ConnectAsync(new Uri(wsUrl), ct);
         _sockets[tabId] = ws;
