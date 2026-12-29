@@ -649,5 +649,18 @@ public class LuaVaultTests : IDisposable
         Assert.Equal(1, calls);
     }
 
+    [Fact]
+    public void UIObserverCannotTurnCommittedNativeLuaEditIntoReportedFailure()
+    {
+        WriteLive(AutoUpdatingLua);
+        int synchronizations = 0;
+        var vault = new LuaVault(() => _plugIn, Path.Combine(_tmp, "sync-observer"),
+            (_, _) => synchronizations++);
+        vault.VaultChanged += _ => throw new InvalidOperationException("UI already closed");
+        Assert.True(vault.WriteLive(AppId, PinnedBuildLua));
+        Assert.Equal(PinnedBuildLua, ReadLive());
+        Assert.Equal(1, synchronizations);
+    }
+
 }
     
