@@ -139,10 +139,20 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
         string staging = Path.Combine(Path.GetDirectoryName(dest)!, $".{Guid.NewGuid():N}.tmp");
         try
         {
+            // Imported Lua files contain depot decryption keys. The staging
+            // filename is unpredictable, but it MUST also have 0600 mode from
+            // creation, and never rely on the user's umask.
+            if (new FileInfo(sourceLuaPath).Length > 16 * 1024 * 1024)
+                throw new InvalidDataException("Lua source exceeds 16 MiB.");
             if (AutoUpdate && !forceLocked)
-                File.WriteAllText(staging, CommentOutManifestPins(File.ReadAllText(sourceLuaPath)));
-            else
-                File.Copy(sourceLuaPath, staging, overwrite: false);
+            {
+                using var text = new MemoryStream(
+                    System.Text.Encoding.UTF8.GetBytes(
+                        CommentOutManifestPins(File.ReadAllText(sourceLuaPath))),
+                    writable: false);
+                SafeFiles.WriteReplace(text, staging, 16 * 1024 * 1024);
+            }
+            else SafeFiles.CopyReplace(sourceLuaPath, staging, 16 * 1024 * 1024);
             StampNow(staging);
             File.Move(staging, dest, overwrite: allowOverwrite);
         }
@@ -299,7 +309,7 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
             {
                 // Verify the staged bytes, then replace an invalid cache entry in one rename.
                 staged = Path.Combine(dir, $".{Guid.NewGuid():N}.tmp");
-                File.Copy(manifestPath, staged, overwrite: false);
+                SafeFiles.CopyReplace(manifestPath, staged, 512L * 1024 * 1024);
                 if (!ValidManifestNameAndContent(staged, name))
                     return InstallResult.Fail("Manifest changed while it was being copied.");
                 StampNow(staged);
@@ -413,7 +423,8 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
                         string tmp = Path.Combine(Path.GetTempPath(), $"luatools_{Guid.NewGuid():N}.lua");
                         try
                         {
-                            entry.ExtractToFile(tmp, overwrite: true);
+                            using (var luaStream = entry.Open())
+                                SafeFiles.WriteReplace(luaStream, tmp, 16 * 1024 * 1024);
                             // The ENTRY name is what carries the build id ("386940_18234567.lua"); `dest`
                             // has already been flattened to <appid>.lua above, so it can't be read from there.
                             string? buildId = BuildIdFromFileName(name);
@@ -430,7 +441,8 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
                         string staging = Path.Combine(depotDir, $".{Guid.NewGuid():N}.tmp");
                         try
                         {
-                            entry.ExtractToFile(staging, overwrite: false);
+                            using (var manifestStream = entry.Open())
+                                SafeFiles.WriteReplace(manifestStream, staging, 512L * 1024 * 1024);
                             if (!ValidManifestNameAndContent(staging, name))
                                 throw new InvalidDataException("Archive manifest identity changed.");
                             StampNow(staging);
