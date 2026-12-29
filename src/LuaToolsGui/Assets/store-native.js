@@ -156,9 +156,8 @@
     'save-preset','switch-build','rename-build','delete-build','edit-depot',
     'revert-fix','pause-manifests','resume-manifests','cancel-manifests',
     'remove-manifests','set-overlay-setting','cancel-import-download',
-    'open-downloads','library','workshop','play','fixes','desktop-builds','desktop-depot-download','desktop-downloads',
-    'desktop-add','desktop-mode','desktop-plugin','desktop-settings','desktop-saves','backup-local',
-    'steam-launch-options','desktop-launch-options','desktop-queue-control','desktop-queue-fix',
+    'desktop-builds','desktop-mode','desktop-plugin','desktop-settings','desktop-saves',
+    'desktop-launch-options','desktop-queue-control','desktop-queue-fix',
     'lookup-depot-files','queue-depot-files','import-depot-to-steam']);
   const longActions = new Set(['lookup-sources','lookup-fixes','download-from-source',
     'generate-dlc','fetch-manifests','load-build-history','sign-in','revert-fix','desktop-queue-fix',
@@ -237,7 +236,6 @@
       'confirm-revert':'revert-fix',
       'confirm-rename':'rename-build',
       'confirm-delete-build':'delete-build',
-      'open-fixes':'fixes',
     };
     if (action.startsWith('toggle:'))
       return requestKey('set-overlay-setting',{setting:action.slice(7)});
@@ -299,10 +297,6 @@
       render(true);
     },
     'lookup-fixes':() => { if (enqueue('lookup-fixes')) render(true); },
-    'open-downloads':() => enqueue('open-downloads'),
-    'play':() => enqueue('play'),
-    'library':() => enqueue('library'),
-    'workshop':() => enqueue('workshop'),
     'fetch-manifests':() => enqueue('fetch-manifests'),
     'cancel-import-download':() => enqueue('cancel-import-download'),
     'generate-dlc':() => {
@@ -316,22 +310,10 @@
     'cancel-manifests':() => enqueue('cancel-manifests'),
     'remove-manifests':() => enqueue('remove-manifests'),
     'desktop-builds':() => enqueue('desktop-builds'),
-    'desktop-depot-download':() => {
-      state.depotPickerOpen = true;
-      state.expanded = true;
-      state.tab = 'depots';
-      state.selectedDepotIds = null;
-      if (!depotCatalog || depotCatalog.Phase === 'failed') enqueue('lookup-depot-files');
-      render(true);
-    },
-    'desktop-downloads':() => enqueue('desktop-downloads'),
-    'desktop-add':() => enqueue('desktop-add'),
     'desktop-mode':() => enqueue('desktop-mode'),
     'desktop-plugin':() => enqueue('desktop-plugin'),
     'desktop-settings':() => enqueue('desktop-settings'),
-    'backup-local':() => enqueue('backup-local'),
     'desktop-saves':() => enqueue('desktop-saves'),
-    'steam-launch-options':() => enqueue('steam-launch-options'),
     'desktop-launch-options':() => enqueue('desktop-launch-options'),
     'remove-luatools':() => {
       if (state.removing || !game.LuaImported) return;
