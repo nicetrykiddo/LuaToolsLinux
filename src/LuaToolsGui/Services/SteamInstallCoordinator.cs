@@ -40,9 +40,8 @@ public sealed class SteamInstallCoordinator(SteamService steam, SteamLibraryServ
                 LuaContents? lua = LuaFileParser.Parse(path, appId);
                 if (lua is null || lua.BaseAppId != appId)
                     return new(false, false, "The active game Lua is unreadable. Re-import it before installing.", null);
-                bool registered = SlsAppRegistration.Register(appId);
-                bool prepared = SlsNativeDepotIntegration.Sync(appId, lua);
-                if ((registered || prepared) && SteamService.IsSteamRunning())
+                bool prepared = SlsNativeDepotIntegration.SyncManagedApp(appId, lua);
+                if (prepared && SteamService.IsSteamRunning())
                     return new(false, false,
                         "LuaTools repaired the SLSsteam app/depot configuration. " +
                         "Fully restart Steam through SLSsteam, then use Steam's Install button. " +
