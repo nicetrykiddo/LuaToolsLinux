@@ -100,7 +100,9 @@ internal static class OverlayAutoStart
         return OverlaySetup.EnsureBrowserMarker(steam);
     }
 
-    internal static void StartIfEnabled()
+    // Called by both the GUI and the headless Steam-session entrypoints. A repaired
+    // marker affects the next Steam launch; do not kill an active client to apply it.
+    internal static void TryRepairEnabledBrowserMarker()
     {
         if (!OperatingSystem.IsLinux() || !IsEnabled()) return;
         try
@@ -112,6 +114,12 @@ internal static class OverlayAutoStart
         {
             Console.Error.WriteLine("Could not restore the Steam browser marker: " + ex.Message);
         }
+    }
+
+    internal static void StartIfEnabled()
+    {
+        if (!OperatingSystem.IsLinux() || !IsEnabled()) return;
+        TryRepairEnabledBrowserMarker();
         if (!ActivateWatch())
             Console.Error.WriteLine("Could not activate the Steam-session watcher. Check the user systemd session.");
     }

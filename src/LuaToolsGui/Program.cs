@@ -14,6 +14,7 @@ public static class Program
     {
         if (args.Contains("--overlay-service", StringComparer.Ordinal))
         {
+            Services.OverlayAutoStart.TryRepairEnabledBrowserMarker();
             if (args.Contains("--steam-session", StringComparer.Ordinal))
                 Services.SteamSessionLifetime.RunAsync().GetAwaiter().GetResult();
             else
@@ -22,6 +23,7 @@ public static class Program
         }
         if (args.Contains("--watch-steam", StringComparer.Ordinal))
         {
+            Services.OverlayAutoStart.TryRepairEnabledBrowserMarker();
             Environment.ExitCode = Services.OverlayAutoStart.IsDisabled() ||
                 Services.OverlayAutoStart.ActivateWatch() ? 0 : 1;
             return;
