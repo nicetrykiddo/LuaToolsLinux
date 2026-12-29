@@ -662,5 +662,29 @@ public class LuaVaultTests : IDisposable
         Assert.Equal(1, synchronizations);
     }
 
+    [Fact]
+    public void SavedLuaBuildsAndVaultIndexAreOwnerOnly()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        WriteLive(AutoUpdatingLua);
+        _vault.SyncDefaultFromLive(AppId);
+        var first = Assert.Single(_vault.GetVariants(AppId));
+        string dir = Path.Combine(_tmp, "luavault", AppId.ToString());
+        string variant = Path.Combine(dir, first.Hash + ".lua");
+        string index = Path.Combine(dir, "index.json");
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite,
+            File.GetUnixFileMode(variant));
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite,
+            File.GetUnixFileMode(index));
+
+        var second = _vault.SaveText(AppId, PinnedBuildLua, "Private copy");
+        Assert.NotNull(second);
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite,
+            File.GetUnixFileMode(Path.Combine(dir, second!.Hash + ".lua")));
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite,
+            File.GetUnixFileMode(index + ".bak"));
+        Assert.Empty(Directory.EnumerateFiles(dir, "*.tmp"));
+    }
+
 }
     
