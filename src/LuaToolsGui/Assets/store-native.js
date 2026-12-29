@@ -976,6 +976,8 @@
     const advanced = element('div','buttons',null,content);
     button('Mode / runtime','desktop-mode',advanced,'subtle');
     button('Plugin management','desktop-plugin',advanced,'subtle');
+    button('Manage save backups','desktop-saves',advanced,'subtle');
+    button('Advanced launch editor','desktop-launch-options',advanced,'subtle');
     button('All settings','desktop-settings',advanced,'subtle');
   }
 
