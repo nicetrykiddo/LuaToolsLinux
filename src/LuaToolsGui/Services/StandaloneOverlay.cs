@@ -289,6 +289,7 @@ internal static class StandaloneOverlay
                             JsonSerializer.Serialize(new
                             {
                                 settings.AutoUpdateApps, settings.DnsMode, settings.FastFetch, settings.DonateKeys,
+                                DonationEndpointSecure = DonateKeysService.HasSecureDonationEndpoint,
                                 HasSavedSession = hasSavedSession,
                                 SignInPending = signIn is { IsCompleted: false },
                                 SignInMessage = signIn is { IsCompletedSuccessfully: true } ? signIn.Result : null,
