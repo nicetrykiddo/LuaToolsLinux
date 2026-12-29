@@ -16,23 +16,22 @@ internal static class LuaToolsCleanup
         string activeLua = Path.Combine(directory, appId + ".lua");
         bool hasLua = File.Exists(activeLua);
         bool hasBuilds = vault.HasVariants(appId);
+        bool unregistered = false;
+        // Configuration cleanup comes FIRST. If SLSsteam is locked or its YAML
+        // is malformed, leave the Lua and saved builds untouched so the user
+        // can retry instead of ending up with another stale Library entry.
+        if (OperatingSystem.IsLinux() && steam.HasSlsSteam)
+        {
+            try { unregistered = SlsNativeDepotIntegration.RemoveManagedApp(appId); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                return "SLSsteam cleanup failed; Lua and saved builds were preserved: " +
+                    ex.Message + ". Fix config.yaml and retry removal.";
+            }
+        }
         if (hasLua) File.Delete(activeLua);
         vault.ClearApp(appId);
         cache?.RemoveLoadedAppId(appId);
-        bool unregistered = false;
-        if (OperatingSystem.IsLinux() && steam.HasSlsSteam)
-        {
-            try
-            {
-                bool depotsRemoved = SlsNativeDepotIntegration.Remove(appId);
-                unregistered = SlsAppRegistration.UnregisterManaged(appId) || depotsRemoved;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
-            {
-                return "LuaTools Lua and saved builds were removed, but SLSsteam Library " +
-                    "cleanup failed: " + ex.Message + ". Check config.yaml before restarting Steam.";
-            }
-        }
         string restart = unregistered
             ? " LuaTools-managed SLSsteam app/depot entries were removed. Restart Steam to refresh the Library."
             : " Existing Steam installs and external SLSsteam registrations were left untouched.";
