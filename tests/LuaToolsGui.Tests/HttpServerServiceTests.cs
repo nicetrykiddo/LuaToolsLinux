@@ -58,4 +58,32 @@ public sealed class HttpServerServiceTests
     public void BrowserRequestsMustBeFromTrustedSteamStoreOrigin(
         string? origin, string? fetchSite, bool trusted) =>
         Assert.Equal(trusted, HttpServerService.IsTrustedBrowserRequest(origin, fetchSite));
+    [Fact]
+    public async Task LocalApiAcceptsSmallJsonBody()
+    {
+        using var body = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(
+            "{\"source\":\"Ryuu\"}"));
+        string json = await HttpServerService.ReadLimitedBodyAsync(body,
+            System.Text.Encoding.UTF8);
+        Assert.Equal("{\"source\":\"Ryuu\"}", json);
+    }
+
+    [Fact]
+    public async Task LocalApiRejectsTooLargeBodyWithoutContentLength()
+    {
+        using var body = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(
+            new string('x', 8193)));
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            HttpServerService.ReadLimitedBodyAsync(body, System.Text.Encoding.UTF8));
+    }
+
+    [Fact]
+    public async Task LocalApiSupportsUnicodeInSmallBody()
+    {
+        const string json = "{\"name\":\"日本語\"}";
+        using var body = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json));
+        Assert.Equal(json, await HttpServerService.ReadLimitedBodyAsync(
+            body, System.Text.Encoding.UTF8));
+    }
+
 }
