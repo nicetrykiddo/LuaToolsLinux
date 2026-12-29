@@ -746,7 +746,7 @@ test('Steam Store redraw does not destroy a button between pointerdown and click
   const card=f.context.luatoolsStoreNative.card;
   card.events.pointerdown[0]({isTrusted:true});
   f.evaluate([{...game,Name:'Bodycam refreshed'}]);
-  assert.equal(findButton(root.shadow,'Open in Steam Library'),button);
+  assert.equal(findButton(root.shadow,'Save current as preset'),button);
   button.click();
   assert.equal(f.evaluate().action,'save-preset');
 });
@@ -803,20 +803,18 @@ test('Workshop and save-backup links are safe explicit game actions',()=>{
   assert.equal(f.evaluate().action,'desktop-saves');
 });
 
-test('Store launch options open Steam while the advanced editor opens LuaTools', () => {
+test('native Steam launch settings are not duplicated; advanced editor stays under LuaTools tools', () => {
   const game = {AppId:105600, Name:'Terraria', LuaImported:true, SteamInstallState:'Installed'};
   const f = fixture('https://store.steampowered.com/app/105600/', [game]);
   f.evaluate();
   const shadow = f.document.getElementById('luatools-store-controls').shadow;
   findButton(shadow, 'Manage game').click();
-  findButton(shadow, 'Launch options in Steam').click();
-  const request = f.evaluate();
-  assert.equal(request.action, 'steam-launch-options');
-  assert.equal(request.appId, 105600);
-  findButton(shadow, 'Advanced launch editor').click();
-  assert.equal(f.evaluate().action, 'desktop-launch-options');
-  f.evaluate([{...game, SteamInstallState:'NotStarted'}]);
-  assert.equal(findButton(shadow, 'Launch options in Steam'), undefined);
+  assert.equal(findButton(shadow,'Launch options in Steam'),undefined);
+  assert.equal(findButton(shadow,'Advanced launch editor'),undefined);
+  children(shadow).find(node=>node.attrs.role==='tab' &&
+    node.textContent==='Account').click();
+  findButton(shadow,'Advanced launch editor').click();
+  assert.equal(f.evaluate().action,'desktop-launch-options');
 });
 
 test('online fix actions require confirmation and send explicit fix id and slot',()=>{
