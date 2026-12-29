@@ -115,7 +115,12 @@
                 AutomationProperties.Name="{x:Static res:Strings.Add_SearchPlaceholder}" Watermark="{x:Static res:Strings.Add_SearchPlaceholder}"
                 Text="{Binding SearchText}" />
 
-            
+            <TextBlock Margin="0,6,0,0" FontSize="12"
+                       Text="{Binding SearchStatus}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                       IsVisible="{Binding SearchStatus, Converter={StaticResource NullToCollapsed}}"
+                       AutomationProperties.LiveSetting="Polite" />
+
             <Border
                 Margin="0,6,0,0"
                 Background="{DynamicResource WorkspaceSurfaceBrush}"

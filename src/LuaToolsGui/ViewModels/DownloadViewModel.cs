@@ -109,6 +109,7 @@ public partial class DownloadViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowFeatured))]
     private string _searchText = "";
     [ObservableProperty] private bool _isSearching;
+    [ObservableProperty] private string? _searchStatus;
     [ObservableProperty] private bool _isResultsOpen;
 
     [ObservableProperty]
@@ -355,10 +356,12 @@ public partial class DownloadViewModel : ObservableObject
             {
                 SearchResults.Clear();
                 IsResultsOpen = false;
+                if (query.Length > 100) SearchStatus = "Use a shorter game name or App ID.";
                 return;
             }
 
             IsSearching = true;
+            SearchStatus = "Searching Steam…";
             var results = await _api.SearchAsync(query.Trim(), cts.Token);
             if (cts.Token.IsCancellationRequested) return;
 
@@ -370,10 +373,17 @@ public partial class DownloadViewModel : ObservableObject
                 _ = LoadSearchIconAsync(r, cts.Token);
             }
             IsResultsOpen = SearchResults.Count > 0;
+            SearchStatus = IsResultsOpen ? null : "No games found. Try a different name or App ID.";
         }
         catch (OperationCanceledException) { /* superseded by newer input */ }
-        catch (ApiException ex) { Error = ex.Message; }
-        catch { /* network hiccup during typing. Ignore */ }
+        catch (ApiException ex)
+        {
+            if (_searchCts == cts) SearchStatus = "Search failed: " + ex.Message;
+        }
+        catch (Exception)
+        {
+            if (_searchCts == cts) SearchStatus = "Search unavailable. Check your connection and try again.";
+        }
         finally
         {
             if (_searchCts == cts) IsSearching = false;
@@ -842,6 +852,7 @@ public partial class DownloadViewModel : ObservableObject
 
     private void ResetResults()
     {
+        SearchStatus = null;
         Sources.Clear();
         SourcesLoaded = false;
         DlcInfo = null;
