@@ -18,6 +18,7 @@ public class CoverCache
     // tiny (e.g. Undertale 391540's header.jpg is ~5 KB. Mostly black, highly compressible), and a
     // size gate wrongly rejected them. Validity is decided by JPEG magic bytes instead (see IsJpeg).
     private const int MinValidBytes = 512;
+    internal const int MaxCoverBytes = 8 * 1024 * 1024;
 
     // Steam's grey "Header Capsule" placeholder. The predictable CDN URL
     // (cdn.../steam/apps/<id>/header.jpg) serves this static image for apps that have no CDN header yet
@@ -56,14 +57,32 @@ public class CoverCache
 
         try
         {
-            if (new FileInfo(p).Length == PlaceholderLength &&
+            var info = new FileInfo(p);
+            if (info.LinkTarget is not null) return null;
+            if (info.Length < MinValidBytes || info.Length > MaxCoverBytes)
+            {
+                File.Delete(p);
+                return null;
+            }
+            using (var stream = File.OpenRead(p))
+            {
+                Span<byte> header = stackalloc byte[3];
+                if (stream.Read(header) != 3 ||
+                    header[0] != 0xFF || header[1] != 0xD8 || header[2] != 0xFF)
+                {
+                    File.Delete(p);
+                    return null;
+                }
+            }
+            if (info.Length == PlaceholderLength &&
                 IsHeaderCapsulePlaceholder(File.ReadAllBytes(p)))
             {
                 File.Delete(p);
-                return null; // stale placeholder removed → caller re-resolves via header_image
+                return null;
             }
         }
-        catch { /* if we can't check/delete, just use what's there */ }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { return null; }
 
         return p;
     }
@@ -81,21 +100,45 @@ public class CoverCache
     public Task<string?> EnsureAsync(long appid, string remoteUrl, CancellationToken ct = default)
     {
         string path = PathFor(appid);
-        if (File.Exists(path)) return Task.FromResult<string?>(path);
+        if (GetLocalPath(appid) is { } cached) return Task.FromResult<string?>(cached);
         if (string.IsNullOrWhiteSpace(remoteUrl)) return Task.FromResult<string?>(null);
 
         // One download per appid even if asked concurrently (prefetch + page view).
         return _inFlight.GetOrAdd(appid, _ => DownloadAsync(appid, path, remoteUrl, ct));
     }
 
+    internal static bool IsSafeCoverUrl(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+        uri.Scheme == Uri.UriSchemeHttps && uri.UserInfo.Length == 0;
+
+    internal static async Task<byte[]?> ReadCoverBoundedAsync(HttpContent content,
+        CancellationToken ct = default)
+    {
+        if (content.Headers.ContentLength is > MaxCoverBytes) return null;
+        await using var stream = await content.ReadAsStreamAsync(ct);
+        using var result = new MemoryStream();
+        var buffer = new byte[64 * 1024];
+        int count;
+        while ((count = await stream.ReadAsync(buffer, ct)) > 0)
+        {
+            if (count > MaxCoverBytes - result.Length) return null;
+            result.Write(buffer, 0, count);
+        }
+        return result.ToArray();
+    }
+
     private async Task<string?> DownloadAsync(long appid, string path, string remoteUrl, CancellationToken ct)
     {
         try
         {
-            byte[] bytes = await _http.GetByteArrayAsync(remoteUrl, ct);
-            // A 404 throws (caught below); a real cover is a JPEG. Reject error/HTML bodies that
-            // slip through with a 200 by checking the magic bytes, not the size.
-            if (bytes.Length < MinValidBytes || !IsJpeg(bytes)) return null;
+            if (!IsSafeCoverUrl(remoteUrl)) return null;
+            using var response = await _http.GetAsync(remoteUrl,
+                HttpCompletionOption.ResponseHeadersRead, ct);
+            response.EnsureSuccessStatusCode();
+            byte[]? bytes = await ReadCoverBoundedAsync(response.Content, ct);
+            // A 404 throws (caught below); a real cover is a JPEG. Reject error/HTML bodies
+            // and absurdly large responses without buffering them unbounded in RAM.
+            if (bytes is null || bytes.Length < MinValidBytes || !IsJpeg(bytes)) return null;
             // The predictable CDN URL can serve Steam's grey placeholder (a valid JPEG). Reject it so
             // the caller falls back to the real appdetails header_image.
             if (IsHeaderCapsulePlaceholder(bytes)) return null;
@@ -104,7 +147,17 @@ public class CoverCache
             try
             {
                 Directory.CreateDirectory(CoversDir);
-                await File.WriteAllBytesAsync(path, bytes, ct);
+                string staging = path + "." + Guid.NewGuid().ToString("N") + ".part";
+                try
+                {
+                    await File.WriteAllBytesAsync(staging, bytes, ct);
+                    File.Move(staging, path, overwrite: true);
+                }
+                finally
+                {
+                    try { if (File.Exists(staging)) File.Delete(staging); }
+                    catch (IOException) { }
+                }
             }
             finally
             {
