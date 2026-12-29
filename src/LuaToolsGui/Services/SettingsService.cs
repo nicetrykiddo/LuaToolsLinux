@@ -22,6 +22,9 @@ public class AppSettings
     // missing settings enabled it, which was unsafe with the HTTP endpoint.
     public bool? DonateKeys { get; set; }
 
+    // Explicit consent for app-launch usage analytics. Off by default.
+    public bool? AnonymousTelemetry { get; set; }
+
     // Manage-page results-per-page. 0 = "All" (single infinite scroll). Nullable so "never set"
     // (→ default 24) is distinguishable from an explicit choice.
     public int? ManagePageSize { get; set; }
@@ -126,6 +129,13 @@ public class SettingsService
     {
         get => _settings.DonateKeys ?? false; // explicit opt-in
         set => Update(settings => settings.DonateKeys = value);
+    }
+
+    /// <summary>Anonymous app-launch counting is optional, off unless enabled.</summary>
+    public bool AnonymousTelemetry
+    {
+        get => _settings.AnonymousTelemetry ?? false;
+        set => Update(settings => settings.AnonymousTelemetry = value);
     }
 
     /// <summary>Manage-page results-per-page (default 24). 0 = "All" (single infinite scroll).</summary>
@@ -293,6 +303,7 @@ public class SettingsService
             && _settings.SelectedMode is null
             && _settings.AutoUpdateApps is null
             && _settings.DonateKeys is null
+            && _settings.AnonymousTelemetry is null
             && _settings.ManagePageSize is null
             && _settings.FixesPageSize is null
             && _settings.BuildsPageSize is null
