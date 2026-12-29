@@ -62,4 +62,47 @@ public sealed class SlsConfigurationTests
         Assert.Equal(malformed, SlsYamlValidation.NormalizeKnownListIndentation(malformed));
         Assert.Throws<InvalidDataException>(() => SlsYamlValidation.Validate(malformed));
     }
+    [Fact]
+    public void ManagedDepotConfigAndRepairRemainOwnerOnly()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        string folder = Directory.CreateTempSubdirectory("luatools-sls-permissions-").FullName;
+        try
+        {
+            string config = Path.Combine(folder, "config.yaml");
+            File.WriteAllText(config, "API: yes\nAdditionalApps:\n");
+            File.SetUnixFileMode(config, UnixFileMode.UserRead | UnixFileMode.UserWrite |
+                UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+            Assert.True(SlsAppRegistration.Register(960990, config));
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(config));
+
+            string malformed = Path.Combine(folder, "malformed.yaml");
+            File.WriteAllText(malformed, "API: yes\nAdditionalApps:\n- 200900\n");
+            File.SetUnixFileMode(malformed, UnixFileMode.UserRead | UnixFileMode.UserWrite |
+                UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+            Assert.True(SlsYamlValidation.RepairFile(malformed));
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                File.GetUnixFileMode(malformed));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    [Fact]
+    public void RepairRefusesToReplaceAConfigSymlink()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        string folder = Directory.CreateTempSubdirectory("luatools-sls-symlink-").FullName;
+        try
+        {
+            string target = Path.Combine(folder, "real.yaml");
+            string link = Path.Combine(folder, "config.yaml");
+            const string original = "API: yes\nAdditionalApps:\n- 200900\n";
+            File.WriteAllText(target, original);
+            File.CreateSymbolicLink(link, target);
+            Assert.Throws<IOException>(() => SlsYamlValidation.RepairFile(link));
+            Assert.Equal(original, File.ReadAllText(target));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
 }
