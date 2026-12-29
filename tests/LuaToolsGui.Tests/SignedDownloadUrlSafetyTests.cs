@@ -17,7 +17,7 @@ public sealed class SignedDownloadUrlSafetyTests
                 return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
                 {
                     Content = new StringContent(
-                        "{\\"url\\":\\"https://files.example.com/signed.zip?token=redacted\\"}")
+                        """{"url":"https://files.example.com/signed.zip?token=redacted"}""")
                 });
             if (Requests == 2)
                 return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Redirect)
