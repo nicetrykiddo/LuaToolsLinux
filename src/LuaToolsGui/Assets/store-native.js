@@ -952,7 +952,10 @@
     }
     toggle('Leave new Lua imports unpinned','auto-update',settings.AutoUpdateApps !== false);
     toggle('Fast source fetching','fast-fetch',Boolean(settings.FastFetch));
-    toggle('Donate spare depot keys','donate-keys',settings.DonateKeys !== false);
+    if (settings.DonationEndpointSecure === true)
+      toggle('Donate spare depot keys','donate-keys',Boolean(settings.DonateKeys));
+    else
+      element('p','note','Depot-key sharing unavailable: the configured backend uses HTTP. No keys will be uploaded.',content);
     const dns = element('div','row',null,content);
     element('span','row-title','DNS resolution',dns);
     const dnsSelect = element('select','field',null,dns);
