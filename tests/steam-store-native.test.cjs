@@ -305,7 +305,11 @@ test('Steam overlay selects and confirms raw depots without opening desktop', ()
   assert.equal(findButton(root.shadow,'Download game files…'),undefined);
   children(root.shadow).find(node => node.attrs.role === 'tab' &&
     node.textContent === 'Depots').click();
-  findButton(root.shadow,'Advanced: raw depot download…').click();
+  assert.equal(findButton(root.shadow,'Advanced: raw depot download…'),undefined);
+  const advanced = children(root.shadow).find(node=>node.tagName==='summary' &&
+    node.textContent==='Raw depot downloader (advanced)');
+  assert.ok(advanced);
+  advanced.click();
   let command=f.evaluate();
   assert.equal(command.action,'lookup-depot-files');
   assert.equal(command.appId,appId);
@@ -528,7 +532,7 @@ test('downloads panel retains manifest operations without duplicate install cont
   const f=fixture('https://store.steampowered.com/app/105600/Terraria/',[game]);
   f.evaluate();
   const root=f.document.getElementById('luatools-store-controls');
-  findButton(root.shadow,'More LuaTools options').click();
+  findButton(root.shadow,'Manage game').click();
   const downloadsTab=children(root.shadow).find(node=>
     node.attrs.role==='tab' && node.textContent==='Downloads');
   downloadsTab.click();
@@ -546,7 +550,7 @@ test('current Steam download state replaces old import errors', () => {
   const f=fixture('https://store.steampowered.com/app/105600/Terraria/',[game],[add]);
   f.evaluate();
   const root=f.document.getElementById('luatools-store-controls');
-  findButton(root.shadow,'More LuaTools options').click();
+  findButton(root.shadow,'Manage game').click();
   children(root.shadow).find(node=>node.attrs.role==='tab' && node.textContent==='Add game').click();
   const text=children(root.shadow).map(node=>node.textContent).join(' ');
   assert.ok(text.includes('Steam download started.'));
@@ -564,7 +568,7 @@ test('old native installation failures never return to the Store panel', () => {
     [game],[],[],oldNative);
   f.evaluate();
   const root=f.document.getElementById('luatools-store-controls');
-  findButton(root.shadow,'More LuaTools options').click();
+  findButton(root.shadow,'Manage game').click();
   const downloads=children(root.shadow).find(node=>
     node.attrs.role==='tab' && node.textContent==='Downloads');
   downloads.click();
@@ -607,7 +611,7 @@ test('Store removal requires confirmation and preserves Steam purchase controls'
   const f=fixture('https://store.steampowered.com/app/105600/Terraria/',[game]);
   f.evaluate();
   const root=f.document.getElementById('luatools-store-controls');
-  findButton(root.shadow,'More LuaTools options').click();
+  findButton(root.shadow,'Manage game').click();
   const add=children(root.shadow).find(node=>
     node.attrs.role==='tab' && node.textContent==='Add game');
   add.click();
@@ -649,7 +653,7 @@ test('depot controls send only selected App ID and depot ID', () => {
   const f=fixture('https://store.steampowered.com/app/105600/Terraria/',[game]);
   f.evaluate();
   const root=f.document.getElementById('luatools-store-controls');
-  findButton(root.shadow,'More LuaTools options').click();
+  findButton(root.shadow,'Manage game').click();
   findButton(root.shadow,'Pin manifest').click();
   let command=f.evaluate();
   assert.equal(command.action,'edit-depot');
@@ -709,7 +713,8 @@ test('Store downloads show completed desktop history without stale failures', ()
   tab.click();
   assert.ok(children(root.shadow).some(n=>n.textContent==='Recent completed LuaTools downloads'));
   assert.ok(children(root.shadow).some(n=>n.textContent==='Terraria · Manifest'));
-  assert.ok(findButton(root.shadow,'Full download manager'));
+  assert.equal(findButton(root.shadow,'Open Steam Downloads'),undefined);
+  assert.equal(findButton(root.shadow,'Full download manager'),undefined);
 });
 
 test('source lookup immediately disables its button until the service acknowledges it', () => {
@@ -737,13 +742,13 @@ test('Steam Store redraw does not destroy a button between pointerdown and click
   f.evaluate();
   const root=f.document.getElementById('luatools-store-controls');
   findButton(root.shadow,'Manage game').click();
-  const button=findButton(root.shadow,'Open in Steam Library');
+  const button=findButton(root.shadow,'Save current as preset');
   const card=f.context.luatoolsStoreNative.card;
   card.events.pointerdown[0]({isTrusted:true});
   f.evaluate([{...game,Name:'Bodycam refreshed'}]);
   assert.equal(findButton(root.shadow,'Open in Steam Library'),button);
   button.click();
-  assert.equal(f.evaluate().action,'library');
+  assert.equal(f.evaluate().action,'save-preset');
 });
 
 test('Steam overlay displays desktop downloads without claiming control',()=>{
@@ -789,11 +794,12 @@ test('Workshop and save-backup links are safe explicit game actions',()=>{
   f.evaluate();
   const root=f.document.getElementById('luatools-store-controls');
   findButton(root.shadow,'Manage game').click();
-  findButton(root.shadow,'Browse Steam Workshop').click();
-  assert.equal(f.evaluate().action,'workshop');
-  findButton(root.shadow,'Back up saves locally').click();
-  assert.equal(f.evaluate().action,'backup-local');
-  findButton(root.shadow,'Open save backup manager').click();
+  assert.equal(findButton(root.shadow,'Open in Steam Library'),undefined);
+  assert.equal(findButton(root.shadow,'Browse Steam Workshop'),undefined);
+  assert.equal(findButton(root.shadow,'Back up saves locally'),undefined);
+  children(root.shadow).find(node=>node.attrs.role==='tab' &&
+    node.textContent==='Account').click();
+  findButton(root.shadow,'Manage save backups').click();
   assert.equal(f.evaluate().action,'desktop-saves');
 });
 
