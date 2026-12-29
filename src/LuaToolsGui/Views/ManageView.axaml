@@ -48,7 +48,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBox
-                Watermark="{x:Static res:Strings.Common_SearchPlaceholder}"
+                AutomationProperties.Name="{x:Static res:Strings.Common_SearchPlaceholder}" Watermark="{x:Static res:Strings.Common_SearchPlaceholder}"
                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
             <Button
                 Grid.Column="1"
@@ -76,27 +76,27 @@
                     <WrapPanel Orientation="Horizontal">
                         <StackPanel Margin="0,0,16,8">
                             <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{x:Static res:Strings.Manage_Filter_Type}" />
-                            <ComboBox MinWidth="120" ItemTemplate="{StaticResource FilterOptionTemplate}" ItemsSource="{Binding TypeOptions}" SelectedItem="{Binding SelectedType}" />
+                            <ComboBox MinWidth="120" ItemTemplate="{StaticResource FilterOptionTemplate}" AutomationProperties.Name="{x:Static res:Strings.Manage_Filter_Type}" ItemsSource="{Binding TypeOptions}" SelectedItem="{Binding SelectedType}" />
                         </StackPanel>
                         <StackPanel Margin="0,0,16,8">
                             <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{x:Static res:Strings.Manage_Filter_Genre}" />
-                            <ComboBox MinWidth="140" ItemTemplate="{StaticResource FilterOptionTemplate}" ItemsSource="{Binding GenreOptions}" SelectedItem="{Binding SelectedGenre}" />
+                            <ComboBox MinWidth="140" ItemTemplate="{StaticResource FilterOptionTemplate}" AutomationProperties.Name="{x:Static res:Strings.Manage_Filter_Genre}" ItemsSource="{Binding GenreOptions}" SelectedItem="{Binding SelectedGenre}" />
                         </StackPanel>
                         <StackPanel Margin="0,0,16,8">
                             <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{x:Static res:Strings.Manage_Filter_Year}" />
-                            <ComboBox MinWidth="90" ItemTemplate="{StaticResource FilterOptionTemplate}" ItemsSource="{Binding YearOptions}" SelectedItem="{Binding SelectedYear}" />
+                            <ComboBox MinWidth="90" ItemTemplate="{StaticResource FilterOptionTemplate}" AutomationProperties.Name="{x:Static res:Strings.Manage_Filter_Year}" ItemsSource="{Binding YearOptions}" SelectedItem="{Binding SelectedYear}" />
                         </StackPanel>
                         <StackPanel Margin="0,0,16,8">
                             <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{x:Static res:Strings.Manage_Filter_Price}" />
-                            <ComboBox MinWidth="90" ItemTemplate="{StaticResource FilterOptionTemplate}" ItemsSource="{Binding PriceOptions}" SelectedItem="{Binding SelectedPrice}" />
+                            <ComboBox MinWidth="90" ItemTemplate="{StaticResource FilterOptionTemplate}" AutomationProperties.Name="{x:Static res:Strings.Manage_Filter_Price}" ItemsSource="{Binding PriceOptions}" SelectedItem="{Binding SelectedPrice}" />
                         </StackPanel>
                         <StackPanel Margin="0,0,16,8">
                             <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{x:Static res:Strings.Manage_Filter_Content}" />
-                            <ComboBox MinWidth="120" ItemTemplate="{StaticResource FilterOptionTemplate}" ItemsSource="{Binding ContentOptions}" SelectedItem="{Binding SelectedContent}" />
+                            <ComboBox MinWidth="120" ItemTemplate="{StaticResource FilterOptionTemplate}" AutomationProperties.Name="{x:Static res:Strings.Manage_Filter_Content}" ItemsSource="{Binding ContentOptions}" SelectedItem="{Binding SelectedContent}" />
                         </StackPanel>
                         <StackPanel Margin="0,0,16,8">
                             <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{x:Static res:Strings.Manage_Filter_SortBy}" />
-                            <ComboBox MinWidth="150" ItemTemplate="{StaticResource FilterOptionTemplate}" ItemsSource="{Binding SortOptions}" SelectedItem="{Binding SelectedSort}" />
+                            <ComboBox MinWidth="150" ItemTemplate="{StaticResource FilterOptionTemplate}" AutomationProperties.Name="{x:Static res:Strings.Manage_Filter_SortBy}" ItemsSource="{Binding SortOptions}" SelectedItem="{Binding SelectedSort}" />
                         </StackPanel>
                     </WrapPanel>
 
@@ -353,7 +353,7 @@
                 <ComboBox
                     MinWidth="72"
                     ItemTemplate="{StaticResource FilterOptionTemplate}"
-                    ItemsSource="{Binding PageSizeOptions}"
+                    AutomationProperties.Name="{x:Static res:Strings.Manage_ResultsPerPage}" ItemsSource="{Binding PageSizeOptions}"
                     SelectedItem="{Binding SelectedPageSize}" />
             </StackPanel>
         </Grid>

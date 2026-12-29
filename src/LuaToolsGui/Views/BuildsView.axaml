@@ -293,7 +293,7 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <TextBox
-                        Watermark="{x:Static res:Strings.Common_SearchPlaceholder}"
+                        AutomationProperties.Name="{x:Static res:Strings.Common_SearchPlaceholder}" Watermark="{x:Static res:Strings.Common_SearchPlaceholder}"
                         Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
 
                     <TextBlock
@@ -361,7 +361,7 @@
                             <ComboBox
                                 MinWidth="66"
                                 ItemTemplate="{StaticResource FilterOptionTemplate}"
-                                ItemsSource="{Binding PageSizeOptions}"
+                                AutomationProperties.Name="Results per page" ItemsSource="{Binding PageSizeOptions}"
                                 SelectedItem="{Binding SelectedPageSize}" />
                         </StackPanel>
                     </StackPanel>
@@ -438,7 +438,7 @@
                                 Margin="0,6,0,0"
                                 HorizontalContentAlignment="Stretch"
                                 ItemTemplate="{StaticResource VariantRowTemplate}"
-                                ItemsSource="{Binding Variants}"
+                                AutomationProperties.Name="{x:Static res:Strings.Builds_ActiveBuild}" ItemsSource="{Binding Variants}"
                                 SelectedItem="{Binding SelectedVariant}" />
 
                             <TextBlock
@@ -464,7 +464,7 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBox
-                                    Watermark="{x:Static res:Strings.Builds_RenamePlaceholder}"
+                                    AutomationProperties.Name="{x:Static res:Strings.Builds_RenamePlaceholder}" Watermark="{x:Static res:Strings.Builds_RenamePlaceholder}"
                                     Text="{Binding RenameText, UpdateSourceTrigger=PropertyChanged}" />
                                 <Button
                                     Grid.Column="1"
@@ -569,7 +569,7 @@
                             Grid.Row="1"
                             Margin="0,6,0,0"
                             AcceptsReturn="True"
-                            AcceptsTab="True"
+                            AutomationProperties.Name="{x:Static res:Strings.Builds_Editor_Title}" AcceptsTab="True"
                             Background="#14000000"
                             FontFamily="Consolas"
                             FontSize="12"
@@ -610,7 +610,7 @@
                             <TextBox
                                 Grid.Column="0"
                                 Margin="0,0,12,0"
-                                Watermark="{x:Static res:Strings.Builds_Depot_Search}"
+                                AutomationProperties.Name="{x:Static res:Strings.Builds_Depot_Search}" Watermark="{x:Static res:Strings.Builds_Depot_Search}"
                                 Text="{Binding DepotSearchText, UpdateSourceTrigger=PropertyChanged}" />
                             <Button
                                 Grid.Column="1"

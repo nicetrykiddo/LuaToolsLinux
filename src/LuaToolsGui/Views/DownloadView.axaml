@@ -112,7 +112,7 @@
 
             
             <TextBox
-                Watermark="{x:Static res:Strings.Add_SearchPlaceholder}"
+                AutomationProperties.Name="{x:Static res:Strings.Add_SearchPlaceholder}" Watermark="{x:Static res:Strings.Add_SearchPlaceholder}"
                 Text="{Binding SearchText}" />
 
             

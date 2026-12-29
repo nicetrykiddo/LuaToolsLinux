@@ -163,7 +163,13 @@ public partial class PluginViewModel : ObservableObject
     private async Task Uninstall()
     {
         if (IsBusy || !IsInstalled) return;
-        if (!await ConfirmSteamRestartAsync()) return;
+        if (OperatingSystem.IsLinux())
+        {
+            if (!await LuaToolsGui.Platform.MsgBox.ConfirmAsync(
+                "Disable the LuaTools Store panel and automatic startup? Steam game files and the browser marker will be kept.",
+                "Disable Store integration")) return;
+        }
+        else if (!await ConfirmSteamRestartAsync()) return;
 
         IsBusy = true;
         IsProgressIndeterminate = true;

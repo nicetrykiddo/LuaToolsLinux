@@ -84,7 +84,7 @@
                         <Grid ColumnDefinitions="*,Auto">
                             <TextBlock VerticalAlignment="Center" Text="Release channel" Classes="muted"/>
                             <ComboBox x:Name="ReleaseChannelPicker" Grid.Column="1" Width="125"
-                                      SelectionChanged="ReleaseChannel_Changed">
+                                      AutomationProperties.Name="Update channel" SelectionChanged="ReleaseChannel_Changed">
                                 <ComboBoxItem Content="Stable"/>
                                 <ComboBoxItem Content="Beta"/>
                             </ComboBox>
@@ -189,7 +189,7 @@
                                 <TextBox
                                     Width="120"
                                     MaxLength="6"
-                                    Watermark="{x:Static res:Strings.Settings_BotCode_Placeholder}"
+                                    AutomationProperties.Name="{x:Static res:Strings.Settings_BotCode_Placeholder}" Watermark="{x:Static res:Strings.Settings_BotCode_Placeholder}"
                                     Text="{Binding CodeInput}" />
                                 <!-- TODO(port): Avalonia TextBox has no CharacterCasing property.
                                      Uppercase conversion should be handled in ViewModel or via TextTransform converter. -->
@@ -282,7 +282,7 @@
                             <TextBox
                                 Width="120"
                                 MaxLength="6"
-                                Watermark="{x:Static res:Strings.Settings_BotCode_Placeholder}"
+                                AutomationProperties.Name="{x:Static res:Strings.Settings_BotCode_Placeholder}" Watermark="{x:Static res:Strings.Settings_BotCode_Placeholder}"
                                 Text="{Binding CodeInput}" />
                             <Button
                                 Margin="8,0,0,0"
@@ -357,8 +357,8 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBox
-                                FontFamily="Consolas"
-                                Watermark="{x:Static res:Strings.Settings_HubcapKeyPlaceholder}"
+                                FontFamily="Consolas" PasswordChar="●"
+                                AutomationProperties.Name="{x:Static res:Strings.Settings_HubcapKeyPlaceholder}" Watermark="{x:Static res:Strings.Settings_HubcapKeyPlaceholder}"
                                 Text="{Binding HubcapKeyInput, Mode=TwoWay}" />
                             <Button
                                 Grid.Column="1"
@@ -461,7 +461,7 @@
                         Margin="0,8,0,0"
                         MinWidth="220"
                         HorizontalAlignment="Left"
-                        ItemsSource="{Binding LanguageOptions}"
+                        AutomationProperties.Name="{x:Static res:Strings.Settings_Language}" ItemsSource="{Binding LanguageOptions}"
                         SelectedItem="{Binding SelectedLanguage}">
                         <ComboBox.ItemTemplate>
                             <DataTemplate>
@@ -485,7 +485,7 @@
                         Margin="0,8,0,0"
                         MinWidth="220"
                         HorizontalAlignment="Left"
-                        ItemsSource="{Binding DnsModeOptions}"
+                        AutomationProperties.Name="{x:Static res:Strings.Settings_Dns}" ItemsSource="{Binding DnsModeOptions}"
                         SelectedItem="{Binding SelectedDnsMode}">
                         <ComboBox.ItemTemplate>
                             <DataTemplate>
@@ -519,7 +519,7 @@
                         </Grid.ColumnDefinitions>
                         <TextBox
                             IsReadOnly="True"
-                            Text="{Binding SteamPath, Mode=OneWay}" />
+                            AutomationProperties.Name="{x:Static res:Strings.Settings_SteamLocation}" Text="{Binding SteamPath, Mode=OneWay}" />
                         <Button
                             Grid.Column="1"
                             Margin="8,0,0,0"
