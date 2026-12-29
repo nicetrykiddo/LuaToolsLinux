@@ -78,32 +78,18 @@ public partial class DropZone : UserControl
     }
 
     /// <summary>
-    /// The URL out of a drag payload. Browsers differ: Chrome and Firefox put the link in the text
-    /// formats, so those come first; the UniformResourceLocator pair is the fallback for stricter
-    /// sources (an address bar, a .url shortcut).
+    /// Browser drag formats differ by platform. Prefer a valid URL in plain text,
+    /// but fall back to URI lists (Chromium), Mozilla URLs (Firefox), and legacy
+    /// URL formats. Do not treat a filesystem path as a web link.
     /// </summary>
     private static string? LinkTextFrom(IDataObject data)
     {
-        // Avalonia exposes text via "text/plain" and "Text" (same underlying format).
-        foreach (string format in new[] { "text/plain", DataFormats.Text })
+        foreach (string format in new[] { "text/plain", DataFormats.Text, "text/uri-list",
+            "text/x-moz-url", "UniformResourceLocatorW", "UniformResourceLocator" })
         {
-            var val = data.Get(format);
-            if (val is string s && s.Length > 0)
+            if (data.Get(format) is string s && SteamLinkParser.AppIdFrom(s) is not null)
                 return s;
         }
-
-        // Avalonia: try files — a file path can also be a URL (e.g. .url shortcut).
-        var dropFiles = data.GetFiles();
-        if (dropFiles is not null)
-        {
-            foreach (var f in dropFiles)
-            {
-                var path = f.Path?.LocalPath;
-                if (!string.IsNullOrEmpty(path))
-                    return path;
-            }
-        }
-
         return null;
     }
 
@@ -117,7 +103,10 @@ public partial class DropZone : UserControl
         {
             Title = LuaToolsGui.Resources.Strings.Drop_Picker_Title,
             AllowMultiple = true,
-            // TODO(port): map the WPF filter string to Avalonia FilePickerFileType if needed
+            FileTypeFilter = [new FilePickerFileType("LuaTools imports")
+            {
+                Patterns = ["*.lua", "*.manifest", "*.zip"]
+            }]
         });
 
         if (files.Count() > 0 && Vm is not null)
