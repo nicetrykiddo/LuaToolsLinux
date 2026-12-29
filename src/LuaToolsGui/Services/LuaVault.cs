@@ -309,7 +309,7 @@ public class LuaVault
                 else
                 {
                     Directory.CreateDirectory(AppDir(appId));
-                    File.Copy(luaPath, VariantPath(appId, hash), overwrite: true);
+                    SafeFiles.CopyReplace(luaPath, VariantPath(appId, hash), 16 * 1024 * 1024);
                     result = Describe(appId, luaPath, hash, kind, buildId, source);
                     index.Variants.Add(result);
                     changed = true;
@@ -389,7 +389,7 @@ public class LuaVault
                     }
 
                     Directory.CreateDirectory(AppDir(appId));
-                    File.Copy(live, VariantPath(appId, liveHash), overwrite: true);
+                    SafeFiles.CopyReplace(live, VariantPath(appId, liveHash), 16 * 1024 * 1024);
                     // Steam's copy is always <appid>.lua, so its name can't carry a build id. This is
                     // only ever "default", even when the bytes happen to be pinned.
                     index.Variants.Add(Describe(appId, live, liveHash, LuaVariantKind.Default, null, null));
@@ -467,7 +467,7 @@ public class LuaVault
 
             string dir = Directory.CreateDirectory(Path.GetDirectoryName(live)!).FullName;
             staged = Path.Combine(dir, $".{Guid.NewGuid():N}.tmp");
-            File.Copy(source, staged, overwrite: false);
+            SafeFiles.CopyReplace(source, staged, 16 * 1024 * 1024);
             if (!FileHash.Matches(staged, variant.Hash) || GetActiveHash(appId) != outgoing) return false;
             StampNow(staged);
             if (_nativeSync is not null && File.Exists(live))
@@ -567,7 +567,10 @@ public class LuaVault
         string tmp = Path.Combine(Path.GetTempPath(), $"luavault_{Guid.NewGuid():N}.lua");
         try
         {
-            File.WriteAllText(tmp, text);
+            // Editor drafts can contain depot decryption keys. Never create
+            // a world-readable file under the shared system temp directory.
+            using (var textStream = new MemoryStream(Encoding.UTF8.GetBytes(text), writable: false))
+                SafeFiles.WriteReplace(textStream, tmp, 16 * 1024 * 1024);
             var variant = Capture(appId, tmp, LuaVariantKind.Preset);
             if (variant is null) return null;
 
@@ -618,7 +621,10 @@ public class LuaVault
         string tmp = Path.Combine(Path.GetTempPath(), $"luavault_{Guid.NewGuid():N}.lua");
         try
         {
-            File.WriteAllText(tmp, text);
+            // Editor drafts can contain depot decryption keys. Never create
+            // a world-readable file under the shared system temp directory.
+            using (var textStream = new MemoryStream(Encoding.UTF8.GetBytes(text), writable: false))
+                SafeFiles.WriteReplace(textStream, tmp, 16 * 1024 * 1024);
             string newHash = HashFile(tmp);
 
             LuaVariant result;
@@ -641,7 +647,7 @@ public class LuaVault
                 else
                 {
                     Directory.CreateDirectory(AppDir(appId));
-                    File.Copy(tmp, VariantPath(appId, newHash), overwrite: true);
+                    SafeFiles.CopyReplace(tmp, VariantPath(appId, newHash), 16 * 1024 * 1024);
 
                     // Re-describe from the new bytes (depot/DLC counts and pins change with an edit), then
                     // put the original identity back on top.
@@ -793,11 +799,43 @@ public class LuaVault
     {
         index.AppId = appId;
         string path = IndexPath(appId);
-        string tmp = path + ".tmp";
-
         Directory.CreateDirectory(AppDir(appId));
-        File.WriteAllText(tmp, JsonSerializer.Serialize(index, JsonOpts));
-        try { if (File.Exists(path)) File.Copy(path, path + ".bak", overwrite: true); } catch { /* best effort */ }
-        File.Move(tmp, path, overwrite: true);
+        // Snapshot indices can contain user-supplied labels. Write through a
+        // unique 0600 stage, not a predictable .tmp file in the vault.
+        string tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            var options = new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None
+            };
+            if (OperatingSystem.IsLinux())
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            using (var output = new FileStream(tmp, options))
+            using (var writer = new StreamWriter(output))
+            {
+                writer.Write(JsonSerializer.Serialize(index, JsonOpts));
+                writer.Flush();
+                output.Flush(flushToDisk: true);
+            }
+            try
+            {
+                if (File.Exists(path))
+                {
+                    File.Copy(path, path + ".bak", overwrite: true);
+                    if (OperatingSystem.IsLinux())
+                        File.SetUnixFileMode(path + ".bak",
+                            UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                }
+            }
+            catch (IOException) { /* old index remains usable */ }
+            catch (UnauthorizedAccessException) { /* old index remains usable */ }
+            File.Move(tmp, path, overwrite: true);
+        }
+        finally
+        {
+            try { if (File.Exists(tmp)) File.Delete(tmp); }
+            catch (IOException) { }
+        }
     }
 }
