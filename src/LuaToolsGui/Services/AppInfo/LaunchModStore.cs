@@ -147,15 +147,47 @@ public class LaunchModStore
                 return;
             }
 
-            string tmp = _path + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(_mods.Values.ToList(), JsonOpts));
-            try { if (File.Exists(_path)) File.Copy(_path, _path + ".bak", overwrite: true); }
-            catch { /* best effort */ }
-            File.Move(tmp, _path, overwrite: true);
+            string tmp = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                var options = new FileStreamOptions
+                {
+                    Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None
+                };
+                if (OperatingSystem.IsLinux())
+                    options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+                using (var output = new FileStream(tmp, options))
+                using (var writer = new StreamWriter(output))
+                {
+                    writer.Write(JsonSerializer.Serialize(_mods.Values.ToList(), JsonOpts));
+                    writer.Flush();
+                    output.Flush(flushToDisk: true);
+                }
+                try
+                {
+                    if (File.Exists(_path))
+                    {
+                        File.Copy(_path, _path + ".bak", overwrite: true);
+                        if (OperatingSystem.IsLinux())
+                            File.SetUnixFileMode(_path + ".bak",
+                                UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                    }
+                }
+                catch (IOException) { /* backup best effort */ }
+                catch (UnauthorizedAccessException) { /* backup best effort */ }
+                File.Move(tmp, _path, overwrite: true);
+            }
+            finally
+            {
+                try { if (File.Exists(tmp)) File.Delete(tmp); }
+                catch (IOException) { }
+            }
         }
-        catch
+        catch (Exception ex)
         {
-            // Losing the record is bad but must never take the app down mid-edit.
+            // Preserve UI responsiveness, but surface a durability failure
+            // rather than silently claiming the launch edit was saved.
+            Console.Error.WriteLine("Could not persist LuaTools launch edits: " + ex.Message);
         }
     }
 
