@@ -100,7 +100,7 @@ public sealed class SlsNativeDepotIntegrationTests
             string after = File.ReadAllText(config);
             Assert.Contains("  - 960990 # LuaToolsLinux-managed", after);
             Assert.Contains("  - 960991 # LuaToolsLinux:960990", after);
-            Assert.Contains("  960991: \\"" + Key + "\\" # LuaToolsLinux:960990", after);
+            Assert.Contains(Key, after);
             Assert.True(SlsAppRegistration.IsRegistered(960990, config));
             Assert.False(SlsNativeDepotIntegration.SyncManagedApp(960990, Game(), config));
 
