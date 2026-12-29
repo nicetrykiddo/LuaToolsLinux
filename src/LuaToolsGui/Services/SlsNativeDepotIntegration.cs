@@ -29,6 +29,40 @@ internal static class SlsNativeDepotIntegration
 
     internal static bool Remove(long appId, string? path = null) => Apply(appId, null, path);
 
+    /// <summary>Commit a game's Library entry and every depot setting in ONE
+    /// validated YAML replacement. Failed depot validation must not leave a
+    /// visible Steam game that cannot be downloaded.</summary>
+    internal static bool SyncManagedApp(long appId, LuaContents lua, string? path = null)
+    {
+        if (lua.BaseAppId != appId)
+            throw new InvalidDataException("Lua base app does not match its Steam registration.");
+        path ??= SlsConfig.ConfigPath;
+        if (!File.Exists(path))
+            throw new FileNotFoundException("SLSsteam config.yaml is missing.", path);
+        return SlsAppRegistration.Change(path, original =>
+        {
+            string? registered = SlsAppRegistration.RegisterText(appId, original);
+            string baseText = registered ?? original;
+            return UpdateText(appId, lua, baseText) ?? registered;
+        });
+    }
+
+    /// <summary>Remove the app and only its tagged depot entries in ONE
+    /// transaction. Manual SLSsteam entries are never claimed or erased.</summary>
+    internal static bool RemoveManagedApp(long appId, string? path = null)
+    {
+        if (appId is <= 0 or > uint.MaxValue)
+            throw new ArgumentOutOfRangeException(nameof(appId));
+        path ??= SlsConfig.ConfigPath;
+        if (!File.Exists(path)) return false;
+        return SlsAppRegistration.Change(path, original =>
+        {
+            string? withoutDepots = UpdateText(appId, null, original);
+            string baseText = withoutDepots ?? original;
+            return SlsAppRegistration.UnregisterManagedText(appId, baseText) ?? withoutDepots;
+        });
+    }
+
     internal static string Status(long appId, LuaContents lua, string? path = null)
     {
         path ??= SlsConfig.ConfigPath;
