@@ -442,8 +442,18 @@ public partial class MainWindow : Window
 
     public void ShowInstallNotification(string message, bool error) { }
 
-    private void RestartSteam_Click(object? sender, RoutedEventArgs e)
+    private async void RestartSteam_Click(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is MainViewModel vm) vm.RestartSteamCommand.Execute(null);
+        if (DataContext is not MainViewModel vm) return;
+        // Restarting the user's game client is destructive to in-flight Steam
+        // downloads and running games, even if LuaTools has no active queue item.
+        var answer = await LuaToolsGui.Platform.DialogService.ShowAsync(
+            "Restart Steam now? Running games will close and active Steam downloads may be interrupted.",
+            "Restart Steam",
+            LuaToolsGui.Platform.DialogButton.YesNo,
+            LuaToolsGui.Platform.DialogIcon.Warning,
+            LuaToolsGui.Platform.DialogResult.No);
+        if (answer == LuaToolsGui.Platform.DialogResult.Yes)
+            vm.RestartSteamCommand.Execute(null);
     }
 }
