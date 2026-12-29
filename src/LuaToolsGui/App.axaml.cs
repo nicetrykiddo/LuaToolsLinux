@@ -162,9 +162,9 @@ public partial class App : Application
         }
     }
 
-    private void ConfirmPackageUpdate(string package, Func<Task<string>> install)
+    private async void ConfirmPackageUpdate(string package, Func<Task<string>> install)
     {
-        var confirm = Platform.DialogService.Show(
+        var confirm = await Platform.DialogService.ShowAsync(
             "Download/build the official " + package + " package and install it with pacman? " +
             "Your desktop's Polkit agent will request administrator authorization. " +
             "Steam and LuaTools will not be forcibly restarted.",
