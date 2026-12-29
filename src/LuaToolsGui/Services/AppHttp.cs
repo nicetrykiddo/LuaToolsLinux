@@ -59,6 +59,19 @@ public static class AppHttp
     public static HttpClient Create(TimeSpan timeout, Uri? baseAddress = null) =>
         new(Handler, disposeHandler: false) { Timeout = timeout, BaseAddress = baseAddress };
 
+    // Signed third-party URLs must NOT be auto-redirected. Otherwise a server
+    // could redirect HTTPS to plaintext HTTP and expose signed download tokens
+    // before caller-side URL validation ever gets a chance to run.
+    private static readonly SocketsHttpHandler SignedHandler = new()
+    {
+        AllowAutoRedirect = false,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+        ConnectCallback = ConnectAsync,
+    };
+
+    public static HttpClient CreateNoRedirect(TimeSpan timeout) =>
+        new(SignedHandler, disposeHandler: false) { Timeout = timeout };
+
     /// <summary>The shared handler, for the few callers that need a handler rather than a client.</summary>
     public static HttpMessageHandler SharedHandler => Handler;
 
