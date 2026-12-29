@@ -412,7 +412,22 @@ public partial class SettingsViewModel : ObservableObject
     // ── Discord bot code sign-in ────────────────────────────────────
 
     /// <summary>The 6-char code the user typed from the Discord <c>/login</c> DM.</summary>
-    [ObservableProperty] private string _codeInput = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRedeemCode))]
+    private string _codeInput = "";
+
+    // A code typed in lowercase must behave like the uppercase code received
+    // from Discord. Keep the text box and action state in sync as users type.
+    partial void OnCodeInputChanged(string value)
+    {
+        string normalized = value.ToUpperInvariant();
+        if (!string.Equals(value, normalized, StringComparison.Ordinal))
+        {
+            CodeInput = normalized;
+            return;
+        }
+        CodeError = null;
+    }
 
     /// <summary>True while redeeming. Disables the Redeem button via <see cref="CanRedeemCode"/>.</summary>
     [ObservableProperty]
@@ -422,14 +437,17 @@ public partial class SettingsViewModel : ObservableObject
     /// <summary>Error shown under the code box (expired/invalid/server). Null = hidden.</summary>
     [ObservableProperty] private string? _codeError;
 
-    public bool CanRedeemCode => !IsRedeemingCode;
+    internal static bool IsCodeReady(string code, bool redeeming) =>
+        !redeeming && code.Length == 6 && code.All(char.IsAsciiLetterOrDigit);
+
+    public bool CanRedeemCode => IsCodeReady(CodeInput, IsRedeemingCode);
 
     /// <summary>Redeem the Discord bot code for a session (no browser needed).</summary>
     [RelayCommand]
     private async Task SignInWithCodeAsync()
     {
         string code = CodeInput.Trim();
-        if (code.Length != 6) return;
+        if (!IsCodeReady(code, IsRedeemingCode)) return;
 
         IsRedeemingCode = true;
         CodeError = null;
