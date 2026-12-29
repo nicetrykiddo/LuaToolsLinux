@@ -133,6 +133,12 @@ public partial class DownloadsViewModel : ObservableObject
             LuaToolsGui.Platform.DialogResult.Cancel);
 
         if (choice == LuaToolsGui.Platform.DialogResult.Cancel) return; // leave the download running
+        if (!item.IsActive)
+        {
+            _toast.Show(Resources.Strings.Depot_Cancel_Title,
+                "The download finished while the confirmation was open. No files were removed.");
+            return;
+        }
 
         _queue.Cancel(item);
         if (choice != LuaToolsGui.Platform.DialogResult.Yes) return;
