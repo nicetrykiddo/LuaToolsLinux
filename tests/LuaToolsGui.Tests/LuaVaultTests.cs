@@ -610,5 +610,44 @@ public class LuaVaultTests : IDisposable
         Assert.Contains(variants, v => v.DisplayLabel == "keeper" && v.BuildId == "18234567");
         Assert.Contains(reopened.AppsWithVariants(), id => id == AppId);
     }
+    [Fact]
+    public void LiveLuaEditorRestoresPriorFileWhenNativeDepotSyncFails()
+    {
+        WriteLive(AutoUpdatingLua);
+        var sync = new LuaVault(() => _plugIn, Path.Combine(_tmp, "sync-failure"),
+            (_, _) => throw new InvalidDataException("SLSsteam config invalid"));
+        Assert.False(sync.WriteLive(AppId, PinnedBuildLua));
+        Assert.Equal(AutoUpdatingLua, ReadLive());
+    }
+
+    [Fact]
+    public void BuildSwitchRestoresPriorFileWhenNativeDepotSyncFails()
+    {
+        WriteLive(AutoUpdatingLua);
+        _vault.SyncDefaultFromLive(AppId);
+        File.WriteAllText(Path.Combine(_plugIn, $"{AppId}_18234567.lua"), PinnedBuildLua);
+        _vault.AdoptLooseBuildLuas(AppId);
+        var build = _vault.GetVariants(AppId).Single(v => v.BuildId == "18234567");
+        var sync = new LuaVault(() => _plugIn, Path.Combine(_tmp, "luavault"),
+            (_, _) => throw new InvalidDataException("SLSsteam config invalid"));
+        Assert.False(sync.Apply(AppId, build));
+        Assert.Equal(AutoUpdatingLua, ReadLive());
+    }
+
+    [Fact]
+    public void SuccessfulLiveEditSynchronizesNativeDepotPlanExactlyOnce()
+    {
+        WriteLive(AutoUpdatingLua);
+        int calls = 0;
+        var sync = new LuaVault(() => _plugIn, Path.Combine(_tmp, "sync-success"),
+            (_, path) =>
+            {
+                Assert.Equal(PinnedBuildLua, File.ReadAllText(path));
+                calls++;
+            });
+        Assert.True(sync.WriteLive(AppId, PinnedBuildLua));
+        Assert.Equal(1, calls);
+    }
+
 }
     
