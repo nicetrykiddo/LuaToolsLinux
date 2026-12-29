@@ -58,13 +58,29 @@ internal static class SlsYamlValidation
     {
         if (!File.Exists(path)) return;
         string backup = path + ".luatools.bak";
-        if (File.Exists(backup)) return;
+        if (File.Exists(backup))
+        {
+            if (new FileInfo(backup).LinkTarget is not null)
+                throw new IOException("SLSsteam backup is a symlink; refusing to modify it.");
+            if (OperatingSystem.IsLinux())
+                File.SetUnixFileMode(backup, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            return;
+        }
         string temp = backup + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.Copy(path, temp);
+            var options = new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None
+            };
             if (OperatingSystem.IsLinux())
-                File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            using (var input = File.OpenRead(path))
+            using (var output = new FileStream(temp, options))
+            {
+                input.CopyTo(output);
+                output.Flush(flushToDisk: true);
+            }
             File.Move(temp, backup, overwrite: false);
         }
         finally
@@ -91,9 +107,19 @@ internal static class SlsYamlValidation
             string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.WriteAllText(temp, repaired);
+                var options = new FileStreamOptions
+                {
+                    Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None
+                };
                 if (OperatingSystem.IsLinux())
-                    File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                    options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+                using (var output = new FileStream(temp, options))
+                using (var writer = new StreamWriter(output))
+                {
+                    writer.Write(repaired);
+                    writer.Flush();
+                    output.Flush(flushToDisk: true);
+                }
                 BackupIfMissing(path);
                 File.Move(temp, path, overwrite: true);
                 return true;
