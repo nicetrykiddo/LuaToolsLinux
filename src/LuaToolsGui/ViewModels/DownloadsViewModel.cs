@@ -126,7 +126,7 @@ public partial class DownloadsViewModel : ObservableObject
         // Yes = stop and delete (the default), No = stop and keep, Cancel = keep downloading.
         // Escape lands on Cancel, so the accidental keypress is the harmless one even though the
         // destructive option is what Enter selects.
-        var choice = LuaToolsGui.Platform.DialogService.Show(
+        var choice = await LuaToolsGui.Platform.DialogService.ShowAsync(
             string.Format(Resources.Strings.Depot_Cancel_Body, ByteFormat.Size(item.BytesRead), outDir),
             Resources.Strings.Depot_Cancel_Title,
             LuaToolsGui.Platform.DialogButton.YesNoCancel,
@@ -226,7 +226,7 @@ public partial class DownloadsViewModel : ObservableObject
             string target = DepotSteamImport.ResolveDestination(_steamLibrary, entry.AppId);
             if (SteamService.IsSteamRunning())
             {
-                var confirm = LuaToolsGui.Platform.DialogService.Show(
+                var confirm = await LuaToolsGui.Platform.DialogService.ShowAsync(
                     "LuaTools will close Steam normally, move the completed depot files into the library Steam selected, then reopen Steam. Existing Steam files will not be overwritten. Continue?",
                     "Use downloaded files in Steam",
                     LuaToolsGui.Platform.DialogButton.YesNo,
@@ -287,11 +287,10 @@ public partial class DownloadsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ClearHistory()
+    private async Task ClearHistory()
     {
-        // Deliberately NOT async: the dialog blocks and returns a result, and an async
-        // command would become an AsyncRelayCommand, which disables itself while running.
-        var choice = LuaToolsGui.Platform.DialogService.Show(
+        // The command stays busy until the user actually chooses Yes or No.
+        var choice = await LuaToolsGui.Platform.DialogService.ShowAsync(
             string.Format(Resources.Strings.Downloads_ClearHistory_Confirm, _queue.History.Count),
             Resources.Strings.Downloads_Action_ClearHistory,
             LuaToolsGui.Platform.DialogButton.YesNo,
