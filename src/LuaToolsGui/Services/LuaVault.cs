@@ -88,17 +88,29 @@ public class LuaVault
 
     private readonly string _root;
     private readonly Func<string?> _stPlugInDir;
-    public LuaVault(SteamService steam) : this(() => steam.StPlugInDir, DefaultRoot) { }
+    private readonly Action<long, string>? _nativeSync;
+
+    public LuaVault(SteamService steam) : this(() => steam.StPlugInDir, DefaultRoot,
+        (appId, path) =>
+        {
+            if (!OperatingSystem.IsLinux() || !steam.HasSlsSteam) return;
+            var lua = LuaFileParser.Parse(path, appId);
+            if (lua is null || lua.BaseAppId != appId)
+                throw new InvalidDataException("The edited Lua cannot be parsed for SLSsteam depot synchronization.");
+            SlsNativeDepotIntegration.SyncManagedApp(appId, lua);
+        }) { }
 
     /// <summary>
     /// Test seam: point the vault at throwaway directories instead of %AppData% and the real Steam
     /// install. Worth having. This class rewrites the files Steam loads, so "it destroys your luas" is
     /// the failure mode, and that's not something to only find out by hand.
     /// </summary>
-    internal LuaVault(Func<string?> stPlugInDir, string root)
+    internal LuaVault(Func<string?> stPlugInDir, string root,
+        Action<long, string>? nativeSync = null)
     {
         _stPlugInDir = stPlugInDir;
         _root = root;
+        _nativeSync = nativeSync;
     }
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -433,6 +445,8 @@ public class LuaVault
         string source = VariantPath(appId, variant.Hash);
         if (!FileHash.Matches(source, variant.Hash)) return false;
         string? staged = null;
+        byte[]? previous = null;
+        bool replacedLive = false;
 
         try
         {
@@ -455,12 +469,24 @@ public class LuaVault
             File.Copy(source, staged, overwrite: false);
             if (!FileHash.Matches(staged, variant.Hash) || GetActiveHash(appId) != outgoing) return false;
             StampNow(staged);
+            if (_nativeSync is not null && File.Exists(live))
+                previous = File.ReadAllBytes(live);
             File.Move(staged, live, overwrite: outgoing is not null);
+            replacedLive = true;
+            // Switching builds must update SLSsteam's active keys and manifest
+            // pins, not merely overwrite stplug-in. If that fails, restore the
+            // previous Lua so Steam never silently runs a mismatched plan.
+            _nativeSync?.Invoke(appId, live);
             SetEditBase(appId, null); // live matches a stored variant again, no pending edit
             VaultChanged?.Invoke(appId);
             return true;
         }
-        catch { return false; }
+        catch (Exception ex)
+        {
+            if (replacedLive) RestoreAfterSyncFailure(live, previous);
+            Console.Error.WriteLine("Could not apply Lua build or synchronize native depots: " + ex.Message);
+            return false;
+        }
         finally
         {
             if (staged is not null)
@@ -468,21 +494,52 @@ public class LuaVault
         }
     }
 
-    /// <summary>Write text to Steam's live lua (the editor's Save). Does not touch the vault.</summary>
+    private static void RestoreAfterSyncFailure(string live, byte[]? previous)
+    {
+        try
+        {
+            if (previous is null) File.Delete(live);
+            else
+            {
+                using var input = new MemoryStream(previous, writable: false);
+                SafeFiles.WriteReplace(input, live, maxBytes: 16 * 1024 * 1024);
+            }
+        }
+        catch (Exception ex)
+        {
+            // Never suppress this: Steam's active Lua may no longer match the
+            // current YAML, and the user needs an actionable diagnostic.
+            Console.Error.WriteLine("CRITICAL: failed to restore previous Lua after SLSsteam sync error: " +
+                ex.Message);
+        }
+    }
+
+    /// <summary>Write text to Steam's live lua (the editor's Save).</summary>
     public bool WriteLive(long appId, string text)
     {
         string? live = LivePath(appId);
         if (live is null) return false;
+        byte[]? previous = null;
+        bool replacedLive = false;
         try
         {
+            if (_nativeSync is not null && File.Exists(live))
+                previous = File.ReadAllBytes(live);
             byte[] bytes = Encoding.UTF8.GetBytes(text);
             using var data = new MemoryStream(bytes, writable: false);
             SafeFiles.WriteReplace(data, live, maxBytes: 16 * 1024 * 1024);
+            replacedLive = true;
+            _nativeSync?.Invoke(appId, live);
             StampNow(live);
             VaultChanged?.Invoke(appId);
             return true;
         }
-        catch { return false; }
+        catch (Exception ex)
+        {
+            if (replacedLive) RestoreAfterSyncFailure(live, previous);
+            Console.Error.WriteLine("Could not write Lua or synchronize SLSsteam depots: " + ex.Message);
+            return false;
+        }
     }
 
     /// <summary>
